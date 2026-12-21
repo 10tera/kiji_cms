@@ -2,7 +2,7 @@
 
 Biome（2.4）から oxlint（1.98）への移行で、Biome の recommended ルールを oxlint のルールと突き合わせた結果。設定は [.oxlintrc.json](../../.oxlintrc.json)。
 
-確認日: 2026-12-22
+確認日: 2026-12-22（oxlint-tsgolint 7.1）
 
 ## まとめ
 
@@ -12,9 +12,9 @@ Biome（2.4）から oxlint（1.98）への移行で、Biome の recommended ル
 |---|---:|---|
 | oxlint の既定（correctness / suspicious）で有効 | 約 90 | そのまま |
 | oxlint では既定で無効だったので、`.oxlintrc.json` で有効にした | 約 55 | 追加済み |
-| 型情報が必要なので、type-aware linting のタスクで有効にする | 3 | 下の「保留」 |
+| 型情報が必要なので、type-aware linting（[ADR 0004](../decisions/0004-oxlint-type-aware.md)）で有効にした | 3 | 下の「型情報を使うルール」 |
 | oxlint に相当するルールがない | 15 | 下の表。TypeScript のコンパイラで代わりに検出できるものもある |
-| CSS のルール | 24 | oxlint は CSS を検査しない。Biome を外すと検査されなくなる（TODO.md 参照） |
+| CSS のルール | 24 | oxlint は CSS を検査しない。Biome を外したあとは検査しない（[ADR 0003](../decisions/0003-css-linting.md)） |
 | GraphQL のルール | 3 | kiji は GraphQL を使わないので不要 |
 | Biome 固有（Biome の設定・抑制コメントに関するもの） | 3 | 不要 |
 
@@ -50,15 +50,15 @@ Biome（2.4）から oxlint（1.98）への移行で、Biome の recommended ル
 | — | `no-inner-declarations` | 既定の挙動が Biome と逆（ブロック内の関数宣言を検出し、`var` を検出しない）。代わりに `no-var` を有効にした |
 | `useGoogleFontDisplay` | `nextjs/google-font-display` | Next.js は廃止予定 |
 
-## 保留（型情報が必要。type-aware linting のタスクで有効にする）
+## 型情報を使うルール（[ADR 0004](../decisions/0004-oxlint-type-aware.md)）
 
 | Biome | oxlint |
 |---|---|
 | `useOptionalChain` | `typescript/prefer-optional-chain` |
 | `useExportType` | `typescript/consistent-type-exports` |
-| `useLiteralKeys` | `typescript/dot-notation`（tsconfig で `noPropertyAccessFromIndexSignature` を使う場合は `allowIndexSignaturePropertyAccess` を確認する） |
+| `useLiteralKeys` | `typescript/dot-notation`（今の tsconfig は `noPropertyAccessFromIndexSignature` を使っていない。使う場合は `allowIndexSignaturePropertyAccess` を確認する） |
 
-これらは `--type-aware` を付けずに実行すると何も検出しないので、設定には入れていない。
+これらは型情報がないと何も検出しない。`.oxlintrc.json` の `options.typeAware: true` で常に型情報を使って実行する（`oxlint-tsgolint` が必要）。これにより、oxlint が既定（correctness / suspicious）で有効にしている型情報のルール（`typescript/no-floating-promises` など）も動く。
 
 ## ドメイン別のルール
 

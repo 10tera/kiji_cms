@@ -1,5 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": {
+    "typeAware": true
+  },
   "plugins": [
     "typescript",
     "unicorn",
@@ -114,7 +117,10 @@
     ],
     "no-var": "error",
     "unicorn/prefer-array-flat": "error",
-    "unicorn/new-for-builtins": "error"
+    "unicorn/new-for-builtins": "error",
+    "typescript/prefer-optional-chain": "error",
+    "typescript/consistent-type-exports": "error",
+    "typescript/dot-notation": "error"
   },
   "env": {
     "browser": true,

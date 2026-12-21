@@ -27,7 +27,7 @@
 - [x] Biome の recommended の全ルールと oxlint のルールを突き合わせ、抜けているものを `.oxlintrc.json` に追加する（結果は [docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md)）
 - [x] Biome を外すと CSS の lint（Biome の CSS ルール 24 件）がなくなる。CSS をどう検査するかを決める（人間が決定済み: 2026-12-22、[ADR 0003](docs/decisions/0003-css-linting.md)。CSS の lint はしない）
   > 見直しの条件: リポジトリの `*.css` の合計が 300 行を超えたら、ADR 0003 を見直す（`/adr` で新しい提案を書く）
-- [ ] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする（型情報が必要な `typescript/prefer-optional-chain`・`typescript/consistent-type-exports`・`typescript/dot-notation` もここで有効にする。[docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md) の「保留」を参照）
+- [x] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする（型情報が必要な `typescript/prefer-optional-chain`・`typescript/consistent-type-exports`・`typescript/dot-notation` もここで有効にする。[docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md) の「保留」を参照）
   > 人間が決定済み: 2026-12-22、[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)（oxlint-tsgolint を追加し、既定の型情報のルールと保留の 3 ルールを使う）
 - [ ] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する
 - [ ] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
@@ -39,7 +39,7 @@
 ### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
 - [ ] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）
-- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う）
+- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
 - [ ] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
 - [ ] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
 - [ ] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
