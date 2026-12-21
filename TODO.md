@@ -38,7 +38,7 @@
 
 ### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
-- [ ] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）
+- [x] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）（CI は `jdx/mise-action` が `mise.toml` を読むので変更なし）
 - [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
 - [ ] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
 - [ ] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
@@ -68,6 +68,7 @@
 - [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
 - [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
+- [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
 
 ### アダプタのインターフェース（`packages/core`）
