@@ -1,0 +1,201 @@
+# kiji_cms アーキテクチャ方針
+
+最終更新: 2026-12-21
+
+Cloudflare ファーストで、日本語前提の headless CMS を作る。この文書は技術選定と構成の方針をまとめたもの。実装タスクは [TODO.md](../TODO.md) で管理する。
+
+## 目的
+
+- microCMS の代替として、**低コスト（Cloudflare の無料〜少額プラン内）で self-host** できること
+- 管理画面・ドキュメントが**日本語前提**であること
+- Payload / SonicJS の弱点を避けること
+  - Payload on Workers: Next.js + OpenNext によるバンドル肥大・互換レイヤーの不安定さ、`sharp` 非対応による画像処理の制約、スキーマ変更のたびにデプロイが必要
+  - SonicJS: 成熟度・エコシステム・日本語対応の不足
+- **スケールを前提にする**: 公開 API はキャッシュ前提で設計し、アクセスが増えても D1 に負荷が集中しないようにする
+- **Cloudflare 以外にも移植できる設計にする**: 正式サポートは当面 Cloudflare のみだが、コアは Cloudflare に依存させない（後述の「移植性」）
+- 最初のユーザーは自分のサイト（10tera.dev）。そこで実用できる MVP を先に作り、機能を足していく
+
+## 構成の全体像
+
+管理系と公開 API を **別 Worker・別ホスト名** に分ける。
+
+```
+admin.<domain>  ─[Cloudflare Access]─→ admin-worker
+                                        ├─ 管理画面 SPA（静的アセット）
+                                        └─ /api/*  管理 API（書き込み）
+                                                │
+                                          D1 / R2（共有）
+                                                │
+api.<domain>    ────────────────────→ public-worker
+                                        └─ /v1/*   公開 API（読み取り専用・キャッシュ）
+```
+
+### 分割する理由
+
+- **Access の適用範囲が明確になる**: `admin.<domain>` 全体を 1 つの Access アプリで守れる。単一 Worker でパスごとに保護を分けると、例外設定のミスで管理 API が露出するリスクがある
+- **障害の分離**: 管理画面のデプロイで不具合が出ても公開サイト（公開 API）は止まらない
+- **キャッシュ・CORS・レート制限を別々に設定できる**
+- Worker 自体はリクエスト単位で自動スケールするので、分割はスケーリング目的ではない
+
+## 技術スタック
+
+| 役割 | 採用 | 理由 |
+|---|---|---|
+| 実行環境 | Cloudflare Workers（静的アセット + Worker） | Pages ではなく Workers に統一 |
+| API | Hono | Workers ネイティブ、軽量、ミドルウェアが揃っている |
+| バリデーション | Zod（`@hono/zod-validator`） | 管理 API・公開 API の入力検証 |
+| 管理画面 | **React の SPA**（TanStack Start の SPA モード、または Vite + TanStack Router） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
+| 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
+| API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様を外部に出すなら `@hono/zod-openapi` を検討 |
+| ルーティング / データ取得 | TanStack Router / TanStack Query | |
+| エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
+| DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL / better-sqlite3 で同じスキーマを使える |
+| メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |
+| 非同期処理 | Queues（Webhook 送信・再ビルドトリガー）、Cron Triggers（予約公開の通知） | どちらもアダプタ越しに使う。Queues が無料プランで使えなければ `waitUntil` で代替する |
+
+### Next.js をやめる理由
+
+- 管理画面は認証の裏にあり、SEO も初回表示速度も要らない。SPA で十分
+- Workers では OpenNext を挟む必要があり、Payload の弱点（バンドルサイズ、更新時の破損）の原因そのもの
+- API は外部サイトからも呼ばれる本体なので、Route Handlers / Server Actions ではなく Hono で独立させる
+
+TanStack Start を使う場合も SPA モードに限り、Server Functions は使わない。Server Functions は公開 API に向かず、管理 API と公開 API が 2 系統になりやすいため。API はすべて Hono に置く。
+
+## 移植性（アダプタ方式）
+
+正式サポートは Cloudflare のみとし、「Cloudflare で一番手軽な CMS」という位置づけは保つ。ただし、後から Node（Docker）などに対応できるよう、**`core` と各 API パッケージは Cloudflare のバインディング（`env.DB`、`env.BUCKET` など）に直接触れない**。環境ごとの差分はアダプタに閉じ込め、Worker のエントリポイントで組み立てて渡す。
+
+```ts
+// apps/public-worker
+export default {
+  fetch: (req, env, ctx) =>
+    createPublicApp(createCloudflareAdapters(env, ctx)).fetch(req),
+};
+```
+
+| インターフェース | Cloudflare アダプタ | Node アダプタ（将来） |
+|---|---|---|
+| `Database` | D1 | libSQL（Turso）/ better-sqlite3 |
+| `Storage` | R2 バインディング | S3 互換（AWS S3 / MinIO） |
+| `Cache` | Cache API | メモリ / Redis |
+| `Queue` | Queues（または `waitUntil`） | プロセス内キュー / 外部キュー |
+| `Auth` | Cloudflare Access の JWT 検証 | 組み込み認証（パスワード + セッション） |
+| `Clock` | 現在時刻 | 現在時刻 |
+
+### 移植性のためのルール
+
+- **DB は SQLite 系に限定する**。Drizzle の SQLite 用と PostgreSQL 用ではスキーマ定義が別物で、維持コストがほぼ 2 倍になるため、PostgreSQL には当面対応しない
+- **トランザクションは D1 の `batch` 前提で書く**。D1 は対話的トランザクションに対応していないので、これに合わせればどの環境でも動く
+- **`Storage` は S3 互換 API の形に揃える**（put / get / delete / 署名付き URL）
+- **キャッシュは `Cache-Control` ヘッダーを基本の層にする**。CDN があればどこでも効く。Cache API / Redis はその上の追加の層とする
+- **Cron がなくても機能が成り立つようにする**（予約公開の扱いは「データモデルの方針」を参照）
+- アダプタごとに同じテストスイートを実行し、挙動の差を検出する（Node アダプタを作る段階で用意する）
+
+## ディレクトリ構成（目標）
+
+```
+packages/
+├─ core/                ドメインロジック（スキーマ定義、コンテンツ操作、権限、バリデーション）
+│                       とアダプタのインターフェース。バインディングに直接依存しない
+├─ db/                  Drizzle スキーマ・マイグレーション（SQLite 方言）
+├─ api-admin/           管理 API（Hono アプリ）。createAdminApp(adapters)
+├─ api-public/          公開 API（Hono アプリ）。createPublicApp(adapters)
+├─ admin-ui/            管理画面 SPA
+├─ adapter-cloudflare/  D1 / R2 / Cache API / Queues / Access
+└─ adapter-node/        （将来）libSQL / S3 / Redis / 組み込み認証
+apps/
+├─ admin-worker/        管理画面 SPA + api-admin を束ねる Worker
+├─ public-worker/       api-public を束ねる Worker
+└─ node-server/         （将来）api-admin / api-public を Node で起動する
+```
+
+- 現在の `backend/src` の層構造（domain / application / infrastructure / presentation）は `packages/core` と各 API パッケージに引き継ぐ
+- 管理 API と公開 API が同じ処理を必要とする場合は、`core` のサービスを両方から呼ぶ（権限チェック・バリデーションを重複させない）
+- D1 は両 Worker の `wrangler.jsonc` で同じ `database_id` を指定して共有する。マイグレーションは `packages/db` で一元管理する
+
+## データモデルの方針
+
+- **スキーマ（コレクション・フィールド定義）は管理画面で定義し、D1 に JSON で保存する**。microCMS と同様に、スキーマ変更にデプロイを要しない
+- **コンテンツ本体は `contents` テーブルの JSON カラムに保存する**。スキーマ変更時に DB マイグレーションが不要になる
+  - フィルタ・ソートに使うフィールドだけ、生成カラム + インデックスで高速化する
+  - フィールド値を 1 行ずつ持つ EAV 形式（`content_values`）は採用しない。D1 ではフィルタ・ソートのたびに JOIN が増え、公開 API が重くなるため
+  - JSON 関数（JSON1）は D1 / libSQL / SQLite で共通なので、移植性も損なわない
+- **予約公開は Cron がなくても成り立たせる**。`status = 'scheduled' AND publish_at <= 現在時刻` を公開済みとして扱う条件を `core` に置き、公開 API は常にこの条件で絞り込む。Cron Triggers は「予約時刻を迎えたら Webhook を送り、キャッシュを削除する」補助としてだけ使う
+- TypeScript の型はスキーマ定義から CLI で生成する
+- 同時編集の衝突は、バージョン番号による楽観ロックで防ぐ（保存時に読み込み時のバージョンと一致しなければ拒否）
+- 変更履歴は保存ごとにスナップショットを `content_histories` に記録する
+
+## 認証・セキュリティ
+
+### 管理系（admin-worker）
+
+- **Cloudflare Access で `admin.<domain>` 全体を保護する**。シークレットキー認証は採用しない
+- 認証は `Auth` アダプタ越しに行い、管理 API は「リクエストから編集者を特定する」インターフェースだけに依存する。Node 版では組み込み認証のアダプタに差し替える
+- **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
+- Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）
+- 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
+
+### 公開系（public-worker）
+
+- API キーは読み取り専用とし、DB にはハッシュで保存する。失効できるようにする
+- **公開 API は `published` のコンテンツだけを返す**。プレビュー用は別トークンで発行する
+- D1 バインディングには読み取り専用の設定がないため、公開 Worker で書き込まないことはコードで担保する
+- 公開 API には WAF / Rate Limiting を設定する
+
+### 共通
+
+- 入力はスキーマに沿って Worker 側で Zod により検証する
+- リッチテキストは公開サイトでの出力時にサニタイズする（JSON 形式で保存して描画時に変換するのが安全）
+- アップロードはサイズとファイル種別を Worker で検証する。SVG はスクリプトを埋め込めるので拒否または無害化する
+- 管理 API の CORS は自オリジンのみ許可する
+- シークレットは Worker の環境変数に置き、管理画面の JS には含めない
+
+## スケーリングの方針
+
+ボトルネックは Worker ではなく D1（書き込みが単一プライマリ、DB サイズ上限）。対策は次の順で行う。
+
+管理画面のトラフィックは編集者の数だけで小さい。負荷が集中するのは公開 API なので、スケール対策はそこに集中させる。管理画面は静的アセットとして配信し、Worker を起動させない。
+
+1. 公開 API のキャッシュ。`Cache-Control` を基本に、Cache API でエッジにキャッシュする。公開・更新・削除の時点で該当するキャッシュを削除する
+2. D1 の読み取りレプリカ
+3. 必要になれば、公開時にコンテンツを JSON として KV / R2 に書き出し、public-worker からは D1 を外す。公開 API から下書きや書き込みに物理的に届かなくなるが、柔軟なクエリは難しくなる
+
+## 公開サイトへの反映
+
+- 静的サイト（SSG）の場合: 保存・公開時に Webhook（Queues 経由）でビルドを起動する
+- SSR / 実行時取得の場合: 即時反映。キャッシュの削除で対応する
+
+## 日本語対応
+
+- 管理画面の UI は日本語で作る
+- 全文検索は D1（SQLite FTS5）の標準トークナイザが日本語に向かないため、bigram で分割してインデックスする、または Pagefind などを別途使う
+
+## 現状からの移行
+
+現在のリポジトリは Next.js テンプレートをもとにしており、上記の方針とは差がある。移行の作業は [TODO.md](../TODO.md) の「Phase 0: 基盤の作り直し」で管理する。
+
+## MVP の範囲
+
+1. スキーマを管理画面で定義する（コレクション・フィールド）
+2. コンテンツの CRUD（下書き / 公開）
+3. 公開 API（API キー認証、`published` のみ返す）
+4. R2 へのメディアアップロード
+5. 保存・公開時の Webhook（10tera.dev の再ビルド）
+
+まず「スキーマを 1 つ定義 → 入稿 → 公開 API で取得 → 10tera.dev に表示」を 1 本通してから、リッチテキスト・プレビュー・変更履歴・予約公開・型生成・検索を足していく。タスクの詳細は TODO.md の「Phase 1」以降を参照。
+
+## 決定済み事項
+
+- コンテンツは JSON カラムに保存する（EAV 形式は採用しない）
+- DB は SQLite 系に限定する（PostgreSQL は当面対応しない）
+- 正式サポートは Cloudflare のみ。コアはアダプタ方式で Cloudflare に依存させない
+- 管理画面は SPA にする（Server Functions は使わない）
+
+## 未決事項
+
+- 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
+- リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
+- Queues を使うか（無料プランでの可否）
+- 複数ユーザー・権限ロールをどこまで作るか
+- コンテンツの多言語対応の要否
+- ライセンス

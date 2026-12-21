@@ -1,0 +1,221 @@
+# kiji TODO
+
+方針は [docs/architecture.md](docs/architecture.md) を参照。
+
+- **Cloudflare ファースト**: 正式サポートは Cloudflare のみ。Node（Docker）は需要が見えてから 2 番目のターゲットにする
+- **移植できる設計**: `core` は Cloudflare のバインディングに直接触れない。環境差分はアダプタに閉じ込める
+- **スケール前提**: 管理系（admin-worker）と公開 API（public-worker）を分け、公開 API はキャッシュ前提で設計する
+- **DB は SQLite 系に限定**: D1 / libSQL（Turso）/ better-sqlite3。PostgreSQL は当面対応しない
+
+---
+
+## Phase 0: 基盤の作り直し
+
+### AI 自律開発の基盤
+
+- [x] AGENTS.md / CLAUDE.md（自律開発ループ・判断ルール・不変条件）
+- [x] `scripts/verify.sh`・`scripts/next-task.sh`・`scripts/check-boundaries.sh`・`scripts/typecheck.sh`
+- [x] ADR の置き場所（`docs/decisions/`）
+- [x] CI（`.github/workflows/ci.yml` で `scripts/verify.sh` を実行）
+- [x] `.claude/settings.json`（権限の許可・確認・拒否リストと自動整形フック。人間が承認済み）
+- [x] 設計・重要方針は人間が決める運用（ADR の「提案」→ 人間が `/decide` で承認、`pnpm decisions` で判断待ちを一覧）
+- [ ] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
+- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入する（アダプタと Worker のテスト用）
+
+### リポジトリ構成
+
+- [ ] pnpm workspace 化（`packages/*`, `apps/*`）
+- [ ] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
+- [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
+- [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
+- [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
+- [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query）
+- [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
+- [ ] `apps/public-worker`: api-public を束ねる Worker
+- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する
+
+### 現行コードの整理
+
+- [ ] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
+- [ ] Storybook を `@storybook/react-vite` に切り替える
+- [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
+- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する
+- [ ] package.json の `name` と scripts を新しい構成に合わせる
+- [ ] README を本プロジェクトの内容に更新する
+
+### アダプタのインターフェース（`packages/core`）
+
+- [ ] `Database`: Drizzle の SQLite インスタンス。トランザクションは **D1 の `batch` 前提**で書く（対話的トランザクションは使わない）
+- [ ] `Storage`: put / get / delete / 署名付き URL。S3 互換 API の形に揃える
+- [ ] `Cache`: get / put / purge（タグまたはキーで削除）
+- [ ] `Queue`: Webhook 送信などの非同期ジョブ
+- [ ] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
+- [ ] `Clock`: 現在時刻（予約公開のテスト用）
+
+### Cloudflare アダプタ（`packages/adapter-cloudflare`）
+
+- [ ] D1 → `Database`
+- [ ] R2 バインディング → `Storage`
+- [ ] Cache API → `Cache`
+- [ ] Queues → `Queue`（無料プランでの可否を確認。使えなければ `waitUntil` での送信にフォールバック）
+- [ ] Cloudflare Access → `Auth`
+
+---
+
+## Phase 1: MVP（10tera.dev で使える状態）
+
+目標: 「スキーマを 1 つ定義 → 入稿 → 公開 API で取得 → 10tera.dev に表示」を 1 本通す。
+
+### DB 設計
+
+- [ ] `collections`: コレクション定義。フィールド定義は JSON で持つ（スキーマ変更に DB マイグレーションを要しない）
+- [ ] `contents`: コンテンツ本体を JSON カラムで持つ（EAV 形式の `content_values` は採用しない）
+  - [ ] `status`（draft / published / scheduled）、`publish_at`、`published_at`
+  - [ ] `version`（楽観ロック用）
+  - [ ] フィルタ・ソート用の生成カラム + インデックスの仕組み
+- [ ] `api_keys`: ハッシュで保存し、失効できるようにする
+- [ ] `media`: R2 オブジェクトのメタデータ
+- [ ] `webhooks`: 送信先と発火するイベント
+
+### マイグレーション
+
+- [ ] `wrangler d1 create kiji-cms` で D1 を作成し、両 Worker の `wrangler.jsonc` に同じ `database_id` を設定する
+- [ ] `pnpm db:generate` でマイグレーションファイルを生成する
+- [ ] ローカル D1 にマイグレーションを適用する
+- [ ] `wrangler types` で型を再生成する
+
+### 管理系の認証
+
+- [ ] Cloudflare Access で `admin.<domain>` 全体を保護する
+- [ ] admin-worker で `workers_dev: false`、`preview_urls: false` を設定する
+- [ ] Worker 側で `Cf-Access-Jwt-Assertion` を検証する（`Auth` アダプタ経由）
+
+### スキーマ管理
+
+- [ ] コレクション CRUD API
+- [ ] フィールド定義の Zod スキーマ（フィールド種別ごと）
+- [ ] 管理画面: コレクション一覧・作成・編集・削除
+- [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
+
+### コンテンツ管理
+
+- [ ] コンテンツ CRUD API（楽観ロック付き）
+- [ ] コレクションのスキーマから Zod バリデータを動的に組み立てる
+- [ ] 管理画面: コンテンツ一覧・作成・編集・削除
+- [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲）
+  - [ ] テキスト
+  - [ ] 数値
+  - [ ] 日付
+  - [ ] セレクトボックス
+  - [ ] チェックボックス
+  - [ ] 画像アップロード（`Storage` 経由）
+
+### 公開 API
+
+- [ ] API キー認証ミドルウェア
+- [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:id`）
+- [ ] `published` のコンテンツだけを返す
+- [ ] ページネーション（件数の上限を必ず設ける）
+
+### Webhook
+
+- [ ] 保存・公開・削除の時点で Webhook を送る（`Queue` 経由）
+- [ ] 10tera.dev の再ビルドを起動できることを確認する
+
+### デプロイ
+
+- [ ] 本番 D1 にマイグレーションを適用する
+- [ ] admin-worker / public-worker をデプロイする
+
+---
+
+## Phase 2: 実用レベル
+
+### ステータス管理・予約公開
+
+- [ ] 下書き / 公開 / 予約公開の状態遷移
+- [ ] **予約公開は Cron なしで成立させる**: `status = 'scheduled' AND publish_at <= now` を公開済みとして扱うクエリ条件を `core` に置く
+- [ ] Cron Triggers は「予約時刻を迎えたときに Webhook を送り、キャッシュを削除する」補助としてだけ使う
+
+### 公開 API のスケール対策
+
+- [ ] GET レスポンスに `Cache-Control` を付ける（どの環境でも CDN で効く基本の層）
+- [ ] Cache API でエッジにキャッシュする（`Cache` アダプタ経由）
+- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する
+- [ ] D1 のリードレプリカ（Sessions API）を有効にする
+- [ ] WAF / Rate Limiting を設定する
+- [ ] フィルタ・ソート（生成カラム + インデックスを使う）
+
+### 入力 UI の拡充
+
+- [ ] マルチセレクトボックス
+- [ ] リッチテキスト / マークダウンエディタ（Tiptap 予定。保存形式は未決）
+- [ ] コンテンツ参照（別コレクションへのリレーション）
+- [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
+
+### 下書きプレビュー
+
+- [ ] プレビュー用トークンを発行し、下書きを取得できる API を用意する
+- [ ] 管理画面からプレビュー URL を開けるようにする
+
+### 変更履歴
+
+- [ ] 保存ごとに `content_histories` にスナップショットを記録する
+- [ ] 管理画面: 変更履歴の一覧・差分表示・過去バージョンへのロールバック
+
+### 開発者体験
+
+- [ ] スキーマから TypeScript の型を生成する CLI
+- [ ] 公開 API の型付きクライアント SDK（`@kiji/client`）
+- [ ] OpenAPI ドキュメントの出力（`@hono/zod-openapi` を検討）
+
+---
+
+## Phase 3: 普及に向けて
+
+### 導入体験
+
+- [ ] Deploy to Cloudflare ボタン（D1 / R2 / Worker を一括で作成する）
+- [ ] `npm create kiji` によるセットアップ CLI
+- [ ] 初回起動時のセットアップウィザード
+
+### 移行・連携
+
+- [ ] microCMS からのインポートツール（スキーマとコンテンツ）
+- [ ] フレームワーク別のスターター（Next.js / Astro / Nuxt）
+
+### チーム利用
+
+- [ ] 複数ユーザーと権限ロール（管理者 / 編集者 / 閲覧者）
+- [ ] 権限チェックは Worker 側で行う（画面でボタンを隠すだけにしない）
+
+### その他
+
+- [ ] 日本語全文検索（FTS5 + bigram、または Pagefind）
+- [ ] 多言語コンテンツ（要否は未決）
+- [ ] ドキュメントサイト（日本語）
+- [ ] ライセンスの決定
+
+---
+
+## Phase 4: Cloudflare 以外への対応（需要が見えてから）
+
+- [ ] `packages/adapter-node`
+  - [ ] libSQL（Turso）または better-sqlite3 → `Database`
+  - [ ] S3 互換ストレージ（AWS S3 / MinIO）→ `Storage`
+  - [ ] メモリまたは Redis → `Cache`
+  - [ ] プロセス内キューまたは外部キュー → `Queue`
+  - [ ] 組み込み認証（パスワード + セッション）→ `Auth`
+- [ ] `apps/node-server`: Hono の Node アダプタで api-admin / api-public を起動する
+- [ ] Docker イメージ
+- [ ] アダプタごとの共通テスト（同じテストスイートを各アダプタで実行する）
+
+---
+
+## 未決事項
+
+- [ ] 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
+- [ ] リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
+- [ ] Queues を使うか（無料プランでの可否）
+- [ ] 多言語対応の要否
+- [ ] ライセンス
