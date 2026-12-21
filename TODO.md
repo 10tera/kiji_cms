@@ -19,8 +19,7 @@
 - [x] CI（`.github/workflows/ci.yml` で `scripts/verify.sh` を実行）
 - [x] `.claude/settings.json`（権限の許可・確認・拒否リストと自動整形フック。人間が承認済み）
 - [x] 設計・重要方針は人間が決める運用（ADR の「提案」→ 人間が `/decide` で承認、`pnpm decisions` で判断待ちを一覧）
-- [ ] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
-- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入する（アダプタと Worker のテスト用）
+- [x] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
 
 ### 開発ツール: Biome から oxc 系への移行（人間が決定済み: 2026-12-21）
 
@@ -83,6 +82,7 @@
 - [ ] Cache API → `Cache`
 - [ ] Queues → `Queue`（無料プランでの可否を確認。使えなければ `waitUntil` での送信にフォールバック）
 - [ ] Cloudflare Access → `Auth`
+- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 
 ---
 

@@ -24,6 +24,8 @@
     "format": "biome format --write",
     "check": "biome check",
     "check:write": "biome check --write",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "bash scripts/typecheck.sh",
     "check:boundaries": "bash scripts/check-boundaries.sh",
     "verify": "bash scripts/verify.sh",
@@ -50,7 +52,7 @@
     "@storybook/addon-a11y": "^10.3.6",
     "@storybook/addon-docs": "^10.3.6",
     "@storybook/nextjs-vite": "^10.3.6",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.10",
@@ -58,6 +60,7 @@
     "storybook": "^10.3.6",
     "typescript": "^5",
     "vite": "^8.0.16",
+    "vitest": "^5.1.2",
     "wrangler": "^4.101.0"
   }
 }
