@@ -34,5 +34,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0001](0001-valibot.md) | バリデーションライブラリに Valibot を使う | 承認 |
 | [0002](0002-tooling-and-admin-ui-stack.md) | 開発ツールと管理画面の技術スタック、Workflows を使わない方針 | 承認 |
 | [0003](0003-css-linting.md) | Biome を外したあとの CSS の lint | 承認 |
+| [0004](0004-oxlint-type-aware.md) | oxlint の type-aware linting のために oxlint-tsgolint を追加する | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

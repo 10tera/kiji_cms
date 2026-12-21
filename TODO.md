@@ -28,6 +28,7 @@
 - [x] Biome を外すと CSS の lint（Biome の CSS ルール 24 件）がなくなる。CSS をどう検査するかを決める（人間が決定済み: 2026-12-22、[ADR 0003](docs/decisions/0003-css-linting.md)。CSS の lint はしない）
   > 見直しの条件: リポジトリの `*.css` の合計が 300 行を超えたら、ADR 0003 を見直す（`/adr` で新しい提案を書く）
 - [ ] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする（型情報が必要な `typescript/prefer-optional-chain`・`typescript/consistent-type-exports`・`typescript/dot-notation` もここで有効にする。[docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md) の「保留」を参照）
+  > 人間が決定済み: 2026-12-22、[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)（oxlint-tsgolint を追加し、既定の型情報のルールと保留の 3 ルールを使う）
 - [ ] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する
 - [ ] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
 - [ ] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
