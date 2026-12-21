@@ -31,9 +31,9 @@
   > 人間が決定済み: 2026-12-22、[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)（oxlint-tsgolint を追加し、既定の型情報のルールと保留の 3 ルールを使う）
 - [x] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する（結果は [docs/tooling/biome-to-oxfmt.md](docs/tooling/biome-to-oxfmt.md)。`{ }` の中の名前の並べ替えは oxlint の `sort-imports` で行う）
 - [x] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
-- [ ] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
+- [x] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
 - [ ] `.vscode/extensions.json`・`.vscode/settings.json` を oxc の拡張機能に切り替える
-- [ ] AGENTS.md の「コーディング規約」「コマンド」を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
+- [ ] AGENTS.md の「コーディング規約」「コマンド」と CLAUDE.md の自動整形フックの説明（Biome と書いてある）を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 - [ ] `@biomejs/biome` と `biome.json` を削除する
 
 ### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
