@@ -39,7 +39,7 @@
 ### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
 - [x] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）（CI は `jdx/mise-action` が `mise.toml` を読むので変更なし）
-- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
+- [x] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
 - [ ] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
 - [ ] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
 - [ ] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
@@ -56,7 +56,7 @@
 
 ### リポジトリ構成
 
-- [ ] pnpm workspace 化（`packages/*`, `apps/*`）
+- [x] pnpm workspace 化（`packages/*`, `apps/*`）
 - [ ] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
 - [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
 - [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る

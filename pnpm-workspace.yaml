@@ -1,0 +1,33 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+# 依存のバージョンを一元管理する（各 package.json では "catalog:" と書く）。
+# Next.js・OpenNext・Storybook（Next.js 版）は廃止予定なので、ここには入れずにルートの package.json に直接書いている。
+catalog:
+  # API・バリデーション・DB
+  hono: ^4.12.25
+  "@hono/standard-validator": ^0.4.3
+  valibot: ^1.6.0
+  drizzle-orm: ^0.45.2
+  drizzle-kit: ^0.31.10
+  # 管理画面
+  react: 19.2.4
+  react-dom: 19.2.4
+  "@types/react": ^19
+  "@types/react-dom": ^19
+  vite: ^8.0.16
+  # Cloudflare
+  wrangler: ^4.101.0
+  "@cloudflare/workers-types": ^4.20260617.1
+  "@cloudflare/vite-plugin": ^1.41.0
+  # TypeScript・テスト
+  typescript: ^5
+  "@types/node": ^24.19.5
+  vitest: ^5.1.2
+  # lint・整形・フック
+  # oxlint と oxlint-tsgolint は組み合わせによって動かなくなることがあるので、バージョンを固定して必ず同時に上げる（ADR 0004）
+  oxlint: 1.98.0
+  oxlint-tsgolint: 7.1.2000
+  oxfmt: ^0.83.0
+  lefthook: 2.1.6
