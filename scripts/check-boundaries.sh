@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# アーキテクチャの不変条件を機械的にチェックする（docs/architecture.md「移植性」）。
+# - Cloudflare 非依存であるべきパッケージが Cloudflare 固有の API に触れていないか
+# - 公開 API が書き込み系の処理を import していないか
+set -uo pipefail
+source "$(dirname "$0")/lib.sh"
+cd "$REPO_ROOT"
+
+failed=0
+
+# Cloudflare に依存してはいけないパッケージ
+portable_dirs=()
+for d in packages/core packages/db packages/api-admin packages/api-public packages/admin-ui; do
+  [ -d "$d" ] && portable_dirs+=("$d")
+done
+
+# Cloudflare 固有の API・型・パッケージ
+cf_pattern='cloudflare:workers|D1Database|R2Bucket|KVNamespace|DurableObject|getCloudflareContext|@opennextjs/cloudflare|drizzle-orm/d1|env\.(DB|BUCKET|KV|QUEUE)\b|ExecutionContext'
+
+if [ ${#portable_dirs[@]} -gt 0 ]; then
+  if hits=$(grep -rnE "$cf_pattern" "${portable_dirs[@]}" \
+      --include='*.ts' --include='*.tsx' \
+      --exclude-dir=node_modules --exclude='*.test.ts' --exclude='*.d.ts' 2>/dev/null); then
+    ng "Cloudflare 非依存のパッケージで Cloudflare 固有 API を使っています（アダプタ経由にしてください）"
+    echo "$hits"
+    failed=1
+  else
+    ok "移植性: ${portable_dirs[*]} は Cloudflare に直接依存していません"
+  fi
+else
+  ok "移植性: 対象パッケージがまだありません（スキップ）"
+fi
+
+# 公開 API から書き込み系サービスを import していないか
+if [ -d packages/api-public ]; then
+  write_pattern='(create|update|delete|upsert|remove)[A-Z][A-Za-z]*Service|from ["'\''][^"'\'']*api-admin'
+  if hits=$(grep -rnE "$write_pattern" packages/api-public \
+      --include='*.ts' --exclude-dir=node_modules --exclude='*.test.ts' 2>/dev/null); then
+    ng "公開 API が書き込み系の処理を参照しています（公開 API は読み取り専用）"
+    echo "$hits"
+    failed=1
+  else
+    ok "公開 API は読み取り専用です"
+  fi
+fi
+
+exit $failed

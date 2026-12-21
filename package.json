@@ -24,7 +24,11 @@
     "format": "biome format --write",
     "check": "biome check",
     "check:write": "biome check --write",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bash scripts/typecheck.sh",
+    "check:boundaries": "bash scripts/check-boundaries.sh",
+    "verify": "bash scripts/verify.sh",
+    "next-task": "bash scripts/next-task.sh",
+    "decisions": "bash scripts/pending-decisions.sh",
     "prepare": "lefthook install",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"

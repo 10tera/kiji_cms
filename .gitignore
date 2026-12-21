@@ -42,3 +42,6 @@ yarn-error.log*
 
 *storybook.log
 storybook-static
+
+# claude code (personal)
+.claude/settings.local.json

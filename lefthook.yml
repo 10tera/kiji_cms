@@ -7,7 +7,5 @@ pre-commit:
 
 pre-push:
   jobs:
-    - name: typecheck
-      run: pnpm typecheck
-    - name: lint
-      run: pnpm lint
+    - name: verify
+      run: bash scripts/verify.sh
