@@ -1,9 +1,10 @@
+# pnpm は scripts/pnpm.sh 経由で呼ぶ（mise を activate していない環境でも動くようにするため）
 pre-commit:
   parallel: true
   jobs:
     - name: biome-check
       glob: "*.{js,jsx,ts,tsx,json,jsonc,css}"
-      run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      run: bash scripts/pnpm.sh exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
 
 pre-push:
   jobs:

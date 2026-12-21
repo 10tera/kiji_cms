@@ -22,6 +22,17 @@
 - [ ] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
 - [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入する（アダプタと Worker のテスト用）
 
+### 開発ツール: Biome から oxc 系への移行（人間が決定済み: 2026-12-21）
+
+- [ ] oxlint を導入し、`biome.json` の lint 設定（recommended + `noUnusedVariables` / `noUnusedImports` / `noUnusedFunctionParameters`）を `.oxlintrc.json` に移す
+- [ ] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする
+- [ ] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する
+- [ ] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
+- [ ] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
+- [ ] `.vscode/extensions.json`・`.vscode/settings.json` を oxc の拡張機能に切り替える
+- [ ] AGENTS.md の「コーディング規約」「コマンド」を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
+- [ ] `@biomejs/biome` と `biome.json` を削除する
+
 ### リポジトリ構成
 
 - [ ] pnpm workspace 化（`packages/*`, `apps/*`）
