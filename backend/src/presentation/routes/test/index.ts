@@ -1,12 +1,12 @@
-import { zValidator } from "@hono/zod-validator";
+import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
-import z from "zod";
+import * as v from "valibot";
 import { GetEmployeesService } from "../../../application/models/employees/services/get-employees-service";
 import { EmployeeRepository } from "../../../infrastructure/employees";
 
 export const testRoute = new Hono().get(
   "/test",
-  zValidator("query", z.object({})),
+  sValidator("query", v.object({})),
   async (c) => {
     const service = new GetEmployeesService(new EmployeeRepository());
     const employees = await service.execute({});

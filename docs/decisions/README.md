@@ -29,4 +29,9 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 
 ## 一覧
 
-ADR はまだない。初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。
+| 番号 | 題名 | ステータス |
+|---|---|---|
+| [0001](0001-valibot.md) | バリデーションライブラリに Valibot を使う | 承認 |
+| [0002](0002-tooling-and-admin-ui-stack.md) | 開発ツールと管理画面の技術スタック、Workflows を使わない方針 | 承認 |
+
+ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

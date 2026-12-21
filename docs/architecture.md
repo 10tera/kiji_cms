@@ -43,15 +43,18 @@ api.<domain>    ────────────────────→ 
 |---|---|---|
 | 実行環境 | Cloudflare Workers（静的アセット + Worker） | Pages ではなく Workers に統一 |
 | API | Hono | Workers ネイティブ、軽量、ミドルウェアが揃っている |
-| バリデーション | Zod（`@hono/zod-validator`） | 管理 API・公開 API の入力検証 |
+| バリデーション | Valibot（`@hono/standard-validator`）（[ADR 0001](decisions/0001-valibot.md)） | 管理 API・公開 API の入力検証と管理画面のフォームで同じスキーマを使う。使った分だけバンドルされる |
 | 管理画面 | **React の SPA**（TanStack Start の SPA モード、または Vite + TanStack Router） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
+| 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
-| API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様を外部に出すなら `@hono/zod-openapi` を検討 |
-| ルーティング / データ取得 | TanStack Router / TanStack Query | |
+| API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
+| ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
+| テスト | Vitest（`@cloudflare/vitest-pool-workers`）、Playwright（E2E） | |
+| 開発ツール | oxlint + oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 24、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | 移行が終わるまでは Biome と tsc を使う |
 | エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
 | DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL / better-sqlite3 で同じスキーマを使える |
 | メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |
-| 非同期処理 | Queues（Webhook 送信・再ビルドトリガー）、Cron Triggers（予約公開の通知） | どちらもアダプタ越しに使う。Queues が無料プランで使えなければ `waitUntil` で代替する |
+| 非同期処理 | Queues（Webhook 送信・再ビルドトリガー）、Cron Triggers（予約公開の通知、Webhook の再送） | どちらもアダプタ越しに使う。Queues が無料プランで使えなければ `waitUntil` で代替する。**Cloudflare Workflows は使わない**（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)）。Webhook の再送は D1 の送信履歴と Cron で行い、1 回の実行で終わらない長時間の処理は TODO.md の「保留」に積む |
 
 ### Next.js をやめる理由
 
@@ -144,7 +147,7 @@ apps/
 
 ### 共通
 
-- 入力はスキーマに沿って Worker 側で Zod により検証する
+- 入力はスキーマに沿って Worker 側で Valibot により検証する
 - リッチテキストは公開サイトでの出力時にサニタイズする（JSON 形式で保存して描画時に変換するのが安全）
 - アップロードはサイズとファイル種別を Worker で検証する。SVG はスクリプトを埋め込めるので拒否または無害化する
 - 管理 API の CORS は自オリジンのみ許可する
@@ -190,6 +193,8 @@ apps/
 - DB は SQLite 系に限定する（PostgreSQL は当面対応しない）
 - 正式サポートは Cloudflare のみ。コアはアダプタ方式で Cloudflare に依存させない
 - 管理画面は SPA にする（Server Functions は使わない）
+- バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
+- Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
 
 ## 未決事項
 

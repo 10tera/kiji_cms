@@ -33,6 +33,19 @@
 - [ ] AGENTS.md の「コーディング規約」「コマンド」を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 - [ ] `@biomejs/biome` と `biome.json` を削除する
 
+### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
+
+- [ ] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）
+- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う）
+- [ ] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
+- [ ] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
+- [ ] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
+
+### バリデーション: Zod から Valibot へ（人間が決定済み: 2026-12-21、[ADR 0001](docs/decisions/0001-valibot.md)）
+
+- [x] `zod`・`@hono/zod-validator` を外し、`valibot`・`@hono/standard-validator` に置き換える（サンプルのルートも移行）
+- [x] AGENTS.md・docs/architecture.md・レビュー用エージェントの記述を Valibot に更新する
+
 ### リポジトリ構成
 
 - [ ] pnpm workspace 化（`packages/*`, `apps/*`）
@@ -40,7 +53,7 @@
 - [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
 - [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
 - [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
-- [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query）
+- [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
 - [ ] `apps/public-worker`: api-public を束ねる Worker
 - [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する
@@ -95,6 +108,14 @@
 - [ ] ローカル D1 にマイグレーションを適用する
 - [ ] `wrangler types` で型を再生成する
 
+### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
+
+- [ ] Tailwind CSS v4 を導入する
+- [ ] shadcn/ui を導入し、管理画面で使う基本コンポーネント（ボタン、フォーム部品、テーブル、ダイアログ、トースト）を揃える
+- [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
+- [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
+- [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
+
 ### 管理系の認証
 
 - [ ] Cloudflare Access で `admin.<domain>` 全体を保護する
@@ -104,14 +125,14 @@
 ### スキーマ管理
 
 - [ ] コレクション CRUD API
-- [ ] フィールド定義の Zod スキーマ（フィールド種別ごと）
+- [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
 
 ### コンテンツ管理
 
 - [ ] コンテンツ CRUD API（楽観ロック付き）
-- [ ] コレクションのスキーマから Zod バリデータを動的に組み立てる
+- [ ] コレクションのスキーマから Valibot のバリデータを動的に組み立てる（API と管理画面のフォームで同じものを使う）
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲）
   - [ ] テキスト
@@ -120,6 +141,7 @@
   - [ ] セレクトボックス
   - [ ] チェックボックス
   - [ ] 画像アップロード（`Storage` 経由）
+- [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
 ### 公開 API
 
@@ -164,6 +186,14 @@
 - [ ] コンテンツ参照（別コレクションへのリレーション）
 - [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
 
+### Webhook の信頼性（Cloudflare Workflows は使わない）
+
+- [ ] 送信履歴テーブル（`webhook_deliveries`: 状態、試行回数、次回の再送時刻、最後のエラー）
+- [ ] 送信に失敗したら指数バックオフで再送する。再送は Cron Triggers が履歴テーブルから拾って行う（Node 版ではタイマーで同じ処理を呼ぶ）
+- [ ] 再送の上限に達したら失敗として記録し、管理画面に表示する
+- [ ] 管理画面: 送信履歴の一覧と手動での再送
+- [ ] Webhook に HMAC 署名を付け、受け取り側で検証できるようにする
+
 ### 下書きプレビュー
 
 - [ ] プレビュー用トークンを発行し、下書きを取得できる API を用意する
@@ -178,7 +208,7 @@
 
 - [ ] スキーマから TypeScript の型を生成する CLI
 - [ ] 公開 API の型付きクライアント SDK（`@kiji/client`）
-- [ ] OpenAPI ドキュメントの出力（`@hono/zod-openapi` を検討）
+- [ ] OpenAPI ドキュメントの出力（`hono-openapi` + Valibot。Standard Schema 経由）
 
 ---
 
@@ -230,3 +260,20 @@
 - [ ] Queues を使うか（無料プランでの可否）
 - [ ] 多言語対応の要否
 - [ ] ライセンス
+
+---
+
+## 保留（Workflows を使わずに実現する方法が未定のもの。積むだけ）
+
+時間のかかる処理や、Worker 1 回の実行の制限（CPU 時間・サブリクエスト数）を超える処理。Cloudflare Workflows は使わない方針なので、着手する前に実現方法を提案（ADR）して人間が決める。チャンクに分けて Cron で少しずつ進める方式が候補。
+
+- [ ] microCMS からの大量インポート（数千〜数万件）
+- [ ] スキーマ変更時の既存コンテンツの一括変換
+- [ ] 一括公開・一括削除などの大量操作
+- [ ] D1 の全データのエクスポート・バックアップ（R2 への書き出し）
+
+---
+
+## 最後に
+
+- [ ] Renovate を導入し、依存の更新 PR を自動で作る（CI の verify が通るものだけをマージ対象にする）

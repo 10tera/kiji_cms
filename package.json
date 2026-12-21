@@ -34,13 +34,13 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.8.0",
+    "@hono/standard-validator": "^0.4.3",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.25",
     "next": "16.2.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "zod": "^4.4.3"
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",

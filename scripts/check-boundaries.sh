@@ -44,4 +44,21 @@ if [ -d packages/api-public ]; then
   fi
 fi
 
+# 採用しないと決めたライブラリ・機能（ADR 0001 / 0002）
+src_dirs=()
+for d in packages apps backend frontend db; do
+  [ -d "$d" ] && src_dirs+=("$d")
+done
+if [ ${#src_dirs[@]} -gt 0 ]; then
+  banned='from ["'\''](zod|zod/[^"'\'']*|@hono/zod-[^"'\'']*)["'\'']|WorkflowEntrypoint|cloudflare:workflows'
+  if hits=$(grep -rnE "$banned" "${src_dirs[@]}" \
+      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules 2>/dev/null); then
+    ng "採用しないと決めたライブラリ・機能を使っています（Zod → Valibot: ADR 0001、Workflows 不使用: ADR 0002）"
+    echo "$hits"
+    failed=1
+  else
+    ok "Zod・Cloudflare Workflows は使われていません"
+  fi
+fi
+
 exit $failed

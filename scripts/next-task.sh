@@ -4,7 +4,7 @@
 #   bash scripts/next-task.sh -n 5     # 次の 5 件
 #   bash scripts/next-task.sh --summary # Phase ごとの進捗
 # 「> BLOCKED:」の注記が直後にあるタスクは飛ばす。
-# Phase 4（需要が見えてから）と「未決事項」は人間の判断が要るので対象外。
+# Phase 4（需要が見えてから）・「未決事項」・「保留」は人間の判断が要るので対象外。
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -35,7 +35,7 @@ if [ "$mode" = summary ]; then
 fi
 
 awk -v want="$count" '
-  /^## /  { phase=$0; sub(/^## /, "", phase); section=""; skip=(phase ~ /需要が見えてから|未決事項/); next }
+  /^## /  { phase=$0; sub(/^## /, "", phase); section=""; skip=(phase ~ /需要が見えてから|未決事項|保留/); next }
   skip { next }
   /^### / { section=$0; sub(/^### /, "", section); next }
   {

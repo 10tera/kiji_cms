@@ -78,7 +78,8 @@ Cloudflare ファーストで、日本語前提のセルフホスト型ヘッド
 - 公開 API は `published`（と公開時刻を過ぎた `scheduled`）のコンテンツだけを返す
 - DB は SQLite 方言のみ。トランザクションは D1 の `batch` 前提で書く（対話的トランザクションは使わない）
 - コンテンツ本体は `contents` テーブルの JSON カラムに保存する（EAV 形式にしない）
-- 入力はすべて Zod で検証する。権限チェックはサーバー側で行う
+- 入力はすべて Valibot で検証する（Zod は使わない）。権限チェックはサーバー側で行う
+- Cloudflare Workflows は使わない
 - 管理画面は SPA。Server Functions や Next.js は使わない
 
 ## コーディング規約
@@ -95,7 +96,7 @@ Cloudflare ファーストで、日本語前提のセルフホスト型ヘッド
 Conventional Commits を使う。本文は日本語でよい。
 
 ```
-feat(core): コレクション定義の Zod スキーマを追加
+feat(core): コレクション定義の Valibot スキーマを追加
 
 TODO: Phase 1 / スキーマ管理
 ```
