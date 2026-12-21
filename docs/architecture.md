@@ -50,7 +50,7 @@ api.<domain>    ────────────────────→ 
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
 | テスト | Vitest（`@cloudflare/vitest-pool-workers`）、Playwright（E2E） | |
-| 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 24、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | 移行が終わるまでは Biome と tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
+| 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 24、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
 | エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
 | DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL / better-sqlite3 で同じスキーマを使える |
 | メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |

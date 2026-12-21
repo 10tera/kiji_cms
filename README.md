@@ -1,11 +1,11 @@
 # template-nextjs-biome
 
-Next.js (App Router) + TypeScript template with Biome, Lefthook, and mise.
+Next.js (App Router) + TypeScript template with oxlint, oxfmt, Lefthook, and mise.
 
 ## Stack
 
 - **Next.js 16** — App Router, TypeScript, no Tailwind, CSS Modules
-- **Biome** — lint + format (replaces ESLint / Prettier)
+- **oxlint / oxfmt** — lint + format (replaces ESLint / Prettier)
 - **Lefthook** — git hooks (pre-commit: oxfmt + oxlint, pre-push: verify)
 - **Storybook 10** — `@storybook/nextjs-vite` framework, addons: a11y, docs
 - **mise** — Node / pnpm version management

@@ -33,7 +33,7 @@ oxfmt の `sortImports` と、oxlint の `sort-imports`・`import/no-duplicates`
 
 - **空行の扱い**: Biome は空行で区切られた import を、状況によってまたいで並べ替える。oxfmt はどちらかに決める必要があるので、空行を区切りとして扱い、またいでは並べ替えない（`partitionByNewline: true`）ことにした。書いた人が意図して空けたまとまりを崩さず、今のコードにも差分が出ない
 - **副作用 import（`import "./x.css"` など）の扱い**: Biome は副作用 import を区切りとして扱い、その前後をまたいで import を動かさない。oxfmt は副作用 import の位置こそ動かさないが、ほかの import はそれをまたいで動かすので、モジュールを評価する順番が変わることがある（CSS の読み込み順、polyfill の初期化順など）。順番を保ちたい副作用 import の前後には空行を入れる（`partitionByNewline: true` なので、空行をまたいでは並べ替えない）。今のコード（`frontend/src/app/layout.tsx`・`frontend/src/stories/Button.tsx`）には影響しない
-- **数字を含む名前の順序**: Biome は自然順（`item2, item10`）で並べるが、oxlint の `sort-imports` は 1 文字ずつ比べる（`item10, item2`）。Biome と oxlint を両方動かしている間に数字を含む名前を import すると、両者の指摘が食い違う。Biome を外せば解消する
+- **数字を含む名前の順序**: Biome は自然順（`item2, item10`）で並べるが、oxlint の `sort-imports` は 1 文字ずつ比べる（`item10, item2`）。Biome を外したので、今は oxlint の順序だけに従えばよい
 - **`node:` を付けない組み込みモジュール**（`"path"` など）: oxfmt は組み込みとして先頭のグループに入れ、Biome は外部パッケージとして扱う。kiji では `node:` を付けて書けばよい
 - **`export { }` の中の名前の並べ替え**: Biome は並べ替えるが、oxfmt と oxlint には相当する機能がない。並べ替えなくても誤りにはならないので、代わりは用意しない
 
