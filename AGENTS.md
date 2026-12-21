@@ -88,7 +88,7 @@ Cloudflare ファーストで、日本語前提のセルフホスト型ヘッド
 ## コーディング規約
 
 - TypeScript strict。`any` は使わない（やむを得ない場合は理由をコメントに書く）
-- フォーマット・lint は Biome（`pnpm check:write` で自動修正）。Claude Code では編集時にフックで自動整形される
+- フォーマットは oxfmt、lint は oxlint（`pnpm check:write` で自動修正）。Claude Code では編集時にフックで自動修正・整形される
 - バックエンドの層構造: domain（モデル・リポジトリのインターフェース）→ application（サービス）→ infrastructure（実装）→ presentation（Hono のルート）。内側の層は外側を import しない
 - テストは対象ファイルの隣に `*.test.ts` で置く
 - 管理画面の UI 文言は日本語。コード上の識別子・コミットの type は英語
@@ -117,7 +117,7 @@ TODO: Phase 1 / スキーマ管理
 | `pnpm decisions` | 人間の判断待ち（提案中の ADR と BLOCKED のタスク）を一覧する |
 | `pnpm verify` | 完了の定義のチェックをまとめて実行する（`--fix` で先に自動修正） |
 | `pnpm typecheck` | 全プロジェクトの型チェック |
-| `pnpm check` / `pnpm check:write` | Biome のチェック／自動修正 |
+| `pnpm check` / `pnpm check:write` | oxfmt と oxlint のチェック／自動修正 |
 | `pnpm check:boundaries` | アーキテクチャの不変条件のチェック |
 | `pnpm db:generate` | Drizzle のマイグレーション生成 |
 

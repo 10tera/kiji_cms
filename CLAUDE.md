@@ -6,5 +6,5 @@
 - `/adr` スキルで、設計判断の **提案**（ステータス「提案」の ADR）を書く。AI は承認しない
 - `/decide` スキル（人間専用）で、判断待ちの提案を 1 件ずつ確認して決める
 - コミット前の自己レビューには `architecture-reviewer` サブエージェントを使う（差分だけを渡し、結論は渡さない）
-- 編集したファイルは PostToolUse フック（`scripts/hooks/format-file.sh`）で Biome により自動整形される
+- 編集したファイルは PostToolUse フック（`scripts/hooks/format-file.sh`）で、oxlint による自動修正と oxfmt による整形がかかる
 - 権限の設定は `.claude/settings.json` にある。本番デプロイ系のコマンドは deny、人間が管理するファイル（AGENTS.md、CLAUDE.md、docs/architecture.md、.claude/）の編集は ask にしてある
