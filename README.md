@@ -1,12 +1,12 @@
 # template-nextjs-biome
 
-Next.js (App Router) + TypeScript template with Biome, Lefthook, and mise.
+Next.js (App Router) + TypeScript template with oxlint, oxfmt, Lefthook, and mise.
 
 ## Stack
 
 - **Next.js 16** — App Router, TypeScript, no Tailwind, CSS Modules
-- **Biome** — lint + format (replaces ESLint / Prettier)
-- **Lefthook** — git hooks (pre-commit: Biome, pre-push: typecheck)
+- **oxlint / oxfmt** — lint + format (replaces ESLint / Prettier)
+- **Lefthook** — git hooks (pre-commit: oxfmt + oxlint, pre-push: verify)
 - **Storybook 10** — `@storybook/nextjs-vite` framework, addons: a11y, docs
 - **mise** — Node / pnpm version management
 - **pnpm** — package manager
@@ -38,18 +38,18 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm dev`          | Start the Next.js dev server             |
 | `pnpm build`        | Production build                         |
 | `pnpm start`        | Start the production server              |
-| `pnpm lint`         | Run Biome lint                           |
-| `pnpm format`       | Run Biome formatter (writes changes)     |
-| `pnpm check`        | Run Biome lint + format check            |
-| `pnpm check:write`  | Run Biome lint + format with auto-fix    |
+| `pnpm lint`         | Run oxlint (`pnpm lint:fix` to auto-fix) |
+| `pnpm format`       | Run oxfmt (writes changes)               |
+| `pnpm check`        | Run oxfmt check + oxlint                 |
+| `pnpm check:write`  | Run oxlint + oxfmt with auto-fix         |
 | `pnpm typecheck`    | Run `tsc --noEmit`                       |
 | `pnpm storybook`    | Start Storybook (http://localhost:6006)  |
 | `pnpm build-storybook` | Build static Storybook                |
 
 ## Git hooks (Lefthook)
 
-- **pre-commit** — `biome check --write` on staged files (auto-fix + re-stage)
-- **pre-push** — `pnpm typecheck`
+- **pre-commit** — `oxfmt --check` and `oxlint` on staged files
+- **pre-push** — `bash scripts/verify.sh`
 
 Hooks are installed automatically on `pnpm install` via the `prepare` script.
 

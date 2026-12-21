@@ -19,24 +19,27 @@
 - [x] CI（`.github/workflows/ci.yml` で `scripts/verify.sh` を実行）
 - [x] `.claude/settings.json`（権限の許可・確認・拒否リストと自動整形フック。人間が承認済み）
 - [x] 設計・重要方針は人間が決める運用（ADR の「提案」→ 人間が `/decide` で承認、`pnpm decisions` で判断待ちを一覧）
-- [ ] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
-- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入する（アダプタと Worker のテスト用）
+- [x] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
 
 ### 開発ツール: Biome から oxc 系への移行（人間が決定済み: 2026-12-21）
 
-- [ ] oxlint を導入し、`biome.json` の lint 設定（recommended + `noUnusedVariables` / `noUnusedImports` / `noUnusedFunctionParameters`）を `.oxlintrc.json` に移す
-- [ ] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする
-- [ ] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する
-- [ ] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
-- [ ] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
-- [ ] `.vscode/extensions.json`・`.vscode/settings.json` を oxc の拡張機能に切り替える
-- [ ] AGENTS.md の「コーディング規約」「コマンド」を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
-- [ ] `@biomejs/biome` と `biome.json` を削除する
+- [x] oxlint を導入し、`biome.json` の lint 設定（recommended + `noUnusedVariables` / `noUnusedImports` / `noUnusedFunctionParameters`）を `.oxlintrc.json` に移す
+- [x] Biome の recommended の全ルールと oxlint のルールを突き合わせ、抜けているものを `.oxlintrc.json` に追加する（結果は [docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md)）
+- [x] Biome を外すと CSS の lint（Biome の CSS ルール 24 件）がなくなる。CSS をどう検査するかを決める（人間が決定済み: 2026-12-22、[ADR 0003](docs/decisions/0003-css-linting.md)。CSS の lint はしない）
+  > 見直しの条件: リポジトリの `*.css` の合計が 300 行を超えたら、ADR 0003 を見直す（`/adr` で新しい提案を書く）
+- [x] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする（型情報が必要な `typescript/prefer-optional-chain`・`typescript/consistent-type-exports`・`typescript/dot-notation` もここで有効にする。[docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md) の「保留」を参照）
+  > 人間が決定済み: 2026-12-22、[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)（oxlint-tsgolint を追加し、既定の型情報のルールと保留の 3 ルールを使う）
+- [x] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する（結果は [docs/tooling/biome-to-oxfmt.md](docs/tooling/biome-to-oxfmt.md)。`{ }` の中の名前の並べ替えは oxlint の `sort-imports` で行う）
+- [x] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
+- [x] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
+- [x] `.vscode/extensions.json`・`.vscode/settings.json` を oxc の拡張機能に切り替える
+- [x] AGENTS.md の「コーディング規約」「コマンド」と CLAUDE.md の自動整形フックの説明（Biome と書いてある）を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
+- [x] `@biomejs/biome` と `biome.json` を削除する
 
 ### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
 - [ ] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）
-- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う）
+- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
 - [ ] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
 - [ ] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
 - [ ] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
@@ -83,6 +86,7 @@
 - [ ] Cache API → `Cache`
 - [ ] Queues → `Queue`（無料プランでの可否を確認。使えなければ `waitUntil` での送信にフォールバック）
 - [ ] Cloudflare Access → `Auth`
+- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 
 ---
 

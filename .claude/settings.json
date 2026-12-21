@@ -18,12 +18,13 @@
       "Bash(git log*)",
       "Bash(git show*)",
       "Bash(git add*)",
-      "Bash(git commit*)",
       "Bash(git switch*)",
       "Bash(git branch*)",
       "Bash(git mv*)"
     ],
     "ask": [
+      "Bash(git commit*)",
+      "Bash(*git commit*)",
       "Edit(/AGENTS.md)",
       "Edit(/CLAUDE.md)",
       "Edit(/docs/architecture.md)",

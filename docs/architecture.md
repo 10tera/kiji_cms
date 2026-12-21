@@ -1,6 +1,6 @@
 # kiji_cms アーキテクチャ方針
 
-最終更新: 2026-12-21
+最終更新: 2026-12-22
 
 Cloudflare ファーストで、日本語前提の headless CMS を作る。この文書は技術選定と構成の方針をまとめたもの。実装タスクは [TODO.md](../TODO.md) で管理する。
 
@@ -50,7 +50,7 @@ api.<domain>    ────────────────────→ 
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
 | テスト | Vitest（`@cloudflare/vitest-pool-workers`）、Playwright（E2E） | |
-| 開発ツール | oxlint + oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 24、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | 移行が終わるまでは Biome と tsc を使う |
+| 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 24、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
 | エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
 | DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL / better-sqlite3 で同じスキーマを使える |
 | メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |
@@ -195,6 +195,8 @@ apps/
 - 管理画面は SPA にする（Server Functions は使わない）
 - バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
+- CSS の lint はしない（Tailwind 前提で手書きの CSS が少ないため。`*.css` が 300 行を超えたら見直す。[ADR 0003](decisions/0003-css-linting.md)）
+- oxlint は型情報を使うルールも有効にする（`oxlint-tsgolint` を使い、常に `--type-aware` で実行する。[ADR 0004](decisions/0004-oxlint-type-aware.md)）
 
 ## 未決事項
 

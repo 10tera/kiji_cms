@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 完了の定義を満たしているかを 1 コマンドで確認する。AI エージェントはコミット前に必ず実行する。
 #   bash scripts/verify.sh        # チェックのみ
-#   bash scripts/verify.sh --fix  # 先に Biome の自動修正をかける
+#   bash scripts/verify.sh --fix  # 先に oxlint と oxfmt の自動修正をかける
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -26,11 +26,14 @@ has_script() {
 }
 
 if [ "${1:-}" = "--fix" ]; then
-  step "biome check --write"
-  pnpm_cmd exec biome check --write || true
+  # oxlint の自動修正は整形を崩すことがある（import をまとめたときなど）ので、整形は後にかける
+  step "oxlint --fix / oxfmt --write"
+  pnpm_cmd exec oxlint --fix || true
+  pnpm_cmd exec oxfmt --write || true
 fi
 
-run "lint / format (biome)" pnpm_cmd exec biome check --error-on-warnings
+run "format (oxfmt)" pnpm_cmd exec oxfmt --check
+run "lint (oxlint)" pnpm_cmd exec oxlint --deny-warnings
 run "typecheck" bash scripts/typecheck.sh
 run "architecture boundaries" bash scripts/check-boundaries.sh
 
