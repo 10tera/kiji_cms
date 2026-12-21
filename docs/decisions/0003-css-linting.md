@@ -1,10 +1,10 @@
 # 0003: Biome を外したあとの CSS の lint
 
-- ステータス: 提案
+- ステータス: 承認
   <!-- 提案 / 承認 / 却下 / 置き換え済み（NNNN）。「提案」以外に変えるのは人間のみ -->
 - 日付: 2026-12-22
 - 提案者: AI エージェント（Claude）
-- 決定者:
+- 決定者: 10tera（2026-12-22、`/decide` で決定）
 - 関連: TODO.md「Phase 0 / 開発ツール: Biome から oxc 系への移行」、[ADR 0002](0002-tooling-and-admin-ui-stack.md)、[docs/tooling/biome-to-oxlint.md](../tooling/biome-to-oxlint.md)
 
 ## 背景
@@ -45,7 +45,10 @@
 
 ## 決定（人間が記入）
 
-承認されるまで空欄にしておく。
+**A（CSS の lint はしない）を採用する。** 推奨案どおり。
+
+- Biome を外した時点で CSS の lint はなくなるが、代わりの道具は入れない
+- 見直しの条件として、「`*.css` の合計が 300 行を超えたら、この ADR を見直す」を TODO.md に書く
 
 ## 影響
 

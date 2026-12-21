@@ -25,8 +25,8 @@
 
 - [x] oxlint を導入し、`biome.json` の lint 設定（recommended + `noUnusedVariables` / `noUnusedImports` / `noUnusedFunctionParameters`）を `.oxlintrc.json` に移す
 - [x] Biome の recommended の全ルールと oxlint のルールを突き合わせ、抜けているものを `.oxlintrc.json` に追加する（結果は [docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md)）
-- [ ] Biome を外すと CSS の lint（Biome の CSS ルール 24 件）がなくなる。CSS をどう検査するか（Tailwind 前提で不要とするか、Stylelint などを入れるか）を決める。新しい依存の追加になる場合は ADR で提案する
-  > BLOCKED: 人間の判断待ち: docs/decisions/0003-css-linting.md
+- [x] Biome を外すと CSS の lint（Biome の CSS ルール 24 件）がなくなる。CSS をどう検査するかを決める（人間が決定済み: 2026-12-22、[ADR 0003](docs/decisions/0003-css-linting.md)。CSS の lint はしない）
+  > 見直しの条件: リポジトリの `*.css` の合計が 300 行を超えたら、ADR 0003 を見直す（`/adr` で新しい提案を書く）
 - [ ] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする（型情報が必要な `typescript/prefer-optional-chain`・`typescript/consistent-type-exports`・`typescript/dot-notation` もここで有効にする。[docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md) の「保留」を参照）
 - [ ] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する
 - [ ] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
