@@ -4,7 +4,7 @@
 
 ## kiji とは
 
-Cloudflare ファーストで、日本語前提のセルフホスト型ヘッドレス CMS（microCMS の代替）。Hono（API）、React SPA（管理画面）、D1 + Drizzle（DB）、R2（メディア）で作る。
+Cloudflare ファーストで、日本語を第一に考えたセルフホスト型ヘッドレス CMS（microCMS の代替）。管理画面とコンテンツは多言語にも対応する。Hono（API）、React SPA（管理画面）、D1 + Drizzle（DB）、R2（メディア）で作る。
 
 ## 最初に読むもの（毎セッション）
 
@@ -91,7 +91,7 @@ Cloudflare ファーストで、日本語前提のセルフホスト型ヘッド
 - フォーマットは oxfmt、lint は oxlint（`pnpm check:write` で自動修正）。Claude Code では編集時にフックで自動修正・整形される
 - バックエンドの層構造: domain（モデル・リポジトリのインターフェース）→ application（サービス）→ infrastructure（実装）→ presentation（Hono のルート）。内側の層は外側を import しない
 - テストは対象ファイルの隣に `*.test.ts` で置く
-- 管理画面の UI 文言は日本語。コード上の識別子・コミットの type は英語
+- 管理画面の UI 文言は日本語を既定とし、i18n の仕組みを通して書く（コンポーネントに直接書かない。i18n の仕組みを入れるまでは日本語で直接書いてよい）。コード上の識別子・コミットの type は英語
 - コメントは「なぜ」を書く。「何をしているか」はコードで表す
 
 ## コミット規約
