@@ -30,7 +30,7 @@
 - [x] 型情報を使うルール（oxlint の type-aware linting）を有効にできるか確認し、使えるなら有効にする（型情報が必要な `typescript/prefer-optional-chain`・`typescript/consistent-type-exports`・`typescript/dot-notation` もここで有効にする。[docs/tooling/biome-to-oxlint.md](docs/tooling/biome-to-oxlint.md) の「保留」を参照）
   > 人間が決定済み: 2026-12-22、[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)（oxlint-tsgolint を追加し、既定の型情報のルールと保留の 3 ルールを使う）
 - [x] oxfmt を導入し、Biome のフォーマット設定（スペース 2、ダブルクォート、セミコロンあり、import の並べ替え）を再現する（結果は [docs/tooling/biome-to-oxfmt.md](docs/tooling/biome-to-oxfmt.md)。`{ }` の中の名前の並べ替えは oxlint の `sort-imports` で行う）
-- [ ] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
+- [x] 既存コードを oxfmt で整形し直す（整形だけのコミットに分ける）
 - [ ] `scripts/verify.sh`・`scripts/hooks/format-file.sh`・`lefthook.yml`・package.json の scripts（`lint` / `format` / `check`）を oxlint + oxfmt に切り替える
 - [ ] `.vscode/extensions.json`・`.vscode/settings.json` を oxc の拡張機能に切り替える
 - [ ] AGENTS.md の「コーディング規約」「コマンド」を更新する（人間が管理するファイルなので、変更内容を人間に確認してもらう）

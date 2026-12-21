@@ -9,6 +9,11 @@
     "noEmit": true,
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["src/**/*.ts", "../db/**/*.ts", "../worker-configuration.d.ts", "../cloudflare-env.d.ts"],
+  "include": [
+    "src/**/*.ts",
+    "../db/**/*.ts",
+    "../worker-configuration.d.ts",
+    "../cloudflare-env.d.ts"
+  ],
   "exclude": ["node_modules"]
 }
