@@ -56,6 +56,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@typescript/native-preview": "catalog:",
     "drizzle-kit": "catalog:",
     "lefthook": "catalog:",
     "oxfmt": "catalog:",

@@ -42,7 +42,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm format`       | Run oxfmt (writes changes)               |
 | `pnpm check`        | Run oxfmt check + oxlint                 |
 | `pnpm check:write`  | Run oxlint + oxfmt with auto-fix         |
-| `pnpm typecheck`    | Run `tsc --noEmit`                       |
+| `pnpm typecheck`    | Type-check with tsgo (`pnpm typecheck --tsc` to use tsc) |
 | `pnpm storybook`    | Start Storybook (http://localhost:6006)  |
 | `pnpm build-storybook` | Build static Storybook                |
 

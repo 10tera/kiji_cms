@@ -23,6 +23,8 @@ catalog:
   "@cloudflare/vite-plugin": ^1.41.0
   # TypeScript・テスト
   typescript: ^5
+  # tsgo（TypeScript ネイティブ版）。日付付きの開発版しかないので固定し、上げるときは型チェックが通るのを確かめる（ADR 0002）
+  "@typescript/native-preview": 7.0.0-dev.20260707.2
   "@types/node": ^24.19.5
   vitest: ^5.1.2
   # lint・整形・フック
