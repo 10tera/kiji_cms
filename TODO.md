@@ -70,7 +70,8 @@
   > 対応: `db/schema.ts` と `drizzle.config.ts` を `packages/db` に移した。マイグレーションの出力先は `packages/db/migrations`（ルートの `wrangler.toml` の `migrations_dir` も合わせた）。D1 用の `createDb`（`db/index.ts`、どこからも使われていなかった）は Cloudflare 固有なので消した。D1 から Drizzle を作る処理は「Cloudflare アダプタ」の `D1 → Database` で作る
 - [x] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
   > 対応: `createAdminApp(adapters)` と、全ルートで `Auth` アダプタから編集者を特定するミドルウェアだけを作った（特定できなければ 401）。エンドポイントは Phase 1 のスキーマ管理・コンテンツ管理で足す。エラーのレスポンスの形（本文の JSON）は、管理 API の設計と一緒に ADR で決める
-- [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
+- [x] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
+  > 対応: `createPublicApp(adapters)` で `/v1` 以下のアプリを作り、読み取り専用を守るために GET・HEAD・OPTIONS 以外を 405 にした。API キーの検証は、API キーのテーブルと受け取り方を決めてから足す（Phase 1「公開 API」）
 - [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
 - [ ] `apps/public-worker`: api-public を束ねる Worker
@@ -172,6 +173,7 @@
 
 ### 公開 API
 
+- [ ] 公開 API の設計（エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS）を ADR で提案する。API キー認証ミドルウェアより先に行う
 - [ ] API キー認証ミドルウェア
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:id`）
 - [ ] `published` のコンテンツだけを返す

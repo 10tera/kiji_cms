@@ -166,6 +166,15 @@ importers:
         specifier: 'catalog:'
         version: 4.12.25
 
+  packages/api-public:
+    dependencies:
+      '@kiji/core':
+        specifier: workspace:*
+        version: link:../core
+      hono:
+        specifier: 'catalog:'
+        version: 4.12.25
+
   packages/core:
     dependencies:
       '@kiji/db':
