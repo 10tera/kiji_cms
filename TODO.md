@@ -64,8 +64,8 @@
 ### リポジトリ構成
 
 - [x] pnpm workspace 化（`packages/*`, `apps/*`）
-- [ ] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
-- [ ] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
+- [x] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
+  > 対応: `package.json` と、層の置き場所を書いた README だけを作った。`src/` と `tsconfig.json` は、最初の中身（下の「アダプタのインターフェース」）を足すときに作る（中身のないソースファイルは oxlint の `no-empty-file` に引っかかるため）
 - [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
 - [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
 - [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
@@ -73,6 +73,8 @@
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
 - [ ] `apps/public-worker`: api-public を束ねる Worker
 - [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
+  > 対応: `packages/core` を作った時点で、Knip がトップレベルの `entry`・`project` を無視するようになったので、ここで書き直した。`apps/*` は Worker を作るときに足す。ルートの設定は、`backend`・`frontend`・`db` を消すときに消す
 
 ### 現行コードの整理
 
