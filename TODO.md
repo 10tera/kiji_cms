@@ -68,7 +68,8 @@
   > 対応: `package.json` と、層の置き場所を書いた README だけを作った。`src/` と `tsconfig.json` は、最初の中身（下の「アダプタのインターフェース」）を足すときに作る（中身のないソースファイルは oxlint の `no-empty-file` に引っかかるため）
 - [x] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
   > 対応: `db/schema.ts` と `drizzle.config.ts` を `packages/db` に移した。マイグレーションの出力先は `packages/db/migrations`（ルートの `wrangler.toml` の `migrations_dir` も合わせた）。D1 用の `createDb`（`db/index.ts`、どこからも使われていなかった）は Cloudflare 固有なので消した。D1 から Drizzle を作る処理は「Cloudflare アダプタ」の `D1 → Database` で作る
-- [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
+- [x] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
+  > 対応: `createAdminApp(adapters)` と、全ルートで `Auth` アダプタから編集者を特定するミドルウェアだけを作った（特定できなければ 401）。エンドポイントは Phase 1 のスキーマ管理・コンテンツ管理で足す。エラーのレスポンスの形（本文の JSON）は、管理 API の設計と一緒に ADR で決める
 - [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
 - [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
@@ -149,6 +150,7 @@
 
 ### スキーマ管理
 
+- [ ] 管理 API の設計（エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文）を ADR で提案する。コレクション CRUD API より先に行う
 - [ ] コレクション CRUD API
 - [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
