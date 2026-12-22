@@ -57,7 +57,8 @@
   > 人間が決定済み: 2026-12-22、[ADR 0005](docs/decisions/0005-temporal-polyfill.md)（サーバー側はネイティブ。管理画面だけ `temporal-polyfill` を、Temporal がないときに読み込む）
   > 確認結果: Workers は `compatibility_date` を 2026-12-01 以降にすればネイティブで使える（wrangler を上げる必要がある）。Node 26 は使える。iOS Safari は使えない
 - [x] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる（4.176.2、workerd 2026-12-17。`compatibility_date` 2026-12-01 で Temporal が動くことを `wrangler dev` で確認した。`apps/*` の `compatibility_date` は下の「リポジトリ構成」で `wrangler.jsonc` を作るときに設定する）（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
-- [ ] Temporal の型を使えるようにする（tsgo には `lib.esnext.temporal.d.ts` があるので、tsconfig の `lib` に `esnext.temporal` を足す。TypeScript 5.9 の tsc にはこの lib がないので、`pnpm typecheck --tsc` で戻したときの扱いも決める）。Temporal を使うコードを書き始める前に行う
+- [x] Temporal の型を使えるようにする（tsgo には `lib.esnext.temporal.d.ts` があるので、tsconfig の `lib` に `esnext.temporal` を足す。TypeScript 5.9 の tsc にはこの lib がないので、`pnpm typecheck --tsc` で戻したときの扱いも決める）。Temporal を使うコードを書き始める前に行う
+  > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す
 - [ ] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 
 ### リポジトリ構成

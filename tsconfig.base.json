@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "esnext.temporal", "esnext.date"],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
