@@ -44,7 +44,7 @@ api.<domain>    ────────────────────→ 
 | 実行環境 | Cloudflare Workers（静的アセット + Worker） | Pages ではなく Workers に統一 |
 | API | Hono | Workers ネイティブ、軽量、ミドルウェアが揃っている |
 | バリデーション | Valibot（`@hono/standard-validator`）（[ADR 0001](decisions/0001-valibot.md)） | 管理 API・公開 API の入力検証と管理画面のフォームで同じスキーマを使う。使った分だけバンドルされる |
-| 管理画面 | **React の SPA**（TanStack Start の SPA モード、または Vite + TanStack Router） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
+| 管理画面 | **React の SPA**（Vite + TanStack Router。[ADR 0008](decisions/0008-admin-ui-build.md)） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
 | 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
@@ -62,7 +62,7 @@ api.<domain>    ────────────────────→ 
 - Workers では OpenNext を挟む必要があり、Payload の弱点（バンドルサイズ、更新時の破損）の原因そのもの
 - API は外部サイトからも呼ばれる本体なので、Route Handlers / Server Actions ではなく Hono で独立させる
 
-TanStack Start を使う場合も SPA モードに限り、Server Functions は使わない。Server Functions は公開 API に向かず、管理 API と公開 API が 2 系統になりやすいため。API はすべて Hono に置く。
+管理画面は Vite + TanStack Router で作り、TanStack Start は使わない（[ADR 0008](decisions/0008-admin-ui-build.md)）。Start の強みは SSR や Server Functions などサーバー側の機能だが、管理画面には要らないため。Server Functions は公開 API に向かず、管理 API と公開 API が 2 系統になりやすい。API はすべて Hono に置く。
 
 ## 移植性（アダプタ方式）
 
@@ -195,7 +195,7 @@ apps/
 - コンテンツは JSON カラムに保存する（EAV 形式は採用しない）
 - DB は SQLite 系に限定する（PostgreSQL は当面対応しない）
 - 正式サポートは Cloudflare のみ。コアはアダプタ方式で Cloudflare に依存させない
-- 管理画面は SPA にする（Server Functions は使わない）
+- 管理画面は SPA にする（Server Functions は使わない）。Vite + TanStack Router で作り、ビルドの出力（静的ファイル）を `admin-worker` の Workers Static Assets で配信する。`/api/*` だけを `api-admin` に回す（[ADR 0008](decisions/0008-admin-ui-build.md)）
 - バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
 - CSS の lint はしない（Tailwind 前提で手書きの CSS が少ないため。`*.css` が 300 行を超えたら見直す。[ADR 0003](decisions/0003-css-linting.md)）
@@ -209,7 +209,6 @@ apps/
 
 ## 未決事項
 
-- 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
 - リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
 - 複数ユーザー・権限ロールをどこまで作るか
 - ライセンス
