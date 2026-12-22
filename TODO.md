@@ -53,7 +53,10 @@
 
 ### 日付・時刻: Temporal（人間が決定済み: 2026-12-22）
 
-- [ ] Workers のランタイムと管理画面の対象ブラウザで、Temporal がネイティブに使えるかを確認する。足りなければ polyfill を入れる（新しい依存の追加なので、候補（`temporal-polyfill`・`@js-temporal/polyfill` など）を ADR で提案する）
+- [x] Workers のランタイムと管理画面の対象ブラウザで、Temporal がネイティブに使えるかを確認する。足りなければ polyfill を入れる（新しい依存の追加なので、候補（`temporal-polyfill`・`@js-temporal/polyfill` など）を ADR で提案する）
+  > 人間が決定済み: 2026-12-22、[ADR 0005](docs/decisions/0005-temporal-polyfill.md)（サーバー側はネイティブ。管理画面だけ `temporal-polyfill` を、Temporal がないときに読み込む）
+  > 確認結果: Workers は `compatibility_date` を 2026-12-01 以降にすればネイティブで使える（wrangler を上げる必要がある）。Node 26 は使える。iOS Safari は使えない
+- [ ] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる。`apps/*` の `wrangler.jsonc` は `compatibility_date` を 2026-12-01 以降にする（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 - [ ] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 
 ### リポジトリ構成
@@ -130,6 +133,8 @@
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
+- [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+  > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
 
 ### 管理系の認証
 
