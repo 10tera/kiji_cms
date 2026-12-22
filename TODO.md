@@ -56,7 +56,8 @@
 - [x] Workers のランタイムと管理画面の対象ブラウザで、Temporal がネイティブに使えるかを確認する。足りなければ polyfill を入れる（新しい依存の追加なので、候補（`temporal-polyfill`・`@js-temporal/polyfill` など）を ADR で提案する）
   > 人間が決定済み: 2026-12-22、[ADR 0005](docs/decisions/0005-temporal-polyfill.md)（サーバー側はネイティブ。管理画面だけ `temporal-polyfill` を、Temporal がないときに読み込む）
   > 確認結果: Workers は `compatibility_date` を 2026-12-01 以降にすればネイティブで使える（wrangler を上げる必要がある）。Node 26 は使える。iOS Safari は使えない
-- [ ] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる。`apps/*` の `wrangler.jsonc` は `compatibility_date` を 2026-12-01 以降にする（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる（4.176.2、workerd 2026-12-17。`compatibility_date` 2026-12-01 で Temporal が動くことを `wrangler dev` で確認した。`apps/*` の `compatibility_date` は下の「リポジトリ構成」で `wrangler.jsonc` を作るときに設定する）（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [ ] Temporal の型を使えるようにする（tsgo には `lib.esnext.temporal.d.ts` があるので、tsconfig の `lib` に `esnext.temporal` を足す。TypeScript 5.9 の tsc にはこの lib がないので、`pnpm typecheck --tsc` で戻したときの扱いも決める）。Temporal を使うコードを書き始める前に行う
 - [ ] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 
 ### リポジトリ構成
@@ -70,7 +71,7 @@
 - [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
 - [ ] `apps/public-worker`: api-public を束ねる Worker
-- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する
+- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 
 ### 現行コードの整理
 

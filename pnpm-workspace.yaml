@@ -18,9 +18,9 @@ catalog:
   "@types/react-dom": ^19
   vite: ^8.0.16
   # Cloudflare
-  wrangler: ^4.101.0
+  wrangler: ^4.176.2
   "@cloudflare/workers-types": ^4.20260617.1
-  "@cloudflare/vite-plugin": ^1.41.0
+  "@cloudflare/vite-plugin": ^1.72.3
   # TypeScript・テスト
   typescript: ^5
   # tsgo（TypeScript ネイティブ版）。日付付きの開発版しかないので固定し、上げるときは型チェックが通るのを確かめる（ADR 0002）
