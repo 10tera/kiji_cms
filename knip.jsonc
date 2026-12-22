@@ -5,7 +5,7 @@
   // packages/* は Knip の既定（package.json の exports を入口にする）で足りるので書いていない。
   // apps/* は Worker を作るときに、wrangler.jsonc の main を入口として足す。
   "workspaces": {
-    // ルート: 現行の backend・frontend・db。Phase 0 で apps/*・packages/* に移したら、この設定も消す
+    // ルート: 現行の backend・frontend。Phase 0 で apps/*・packages/* に移したら、この設定も消す
     ".": {
       "entry": [
         "backend/src/app.ts",
@@ -14,7 +14,6 @@
       ],
       "project": [
         "backend/src/**/*.ts",
-        "db/**/*.ts",
         "frontend/src/**/*.{ts,tsx}",
         "frontend/.storybook/**/*.ts",
       ],
@@ -28,7 +27,6 @@
       "ignore": [
         "backend/src/infrastructure/employees/index.ts",
         "backend/src/presentation/routes/test/index.ts",
-        "db/index.ts",
       ],
       "ignoreDependencies": [
         // 上のサンプルコードだけが使っている。新しい API を作れば使われる

@@ -7,7 +7,6 @@
   },
   "include": [
     "src/**/*.ts",
-    "../db/**/*.ts",
     "../worker-configuration.d.ts",
     "../cloudflare-env.d.ts"
   ],

@@ -66,7 +66,8 @@
 - [x] pnpm workspace 化（`packages/*`, `apps/*`）
 - [x] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
   > 対応: `package.json` と、層の置き場所を書いた README だけを作った。`src/` と `tsconfig.json` は、最初の中身（下の「アダプタのインターフェース」）を足すときに作る（中身のないソースファイルは oxlint の `no-empty-file` に引っかかるため）
-- [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
+- [x] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
+  > 対応: `db/schema.ts` と `drizzle.config.ts` を `packages/db` に移した。マイグレーションの出力先は `packages/db/migrations`（ルートの `wrangler.toml` の `migrations_dir` も合わせた）。D1 用の `createDb`（`db/index.ts`、どこからも使われていなかった）は Cloudflare 固有なので消した。D1 から Drizzle を作る処理は「Cloudflare アダプタ」の `D1 → Database` で作る
 - [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
 - [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
 - [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
@@ -81,7 +82,7 @@
 - [ ] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
 - [ ] Storybook を `@storybook/react-vite` に切り替える（切り替えたら、Knip の「.mdx が project に含まれない」というヒントが消えるように、stories の指定か `knip.jsonc` を見直す）
 - [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
-- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
+- [ ] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
 - [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
@@ -98,6 +99,7 @@
 ### Cloudflare アダプタ（`packages/adapter-cloudflare`）
 
 - [ ] D1 → `Database`
+  > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
 - [ ] R2 バインディング → `Storage`
 - [ ] Cache API → `Cache`
 - [ ] Queues → `Queue`（無料プランでの可否を確認。使えなければ `waitUntil` での送信にフォールバック）

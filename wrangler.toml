@@ -7,4 +7,4 @@ pages_build_output_dir = "frontend/.open-next/assets"
 binding = "DB"
 database_name = "kiji-cms"
 database_id = "placeholder" # `wrangler d1 create kiji-cms` 後に置き換える
-migrations_dir = "drizzle/migrations"
+migrations_dir = "packages/db/migrations"

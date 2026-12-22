@@ -16,7 +16,6 @@
   "include": [
     "../worker-configuration.d.ts",
     "../cloudflare-env.d.ts",
-    "../db/**/*.ts",
     "../backend/src/**/*.ts",
     "next-env.d.ts",
     ".next/types/**/*.ts",
