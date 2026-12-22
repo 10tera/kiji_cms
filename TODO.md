@@ -38,20 +38,33 @@
 
 ### 開発ツール: 基盤の刷新（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
-- [ ] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）
-- [ ] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
-- [ ] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
-- [ ] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
-- [ ] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
+- [x] Node 24 LTS に上げる（`mise.toml`、package.json の `engines`、CI）（CI は `jdx/mise-action` が `mise.toml` を読むので変更なし）
+- [x] Node 26 LTS に上げる（Temporal を既定で使えるため。[ADR 0006](docs/decisions/0006-node-26.md)、人間が決定済み: 2026-12-22）
+- [x] pnpm catalogs で依存のバージョンを一元管理する（`pnpm-workspace.yaml` の `catalog:`。workspace 化と同時に行う。`oxlint` と `oxlint-tsgolint` は同時に上げる必要があるので、同じ catalog にまとめる。[ADR 0004](docs/decisions/0004-oxlint-type-aware.md)）
+- [x] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
+  > メモ: `frontend/tsconfig.json` は `extends` を使うので、Next.js による tsconfig の自動補完は効かない（Next を上げて必要な設定が変わったら手で直す。frontend は削除予定）
+- [x] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
+- [x] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
 
 ### バリデーション: Zod から Valibot へ（人間が決定済み: 2026-12-21、[ADR 0001](docs/decisions/0001-valibot.md)）
 
 - [x] `zod`・`@hono/zod-validator` を外し、`valibot`・`@hono/standard-validator` に置き換える（サンプルのルートも移行）
 - [x] AGENTS.md・docs/architecture.md・レビュー用エージェントの記述を Valibot に更新する
 
+### 日付・時刻: Temporal（人間が決定済み: 2026-12-22）
+
+- [x] Workers のランタイムと管理画面の対象ブラウザで、Temporal がネイティブに使えるかを確認する。足りなければ polyfill を入れる（新しい依存の追加なので、候補（`temporal-polyfill`・`@js-temporal/polyfill` など）を ADR で提案する）
+  > 人間が決定済み: 2026-12-22、[ADR 0005](docs/decisions/0005-temporal-polyfill.md)（サーバー側はネイティブ。管理画面だけ `temporal-polyfill` を、Temporal がないときに読み込む）
+  > 確認結果: Workers は `compatibility_date` を 2026-12-01 以降にすればネイティブで使える（wrangler を上げる必要がある）。Node 26 は使える。iOS Safari は使えない
+- [x] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる（4.176.2、workerd 2026-12-17。`compatibility_date` 2026-12-01 で Temporal が動くことを `wrangler dev` で確認した。`apps/*` の `compatibility_date` は下の「リポジトリ構成」で `wrangler.jsonc` を作るときに設定する）（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] Temporal の型を使えるようにする（tsgo には `lib.esnext.temporal.d.ts` があるので、tsconfig の `lib` に `esnext.temporal` を足す。TypeScript 5.9 の tsc にはこの lib がないので、`pnpm typecheck --tsc` で戻したときの扱いも決める）。Temporal を使うコードを書き始める前に行う
+  > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す
+- [x] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
+
 ### リポジトリ構成
 
-- [ ] pnpm workspace 化（`packages/*`, `apps/*`）
+- [x] pnpm workspace 化（`packages/*`, `apps/*`）
+- [ ] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
 - [ ] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
 - [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
 - [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
@@ -59,15 +72,16 @@
 - [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
 - [ ] `apps/public-worker`: api-public を束ねる Worker
-- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する
+- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 
 ### 現行コードの整理
 
 - [ ] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
-- [ ] Storybook を `@storybook/react-vite` に切り替える
+- [ ] Storybook を `@storybook/react-vite` に切り替える（切り替えたら、Knip の「.mdx が project に含まれない」というヒントが消えるように、stories の指定か `knip.jsonc` を見直す）
 - [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
-- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する
+- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
+- [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
 
 ### アダプタのインターフェース（`packages/core`）
@@ -77,7 +91,7 @@
 - [ ] `Cache`: get / put / purge（タグまたはキーで削除）
 - [ ] `Queue`: Webhook 送信などの非同期ジョブ
 - [ ] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
-- [ ] `Clock`: 現在時刻（予約公開のテスト用）
+- [ ] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
 
 ### Cloudflare アダプタ（`packages/adapter-cloudflare`）
 
@@ -104,6 +118,8 @@
 - [ ] `api_keys`: ハッシュで保存し、失効できるようにする
 - [ ] `media`: R2 オブジェクトのメタデータ
 - [ ] `webhooks`: 送信先と発火するイベント
+- [ ] 日時はすべて UTC で保存する（保存形式（ISO 8601 の文字列か UNIX 時刻か）は DB 設計の ADR で決める）
+- [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応の ADR と合わせて決める）
 
 ### マイグレーション
 
@@ -119,6 +135,8 @@
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
+- [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+  > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
 
 ### 管理系の認証
 
@@ -173,6 +191,22 @@
 - [ ] 下書き / 公開 / 予約公開の状態遷移
 - [ ] **予約公開は Cron なしで成立させる**: `status = 'scheduled' AND publish_at <= now` を公開済みとして扱うクエリ条件を `core` に置く
 - [ ] Cron Triggers は「予約時刻を迎えたときに Webhook を送り、キャッシュを削除する」補助としてだけ使う
+
+### タイムゾーン（人間が決定済み: 2026-12-22。CMS 全体で 1 つ持つ）
+
+- [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。設定の保存先（設定テーブルなど）は ADR で提案する
+- [ ] 管理画面の日時を、設定したタイムゾーンで表示する
+- [ ] 予約公開の日時と日付フィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）
+- [ ] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
+- [ ] タイムゾーンの設定を変えても、保存済みの日時（UTC）は変わらず、表示だけが変わることをテストする
+
+### 多言語対応（人間が決定済み: 2026-12-22。コンテンツと管理画面の両方）
+
+- [ ] 多言語コンテンツの設計を ADR で提案する（`contents` にロケールの列を持つか、翻訳を別の行・テーブルにするか。フィールドごとに翻訳の対象にするかを選べるか。使えるロケールと既定のロケールの設定）
+- [ ] 公開 API でロケールを指定して取得できるようにする（指定がないときや翻訳がないときのフォールバックも、上の ADR で決める）
+- [ ] 管理画面: ロケールを切り替えて入稿する UI
+- [ ] 管理画面の UI 文言を i18n 化する（ライブラリの選定は ADR で提案する。既定は日本語で、まず英語を足す）
+- [ ] 管理画面の日付・数値の表示を UI の言語に合わせる（`Intl` を使う）
 
 ### 公開 API のスケール対策
 
@@ -237,7 +271,6 @@
 ### その他
 
 - [ ] 日本語全文検索（FTS5 + bigram、または Pagefind）
-- [ ] 多言語コンテンツ（要否は未決）
 - [ ] ドキュメントサイト（日本語）
 - [ ] ライセンスの決定
 
@@ -262,7 +295,6 @@
 - [ ] 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
 - [ ] リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
 - [ ] Queues を使うか（無料プランでの可否）
-- [ ] 多言語対応の要否
 - [ ] ライセンス
 
 ---

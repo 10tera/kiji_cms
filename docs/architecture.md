@@ -2,12 +2,12 @@
 
 最終更新: 2026-12-22
 
-Cloudflare ファーストで、日本語前提の headless CMS を作る。この文書は技術選定と構成の方針をまとめたもの。実装タスクは [TODO.md](../TODO.md) で管理する。
+Cloudflare ファーストで、日本語を第一に考えた headless CMS を作る（管理画面とコンテンツは多言語にも対応する）。この文書は技術選定と構成の方針をまとめたもの。実装タスクは [TODO.md](../TODO.md) で管理する。
 
 ## 目的
 
 - microCMS の代替として、**低コスト（Cloudflare の無料〜少額プラン内）で self-host** できること
-- 管理画面・ドキュメントが**日本語前提**であること
+- 管理画面・ドキュメントを**日本語を第一に**作ること。そのうえで、管理画面の UI とコンテンツは多言語に対応する
 - Payload / SonicJS の弱点を避けること
   - Payload on Workers: Next.js + OpenNext によるバンドル肥大・互換レイヤーの不安定さ、`sharp` 非対応による画像処理の制約、スキーマ変更のたびにデプロイが必要
   - SonicJS: 成熟度・エコシステム・日本語対応の不足
@@ -50,7 +50,7 @@ api.<domain>    ────────────────────→ 
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
 | テスト | Vitest（`@cloudflare/vitest-pool-workers`）、Playwright（E2E） | |
-| 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 24、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
+| 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 26（[ADR 0006](decisions/0006-node-26.md)）、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
 | エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
 | DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL / better-sqlite3 で同じスキーマを使える |
 | メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |
@@ -124,6 +124,8 @@ apps/
   - フィールド値を 1 行ずつ持つ EAV 形式（`content_values`）は採用しない。D1 ではフィルタ・ソートのたびに JOIN が増え、公開 API が重くなるため
   - JSON 関数（JSON1）は D1 / libSQL / SQLite で共通なので、移植性も損なわない
 - **予約公開は Cron がなくても成り立たせる**。`status = 'scheduled' AND publish_at <= 現在時刻` を公開済みとして扱う条件を `core` に置き、公開 API は常にこの条件で絞り込む。Cron Triggers は「予約時刻を迎えたら Webhook を送り、キャッシュを削除する」補助としてだけ使う
+- **日時は UTC で保存する**。管理画面での表示と入力は、CMS 全体で 1 つ持つタイムゾーンの設定（既定は `Asia/Tokyo`）に合わせて変換する。日付・時刻の扱いには Temporal を使う
+- 多言語のコンテンツはロケールごとに持つ。持ち方（`contents` にロケールの列を持つか、翻訳を別にするか）は ADR で決める
 - TypeScript の型はスキーマ定義から CLI で生成する
 - 同時編集の衝突は、バージョン番号による楽観ロックで防ぐ（保存時に読み込み時のバージョンと一致しなければ拒否）
 - 変更履歴は保存ごとにスナップショットを `content_histories` に記録する
@@ -168,9 +170,10 @@ apps/
 - 静的サイト（SSG）の場合: 保存・公開時に Webhook（Queues 経由）でビルドを起動する
 - SSR / 実行時取得の場合: 即時反映。キャッシュの削除で対応する
 
-## 日本語対応
+## 日本語対応・多言語対応
 
-- 管理画面の UI は日本語で作る
+- 管理画面の UI は日本語を既定として作る。文言は i18n 化し、英語などに切り替えられるようにする（ライブラリは ADR で決める）
+- コンテンツはロケールごとに入稿でき、公開 API でロケールを指定して取得できるようにする
 - 全文検索は D1（SQLite FTS5）の標準トークナイザが日本語に向かないため、bigram で分割してインデックスする、または Pagefind などを別途使う
 
 ## 現状からの移行
@@ -197,6 +200,10 @@ apps/
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
 - CSS の lint はしない（Tailwind 前提で手書きの CSS が少ないため。`*.css` が 300 行を超えたら見直す。[ADR 0003](decisions/0003-css-linting.md)）
 - oxlint は型情報を使うルールも有効にする（`oxlint-tsgolint` を使い、常に `--type-aware` で実行する。[ADR 0004](decisions/0004-oxlint-type-aware.md)）
+- コンテンツと管理画面の UI を多言語に対応させる。既定の言語は日本語（2026-12-22 に人間が決定）
+- 日付・時刻は Temporal で扱い、DB には UTC で保存する。タイムゾーンは CMS 全体で 1 つ設定する（既定は `Asia/Tokyo`。2026-12-22 に人間が決定）
+- Temporal は、サーバー側（Workers は `compatibility_date` 2026-12-01 以降、Node 26）ではネイティブのものだけを使う。管理画面では、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ `temporal-polyfill` を読み込む（[ADR 0005](decisions/0005-temporal-polyfill.md)）
+- 開発と CI の Node は 26 LTS（[ADR 0006](decisions/0006-node-26.md)。[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) の Node 24 を置き換え）
 
 ## 未決事項
 
@@ -204,5 +211,4 @@ apps/
 - リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
 - Queues を使うか（無料プランでの可否）
 - 複数ユーザー・権限ロールをどこまで作るか
-- コンテンツの多言語対応の要否
 - ライセンス

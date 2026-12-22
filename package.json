@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@10.22.0",
   "engines": {
-    "node": ">=22.21.0",
+    "node": ">=26.0.0",
     "pnpm": ">=10.22.0"
   },
   "scripts": {
@@ -30,6 +30,7 @@
     "test:watch": "vitest",
     "typecheck": "bash scripts/typecheck.sh",
     "check:boundaries": "bash scripts/check-boundaries.sh",
+    "knip": "knip",
     "verify": "bash scripts/verify.sh",
     "next-task": "bash scripts/next-task.sh",
     "decisions": "bash scripts/pending-decisions.sh",
@@ -38,33 +39,35 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
-    "@hono/standard-validator": "^0.4.3",
-    "drizzle-orm": "^0.45.2",
-    "hono": "^4.12.25",
+    "@hono/standard-validator": "catalog:",
+    "drizzle-orm": "catalog:",
+    "hono": "catalog:",
     "next": "16.2.6",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "valibot": "^1.6.0"
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "valibot": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.41.0",
-    "@cloudflare/workers-types": "^4.20260617.1",
+    "@cloudflare/vite-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
     "@opennextjs/cloudflare": "^1.19.11",
     "@storybook/addon-a11y": "^10.3.6",
     "@storybook/addon-docs": "^10.3.6",
     "@storybook/nextjs-vite": "^10.3.6",
-    "@types/node": "^22.20.8",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "drizzle-kit": "^0.31.10",
-    "lefthook": "2.1.6",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.1.2000",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "drizzle-kit": "catalog:",
+    "knip": "catalog:",
+    "lefthook": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
     "storybook": "^10.3.6",
-    "typescript": "^5",
-    "vite": "^8.0.16",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.101.0"
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
   }
 }
