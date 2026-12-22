@@ -6,4 +6,8 @@ kiji のドメインロジック（スキーマ定義、コンテンツ操作、
 - `backend/src` の層構造（domain / application / infrastructure / presentation）は、このパッケージと各 API パッケージに引き継ぐ。各層をどのパッケージに置くかは、中身を足すときに決める
 - 公開する API は `src/index.ts` から re-export し、`package.json` の `exports` に載せる
 
-ソースコードは、最初の中身（TODO.md の「アダプタのインターフェース」）を足すときに `src/` と `tsconfig.json`（`../../tsconfig.base.json` を継承）と一緒に作る。
+## 中身
+
+- `src/domain/adapters/`: アダプタのインターフェース（Database / Storage / ResponseCache / Auth / Clock）と、それをまとめた `Adapters`（[ADR 0007](../../docs/decisions/0007-adapter-interfaces.md)）
+
+型は Web 標準のもの（`Request`・`Response`・`ReadableStream`）だけを使い、Node や Workers の型は読み込まない（`tsconfig.json` の `lib` と `types`）。

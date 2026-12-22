@@ -89,19 +89,19 @@
 
 ### アダプタのインターフェース（`packages/core`。人間が決定済み: 2026-12-22、[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
 
-- [ ] `Database`: Drizzle の SQLite インスタンス。トランザクションは **D1 の `batch` 前提**で書く（対話的トランザクションは使わない）
-- [ ] `Storage`: put / get / delete。S3 互換 API の形に揃える（署名付き URL は持たない。メディアは Worker のルートで返す。ADR 0007）
-- [ ] `Cache`: get / put / delete（Cache API はデータセンターごとなので、公開・更新時の消し方は別の ADR で決める。ADR 0007）
-- [ ] `Adapters`: 上の 5 つをまとめた型。`createAdminApp(adapters)`・`createPublicApp(adapters)` にリクエストごとに渡す（ADR 0007）
-- [ ] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
-- [ ] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
+- [x] `Database`: Drizzle の SQLite インスタンス。トランザクションは **D1 の `batch` 前提**で書く（対話的トランザクションは使わない）
+- [x] `Storage`: put / get / delete。S3 互換 API の形に揃える（署名付き URL は持たない。メディアは Worker のルートで返す。ADR 0007）
+- [x] `ResponseCache`（ADR 0007 では `Cache`。グローバルな `Cache` 型と重なるので名前を変えた。人間が決定済み: 2026-12-22）: get / put / delete（Cache API はデータセンターごとなので、公開・更新時の消し方は別の ADR で決める。ADR 0007）
+- [x] `Adapters`: 上の 5 つをまとめた型。`createAdminApp(adapters)`・`createPublicApp(adapters)` にリクエストごとに渡す（ADR 0007）
+- [x] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
+- [x] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
 
 ### Cloudflare アダプタ（`packages/adapter-cloudflare`）
 
-- [ ] D1 → `Database`
+- [ ] D1 → `Database`（D1 版の Drizzle が `@kiji/core` の `Database` を満たすことを、`satisfies Database` などの型のテストで確かめる。drizzle-orm を上げたときに壊れても気づけるように）
   > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
 - [ ] R2 バインディング → `Storage`
-- [ ] Cache API → `Cache`
+- [ ] Cache API → `ResponseCache`
 - [ ] Cloudflare Access → `Auth`
 - [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 
@@ -209,7 +209,7 @@
 ### 公開 API のスケール対策
 
 - [ ] GET レスポンスに `Cache-Control` を付ける（どの環境でも CDN で効く基本の層）
-- [ ] Cache API でエッジにキャッシュする（`Cache` アダプタ経由）
+- [ ] Cache API でエッジにキャッシュする（`ResponseCache` アダプタ経由）
 - [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（Cache API はデータセンターごとで、`delete` では全体を消せない。消し方（キーに世代番号を入れる／Purge API など）を先に ADR で提案する。[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
@@ -281,7 +281,7 @@
 - [ ] `packages/adapter-node`
   - [ ] libSQL（Turso・ローカルファイル）→ `Database`（better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
   - [ ] S3 互換ストレージ（AWS S3 / MinIO）→ `Storage`
-  - [ ] メモリまたは Redis → `Cache`
+  - [ ] メモリまたは Redis → `ResponseCache`
   - [ ] 組み込み認証（パスワード + セッション）→ `Auth`
 - [ ] `apps/node-server`: Hono の Node アダプタで api-admin / api-public を起動する
 - [ ] Docker イメージ

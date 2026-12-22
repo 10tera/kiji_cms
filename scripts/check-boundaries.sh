@@ -61,4 +61,23 @@ if [ ${#src_dirs[@]} -gt 0 ]; then
   fi
 fi
 
+# 対話的トランザクションを使っていないか（D1 が対応していないため。複数の書き込みは batch でまとめる。ADR 0007）
+# 型の上では Drizzle の db.transaction() を呼べてしまうので、ここで検出する
+tx_dirs=()
+for d in packages apps; do
+  [ -d "$d" ] && tx_dirs+=("$d")
+done
+if [ ${#tx_dirs[@]} -gt 0 ]; then
+  # コメントの行（`//` や JSDoc の `*` で始まる行）は除く
+  if hits=$(grep -rnE '\.transaction\(' "${tx_dirs[@]}" \
+      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules 2>/dev/null \
+      | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)'); then
+    ng "対話的トランザクション（transaction()）を使っています。複数の書き込みは batch でまとめてください（ADR 0007）"
+    echo "$hits"
+    failed=1
+  else
+    ok "対話的トランザクションは使われていません"
+  fi
+fi
+
 exit $failed

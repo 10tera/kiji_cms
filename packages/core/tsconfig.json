@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Request・Response・ReadableStream などの Web 標準の型だけを使う。DOM ではなく WebWorker の lib にしているのは、
+    // window・document・localStorage など、サーバー側で使えないブラウザ専用の API を型の上でも使えなくするため。
+    // Node（@types/node）や Workers（@cloudflare/workers-types）の型は読み込まない（Cloudflare にも Node にも依存しないため）
+    "lib": ["ES2022", "esnext.temporal", "esnext.date", "WebWorker"],
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

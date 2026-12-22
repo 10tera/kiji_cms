@@ -80,7 +80,7 @@ export default {
 |---|---|---|
 | `Database` | D1 | libSQL（Turso・ローカルファイル） |
 | `Storage` | R2 バインディング | S3 互換（AWS S3 / MinIO） |
-| `Cache` | Cache API | メモリ / Redis |
+| `ResponseCache` | Cache API | メモリ / Redis |
 | `Auth` | Cloudflare Access の JWT 検証 | 組み込み認証（パスワード + セッション） |
 | `Clock` | 現在時刻 | 現在時刻 |
 
@@ -205,7 +205,7 @@ apps/
 - Temporal は、サーバー側（Workers は `compatibility_date` 2026-12-01 以降、Node 26）ではネイティブのものだけを使う。管理画面では、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ `temporal-polyfill` を読み込む（[ADR 0005](decisions/0005-temporal-polyfill.md)）
 - 開発と CI の Node は 26 LTS（[ADR 0006](decisions/0006-node-26.md)。[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) の Node 24 を置き換え）
 - Queues は基本的に使わない。アダプタにも `Queue` を持たない。Webhook は MVP から外して後回しにする（2026-12-22 に人間が決定）
-- アダプタ（Database / Storage / Cache / Auth / Clock）は `Adapters` にまとめ、リクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す。`Database` は Drizzle の非同期 SQLite をそのまま渡し、複数の書き込みは `batch` でまとめる（対話的トランザクションは使わない）（[ADR 0007](decisions/0007-adapter-interfaces.md)）
+- アダプタ（Database / Storage / ResponseCache / Auth / Clock）は `Adapters` にまとめ、リクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す。`Database` は Drizzle の非同期 SQLite をそのまま渡し、複数の書き込みは `batch` でまとめる（対話的トランザクションは使わない）（[ADR 0007](decisions/0007-adapter-interfaces.md)）
 
 ## 未決事項
 

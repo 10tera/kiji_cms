@@ -172,6 +172,7 @@ export interface Clock {
 - 渡し方は A（`Adapters` をリクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す）。
 - Database は D1 案（Drizzle の非同期 SQLite をそのまま渡し、複数の書き込みは `batch` でまとめる）。対話的トランザクション（`transaction()`）は使わない。読んだ結果で書き込みを変える処理は、条件付きの UPDATE による楽観ロックで行う。
 - Storage・Cache・Auth・Clock は上の形にする。Queue は持たない。
+- 追記（2026-12-22、10tera の指示）: 実装では `Cache` の型名を `ResponseCache` にした。Web 標準のグローバルな `Cache` 型と名前が重なり、import を書き忘れても型エラーにならないため。`Adapters` のプロパティ名は `cache` のまま。
 
 ## 影響
 
