@@ -5,7 +5,7 @@
 - **Cloudflare ファースト**: 正式サポートは Cloudflare のみ。Node（Docker）は需要が見えてから 2 番目のターゲットにする
 - **移植できる設計**: `core` は Cloudflare のバインディングに直接触れない。環境差分はアダプタに閉じ込める
 - **スケール前提**: 管理系（admin-worker）と公開 API（public-worker）を分け、公開 API はキャッシュ前提で設計する
-- **DB は SQLite 系に限定**: D1 / libSQL（Turso）/ better-sqlite3。PostgreSQL は当面対応しない
+- **DB は SQLite 系に限定**: D1 / libSQL（Turso）。PostgreSQL は当面対応しない（better-sqlite3 は `batch` がないので使わない。ADR 0007）
 
 ---
 
@@ -87,12 +87,12 @@
 - [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
 
-### アダプタのインターフェース（`packages/core`）
+### アダプタのインターフェース（`packages/core`。人間が決定済み: 2026-12-22、[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
 
 - [ ] `Database`: Drizzle の SQLite インスタンス。トランザクションは **D1 の `batch` 前提**で書く（対話的トランザクションは使わない）
-- [ ] `Storage`: put / get / delete / 署名付き URL。S3 互換 API の形に揃える
-- [ ] `Cache`: get / put / purge（タグまたはキーで削除）
-- [ ] `Queue`: Webhook 送信などの非同期ジョブ
+- [ ] `Storage`: put / get / delete。S3 互換 API の形に揃える（署名付き URL は持たない。メディアは Worker のルートで返す。ADR 0007）
+- [ ] `Cache`: get / put / delete（Cache API はデータセンターごとなので、公開・更新時の消し方は別の ADR で決める。ADR 0007）
+- [ ] `Adapters`: 上の 5 つをまとめた型。`createAdminApp(adapters)`・`createPublicApp(adapters)` にリクエストごとに渡す（ADR 0007）
 - [ ] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
 - [ ] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
 
@@ -102,7 +102,6 @@
   > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
 - [ ] R2 バインディング → `Storage`
 - [ ] Cache API → `Cache`
-- [ ] Queues → `Queue`（無料プランでの可否を確認。使えなければ `waitUntil` での送信にフォールバック）
 - [ ] Cloudflare Access → `Auth`
 - [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 
@@ -176,11 +175,6 @@
 - [ ] `published` のコンテンツだけを返す
 - [ ] ページネーション（件数の上限を必ず設ける）
 
-### Webhook
-
-- [ ] 保存・公開・削除の時点で Webhook を送る（`Queue` 経由）
-- [ ] 10tera.dev の再ビルドを起動できることを確認する
-
 ### デプロイ
 
 - [ ] 本番 D1 にマイグレーションを適用する
@@ -216,7 +210,7 @@
 
 - [ ] GET レスポンスに `Cache-Control` を付ける（どの環境でも CDN で効く基本の層）
 - [ ] Cache API でエッジにキャッシュする（`Cache` アダプタ経由）
-- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する
+- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（Cache API はデータセンターごとで、`delete` では全体を消せない。消し方（キーに世代番号を入れる／Purge API など）を先に ADR で提案する。[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）
@@ -228,8 +222,10 @@
 - [ ] コンテンツ参照（別コレクションへのリレーション）
 - [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
 
-### Webhook の信頼性（Cloudflare Workflows は使わない）
+### Webhook（後回し。Queues と Cloudflare Workflows は使わない。人間が決定済み: 2026-12-22）
 
+- [ ] 保存・公開・削除の時点で Webhook を送る（送り方は作るときに決める。候補: 保存と同じ `batch` で送信待ちを D1 に記録して Cron で送る／`waitUntil` に当たる小さなアダプタを足してすぐ送る。[ADR 0007](docs/decisions/0007-adapter-interfaces.md) の「Queue を持たない理由」）
+- [ ] 10tera.dev の再ビルドを起動できることを確認する（10tera.dev が SSG の場合）
 - [ ] 送信履歴テーブル（`webhook_deliveries`: 状態、試行回数、次回の再送時刻、最後のエラー）
 - [ ] 送信に失敗したら指数バックオフで再送する。再送は Cron Triggers が履歴テーブルから拾って行う（Node 版ではタイマーで同じ処理を呼ぶ）
 - [ ] 再送の上限に達したら失敗として記録し、管理画面に表示する
@@ -283,10 +279,9 @@
 ## Phase 4: Cloudflare 以外への対応（需要が見えてから）
 
 - [ ] `packages/adapter-node`
-  - [ ] libSQL（Turso）または better-sqlite3 → `Database`
+  - [ ] libSQL（Turso・ローカルファイル）→ `Database`（better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
   - [ ] S3 互換ストレージ（AWS S3 / MinIO）→ `Storage`
   - [ ] メモリまたは Redis → `Cache`
-  - [ ] プロセス内キューまたは外部キュー → `Queue`
   - [ ] 組み込み認証（パスワード + セッション）→ `Auth`
 - [ ] `apps/node-server`: Hono の Node アダプタで api-admin / api-public を起動する
 - [ ] Docker イメージ
@@ -298,7 +293,6 @@
 
 - [ ] 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
 - [ ] リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
-- [ ] Queues を使うか（無料プランでの可否）
 - [ ] ライセンス
 
 ---
