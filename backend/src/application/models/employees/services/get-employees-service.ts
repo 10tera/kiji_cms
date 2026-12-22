@@ -5,8 +5,12 @@ import { EmployeeDto } from "../dto";
 type GetEmployeesCommand = Partial<Pick<Employee, "siteId" | "status">>;
 
 export class GetEmployeesService {
+  private employeeRepository: IEmployeeRepository;
+
   // インターフェースを実装したリポジトリをDI (Dependency Injection) する
-  constructor(private employeeRepository: IEmployeeRepository) {}
+  constructor(employeeRepository: IEmployeeRepository) {
+    this.employeeRepository = employeeRepository;
+  }
 
   async execute(command: GetEmployeesCommand) {
     const employees = await this.employeeRepository.findMany(command);
