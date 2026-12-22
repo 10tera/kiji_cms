@@ -33,3 +33,5 @@ catalog:
   oxlint-tsgolint: 7.1.2000
   oxfmt: ^0.83.0
   lefthook: 2.1.6
+  # 未使用のファイル・export・依存の検出（ADR 0002）
+  knip: ^6.57.0

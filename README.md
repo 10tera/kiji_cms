@@ -43,6 +43,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `pnpm check`        | Run oxfmt check + oxlint                 |
 | `pnpm check:write`  | Run oxlint + oxfmt with auto-fix         |
 | `pnpm typecheck`    | Type-check with tsgo (`pnpm typecheck --tsc` to use tsc) |
+| `pnpm knip`         | Find unused files, exports and dependencies (Knip) |
 | `pnpm storybook`    | Start Storybook (http://localhost:6006)  |
 | `pnpm build-storybook` | Build static Storybook                |
 

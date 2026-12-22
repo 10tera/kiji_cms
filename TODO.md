@@ -43,7 +43,7 @@
 - [x] 共通の `tsconfig.base.json` を作り、`strict` に加えて `verbatimModuleSyntax`・`erasableSyntaxOnly`・`noUncheckedIndexedAccess` を有効にする。各パッケージはこれを継承する
   > メモ: `frontend/tsconfig.json` は `extends` を使うので、Next.js による tsconfig の自動補完は効かない（Next を上げて必要な設定が変わったら手で直す。frontend は削除予定）
 - [x] 型チェックを TypeScript ネイティブ版（tsgo、`@typescript/native-preview`）に切り替える。`scripts/typecheck.sh` を更新し、問題があれば `tsc` に戻せるようにしておく
-- [ ] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
+- [x] Knip を導入し、未使用のファイル・export・依存の検出を `scripts/verify.sh` に組み込む
 
 ### バリデーション: Zod から Valibot へ（人間が決定済み: 2026-12-21、[ADR 0001](docs/decisions/0001-valibot.md)）
 
@@ -58,6 +58,7 @@
 ### リポジトリ構成
 
 - [x] pnpm workspace 化（`packages/*`, `apps/*`）
+- [ ] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
 - [ ] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
 - [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
 - [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
@@ -70,9 +71,9 @@
 ### 現行コードの整理
 
 - [ ] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
-- [ ] Storybook を `@storybook/react-vite` に切り替える
+- [ ] Storybook を `@storybook/react-vite` に切り替える（切り替えたら、Knip の「.mdx が project に含まれない」というヒントが消えるように、stories の指定か `knip.jsonc` を見直す）
 - [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
-- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する
+- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
 - [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する

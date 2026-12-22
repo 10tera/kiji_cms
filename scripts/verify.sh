@@ -36,6 +36,7 @@ run "format (oxfmt)" pnpm_cmd exec oxfmt --check
 run "lint (oxlint)" pnpm_cmd exec oxlint --deny-warnings
 run "typecheck" bash scripts/typecheck.sh
 run "architecture boundaries" bash scripts/check-boundaries.sh
+run "unused code (knip)" pnpm_cmd exec knip
 
 if has_script test; then
   run "test" pnpm_cmd test
