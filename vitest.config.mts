@@ -1,4 +1,4 @@
-// ルートの package.json は "type": "module" ではない（現行の backend が残っている）ので、
+// ルートの package.json は "type": "module" ではないので、
 // ESM 専用の @cloudflare/vitest-plugin を読み込めるように .mts にしている
 
 import { cloudflareTest } from "@cloudflare/vitest-plugin";

@@ -1,4 +1,4 @@
 {
-  "files": [],
-  "references": [{ "path": "./backend" }]
+  // 各パッケージ・アプリが自分の tsconfig.json を持つ。型チェックは scripts/typecheck.sh が各プロジェクトを順に確かめる
+  "files": []
 }

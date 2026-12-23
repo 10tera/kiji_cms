@@ -1,5 +1,5 @@
 {
-  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "kiji-admin",
   "main": "src/index.ts",
   // Temporal をネイティブで使うため、2026-12-01 以降にする（ADR 0005）。

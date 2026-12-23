@@ -24,7 +24,7 @@ esac
 
 projects=()
 # tsconfig.node.json は、Node で動く設定ファイル（vite.config.ts など）を、ランタイムの型が違う src とは別に確かめるためのもの
-for dir in backend packages/* apps/*; do
+for dir in packages/* apps/*; do
   [ -f "$dir/tsconfig.json" ] && projects+=("$dir")
   [ -f "$dir/tsconfig.node.json" ] && projects+=("$dir/tsconfig.node.json")
 done

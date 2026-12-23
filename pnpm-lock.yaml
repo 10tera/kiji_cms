@@ -100,20 +100,10 @@ catalogs:
 importers:
 
   .:
-    dependencies:
-      hono:
-        specifier: 'catalog:'
-        version: 4.12.25
     devDependencies:
-      '@cloudflare/vite-plugin':
-        specifier: 'catalog:'
-        version: 1.72.3(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))(workerd@1.20261217.1)(wrangler@4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))))
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1)))
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261217.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -144,9 +134,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1)))
 
   apps/admin-worker:
     dependencies:

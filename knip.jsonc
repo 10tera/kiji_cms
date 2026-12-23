@@ -5,11 +5,7 @@
   // packages/* は Knip の既定（package.json の exports を入口にする）で足りるので書いていない。
   // apps/* も既定（src/index.ts を入口にする）で足りるので書いていない。
   "workspaces": {
-    // ルート: 現行の backend。Phase 0 で apps/*・packages/* に移したら、この設定も消す
     ".": {
-      "entry": ["backend/src/app.ts"],
-      "project": ["backend/src/**/*.ts"],
-      "vite": { "config": ["backend/vite.config.ts"] },
       "ignoreDependencies": [
         // scripts/typecheck.sh から `pnpm exec tsgo` で呼ぶので、Knip からは使われていないように見える
         "@typescript/native-preview",

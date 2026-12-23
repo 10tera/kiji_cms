@@ -24,7 +24,6 @@
     "partitionByNewline": true
   },
   "ignorePatterns": [
-    "worker-configuration.d.ts",
     "node_modules",
     "**/*.tsbuildinfo",
     "**/dist/**",
