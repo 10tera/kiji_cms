@@ -131,7 +131,8 @@
   > 対応: `name` を `kiji` にした（各パッケージの `@kiji/*` に合わせた）。古い構成のスクリプト（`dev`・`build`・`cf:*`・`backend:*`・`storybook`）は、`frontend/`・`backend/` を消すときに外してある。ルートから各パッケージのよく使うスクリプトを呼べるように、`dev:admin`（管理画面と admin-worker。`@cloudflare/vite-plugin`）、`dev:public`（public-worker の `wrangler dev`）、`build`（管理画面のビルド。admin-worker が配信する静的ファイル）、`storybook` を足した
 - [x] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
   > 対応: `backend/` を消したので不要になった。`apps/admin-worker` の `vite.config.ts` は、パッケージが `"type": "module"` なので ESM として読み込まれる
-- [ ] README を本プロジェクトの内容に更新する
+- [x] README を本プロジェクトの内容に更新する
+  > 対応: テンプレート（Next.js）の README を、kiji の説明・開発中であること・構成・ローカルでの動かし方・スクリプト・開発の進め方（AGENTS.md・TODO.md・ADR）に書き直した。ライセンスとデプロイの手順は、決まってから足す
 
 ### アダプタのインターフェース（`packages/core`。人間が決定済み: 2026-12-22、[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
 
