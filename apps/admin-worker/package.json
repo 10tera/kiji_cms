@@ -1,0 +1,19 @@
+{
+  "name": "@kiji/admin-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @kiji/admin-ui build",
+    "dev": "pnpm run build && wrangler dev"
+  },
+  "dependencies": {
+    "@kiji/adapter-cloudflare": "workspace:*",
+    "@kiji/api-admin": "workspace:*",
+    "@kiji/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

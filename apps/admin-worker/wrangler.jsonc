@@ -1,0 +1,42 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "kiji-admin",
+  "main": "src/index.ts",
+  // Temporal をネイティブで使うため、2026-12-01 以降にする（ADR 0005）
+  "compatibility_date": "2026-12-01",
+
+  // Access を通らない入口を塞ぐ。カスタムドメイン（admin.<domain>）からしか届かないようにする
+  // （docs/architecture.md「認証・セキュリティ」）
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // 管理画面 SPA（packages/admin-ui のビルド出力）を静的アセットとして配信する（ADR 0008）。
+  // /api/* だけを Worker（管理 API）に回し、それ以外のパスはアセットか index.html を返す
+  "assets": {
+    "directory": "../../packages/admin-ui/dist",
+    "not_found_handling": "single-page-application",
+    // "/api/*" は末尾にスラッシュのない "/api" にはマッチしないので、両方を書く
+    "run_worker_first": ["/api", "/api/*"],
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kiji-cms",
+      // `wrangler d1 create kiji-cms` で作ったあとに置き換える（TODO.md Phase 1「マイグレーション」）。
+      // ローカル（wrangler dev）では使われない
+      "database_id": "placeholder",
+      "migrations_dir": "../../packages/db/migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "kiji-media" }],
+
+  // Access の設定（ADR 0009）。どちらも秘密の値ではないので vars に置く。
+  // 実際の値は、Access アプリを作ってから置き換える（TODO.md Phase 1「管理系の認証」）。
+  // 置き換えるまでは、管理 API は 401 か 500（仮のドメインの公開鍵を取れないとき）になる。認証を素通りはしない。
+  // KIJI_DEV_AUTH はここに書かない。ローカルの .dev.vars にだけ置く
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "https://example.cloudflareaccess.com",
+    "ACCESS_AUD": "placeholder",
+  },
+}

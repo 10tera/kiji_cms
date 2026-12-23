@@ -3,7 +3,7 @@
   // pnpm-workspace.yaml にパッケージがあると、Knip は workspace ごとに解析する。
   // そのときトップレベルの entry・project はルートの workspace に効かなくなるので、workspace ごとに書く。
   // packages/* は Knip の既定（package.json の exports を入口にする）で足りるので書いていない。
-  // apps/* は Worker を作るときに、wrangler.jsonc の main を入口として足す。
+  // apps/* も既定（src/index.ts を入口にする）で足りるので書いていない。
   "workspaces": {
     // ルート: 現行の backend・frontend。Phase 0 で apps/*・packages/* に移したら、この設定も消す
     ".": {

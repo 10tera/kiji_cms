@@ -172,6 +172,25 @@ importers:
         specifier: 'catalog:'
         version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1)))
 
+  apps/admin-worker:
+    dependencies:
+      '@kiji/adapter-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/adapter-cloudflare
+      '@kiji/api-admin':
+        specifier: workspace:*
+        version: link:../../packages/api-admin
+      '@kiji/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1)))
+
   packages/adapter-cloudflare:
     dependencies:
       '@kiji/core':
