@@ -10,8 +10,8 @@ catalogs:
       specifier: ^1.72.3
       version: 1.72.3
     '@cloudflare/workers-types':
-      specifier: ^4.20260617.1
-      version: 4.20260617.1
+      specifier: ^5.20261217.1
+      version: 5.20261217.1
     '@hono/standard-validator':
       specifier: ^0.4.3
       version: 0.4.3
@@ -113,7 +113,7 @@ importers:
         version: 1.72.3(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))(workerd@1.20261217.1)(wrangler@4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))))
       '@cloudflare/workers-types':
         specifier: 'catalog:'
-        version: 4.20260617.1
+        version: 5.20261217.1
       '@opennextjs/cloudflare':
         specifier: ^1.19.11
         version: 1.19.11(next@16.2.6(@babel/core@7.29.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(wrangler@4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))))
@@ -168,6 +168,22 @@ importers:
       wrangler:
         specifier: 'catalog:'
         version: 4.176.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1)))
+
+  packages/adapter-cloudflare:
+    dependencies:
+      '@kiji/core':
+        specifier: workspace:*
+        version: link:../core
+      '@kiji/db':
+        specifier: workspace:*
+        version: link:../db
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.2(@cloudflare/workers-types@5.20261217.1)
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
 
   packages/admin-ui:
     dependencies:
@@ -702,9 +718,6 @@ packages:
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
-
-  '@cloudflare/workers-types@4.20260617.1':
-    resolution: {integrity: sha512-HdbP3CNcdMZBwegitFDjWvzv+6wPkFXvV9gBXMnf6RjV2Cy3W8TJL3IhSEGul0S6F1DHjnucP7lrpIsvkzNEjA==}
 
   '@cloudflare/workers-types@5.20261210.1':
     resolution: {integrity: sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg==}
@@ -5687,8 +5700,6 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261217.1':
     optional: true
 
-  '@cloudflare/workers-types@4.20260617.1': {}
-
   '@cloudflare/workers-types@5.20261210.1': {}
 
   '@cloudflare/workers-types@5.20261217.1': {}
@@ -7242,7 +7253,7 @@ snapshots:
 
   '@testing-library/dom@10.4.1':
     dependencies:
-      '@babel/code-frame': 7.29.0
+      '@babel/code-frame': 7.29.20
       '@babel/runtime': 7.29.2
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0

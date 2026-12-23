@@ -23,7 +23,9 @@ catalog:
   "@tanstack/react-query": ^5.108.9
   # Cloudflare
   wrangler: ^4.176.2
-  "@cloudflare/workers-types": ^4.20260617.1
+  # v4 と v5 が混ざると、drizzle-orm が optional peer の違いで 2 つ入り、スキーマの型が合わなくなるので、v5 系にそろえる。
+  # 2 つに分かれたかは lockfile の `drizzle-orm@0.45.2(...)` の数で確かめる（分かれると adapter-cloudflare の createD1Database が型エラーになる）
+  "@cloudflare/workers-types": ^5.20261217.1
   "@cloudflare/vite-plugin": ^1.72.3
   # TypeScript・テスト
   typescript: ^6.0.3

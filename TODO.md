@@ -65,8 +65,10 @@
 
 `apps/*` の Worker はリクエストごとにアダプタを組み立てるので、Worker より先に作る。
 
-- [ ] D1 → `Database`（D1 版の Drizzle が `@kiji/core` の `Database` を満たすことを、`satisfies Database` などの型のテストで確かめる。drizzle-orm を上げたときに壊れても気づけるように）
+- [x] D1 → `Database`（D1 版の Drizzle が `@kiji/core` の `Database` を満たすことを、`satisfies Database` などの型のテストで確かめる。drizzle-orm を上げたときに壊れても気づけるように）
   > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
+  > 対応: `packages/adapter-cloudflare` を作り、`createD1Database(d1)` を足した。戻り値の型を `Database` にして、型が合わなくなったら型チェックで気づけるようにした。`batch` が D1 の `batch` 1 回にまとまることを、偽物の D1 で確かめるテストを書いた。drizzle-orm が 1 つにまとまるように、catalog の `@cloudflare/workers-types` を v5（wrangler が入れる版）に上げた
+  > 注意: drizzle-orm 0.45.2 の D1 版では、`` db.run(sql`...`) `` のような生の SQL に値を埋め込んだものを `batch` に渡すと落ちる（`stmt` がないため）。`batch` にはクエリビルダー（`db.update()` など）を渡す
 - [ ] R2 バインディング → `Storage`
 - [ ] Cache API → `ResponseCache`
 - [ ] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）

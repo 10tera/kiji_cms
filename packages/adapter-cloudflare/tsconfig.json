@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Workers のランタイムの型（D1Database・R2Bucket など）を使う。
+    // WebWorker の lib は workers-types と宣言が重なるので入れない
+    "types": ["@cloudflare/workers-types"]
+  },
+  "include": ["src/**/*.ts"]
+}
