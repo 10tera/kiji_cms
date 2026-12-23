@@ -75,8 +75,8 @@
   > 対応: どの環境でも同じなので、`packages/core/src/infrastructure/` に `noOpResponseCache` として置いた
 - [x] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
   > 対応: Workers も Node 26 もネイティブの Temporal を持つので、`packages/core/src/infrastructure/` に `systemClock` として置いた
-- [ ] Cloudflare Access → `Auth`
-  > 注意: JWT の検証に `jose` などのライブラリを使う場合は、TODO.md と architecture.md にない依存の追加なので、先に ADR で提案する（Web Crypto で自前で検証する案と比べる）
+- [ ] Cloudflare Access → `Auth`（`jose` で検証する。人間が決定済み: 2026-12-23、[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+- [ ] ローカル開発用の `Auth`（決まった編集者を返す。`apps/admin-worker` は `KIJI_DEV_AUTH=1` かつホスト名が `localhost`・`127.0.0.1` のときだけ使う。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
 
 ### リポジトリ構成
 

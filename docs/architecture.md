@@ -81,7 +81,7 @@ export default {
 | `Database` | D1 | libSQL（Turso・ローカルファイル） |
 | `Storage` | R2 バインディング | S3 互換（AWS S3 / MinIO） |
 | `ResponseCache` | Cache API | メモリ / Redis |
-| `Auth` | Cloudflare Access の JWT 検証 | 組み込み認証（パスワード + セッション） |
+| `Auth` | Cloudflare Access の JWT 検証（`jose`。[ADR 0009](decisions/0009-access-jwt-verification.md)） | 組み込み認証（パスワード + セッション） |
 | `Clock` | 現在時刻 | 現在時刻 |
 
 ### 移植性のためのルール
@@ -136,7 +136,7 @@ apps/
 - **Cloudflare Access で `admin.<domain>` 全体を保護する**。シークレットキー認証は採用しない
 - 認証は `Auth` アダプタ越しに行い、管理 API は「リクエストから編集者を特定する」インターフェースだけに依存する。Node 版では組み込み認証のアダプタに差し替える
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
-- Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）
+- Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
 
 ### 公開系（public-worker）
