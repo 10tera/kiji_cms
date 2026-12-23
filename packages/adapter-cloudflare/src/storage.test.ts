@@ -64,7 +64,7 @@ describe("createR2Storage", () => {
   // 本物の R2 は長さの分からないストリームを拒否するが、偽物ではそれを再現できない。
   // ここでは、受け取ったストリームを読み替えずにそのまま R2 に渡すことだけを確かめる。
   // 長さの分かるストリーム（リクエストの body など）で本当に保存できるかは、Workers 上のテスト
-  // （@cloudflare/vitest-pool-workers。TODO.md）で確かめる
+  // （@cloudflare/vitest-plugin。TODO.md「アダプタを workerd 上でも確かめる」）で確かめる
   it("ReadableStream は読み替えずにそのまま R2 の put に渡す", async () => {
     const { bucket, received } = createFakeR2();
     const stream = new Blob(["stream"]).stream();

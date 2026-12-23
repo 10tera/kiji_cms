@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createD1Database } from "./database";
 
 // D1 の本物は workerd でしか動かないので、Drizzle が呼ぶメソッド（prepare・bind・batch など）だけを持つ偽物で確かめる。
-// Workers 上でのテストは @cloudflare/vitest-pool-workers を入れてから足す（TODO.md）
+// 本物の D1 での確認は Workers 上のテストで行う（@cloudflare/vitest-plugin。TODO.md「アダプタを workerd 上でも確かめる」）
 // テスト専用のテーブル。@kiji/db のスキーマはまだサンプルなので使わない
 const items = sqliteTable("items", {
   id: integer("id").primaryKey(),

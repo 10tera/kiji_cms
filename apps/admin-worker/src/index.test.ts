@@ -4,8 +4,7 @@ import worker from "./index";
 
 // Worker の配線（アダプタの組み立てと、認証の判定の通し方）を Node 上で確かめる。
 // D1・R2 はこのテストでは呼ばれないので、中身のない偽物を渡す。
-// workerd 上での確認（wrangler dev で実際にローカル用の Auth が効くか）は
-// @cloudflare/vitest-pool-workers を入れるとき、または手で行う（TODO.md）
+// workerd 上での確認（wrangler.jsonc の設定のままローカル用の Auth が効くか）は index.workerd.test.ts で行う
 function createEnv(overrides: Partial<Env> = {}): Env {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- テストで呼ばれないバインディングの偽物
   const unused = {} as unknown as D1Database & R2Bucket;

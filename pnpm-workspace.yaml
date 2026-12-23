@@ -29,6 +29,8 @@ catalog:
   # 2 つに分かれたかは lockfile の `drizzle-orm@0.45.2(...)` の数で確かめる（分かれると adapter-cloudflare の createD1Database が型エラーになる）
   "@cloudflare/workers-types": ^5.20261217.1
   "@cloudflare/vite-plugin": ^1.72.3
+  # Workers ランタイム（workerd）上でテストを動かす。@cloudflare/vitest-pool-workers から名前が変わった（旧名は Vitest 4 までで更新が止まった）
+  "@cloudflare/vitest-plugin": ^1.13.2
   # TypeScript・テスト
   typescript: ^6.0.3
   # tsgo（TypeScript ネイティブ版）。日付付きの開発版しかないので固定し、上げるときは型チェックが通るのを確かめる（ADR 0002）
