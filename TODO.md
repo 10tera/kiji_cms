@@ -61,6 +61,18 @@
   > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す
 - [x] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 
+### Cloudflare アダプタ（`packages/adapter-cloudflare`）
+
+`apps/*` の Worker はリクエストごとにアダプタを組み立てるので、Worker より先に作る。
+
+- [ ] D1 → `Database`（D1 版の Drizzle が `@kiji/core` の `Database` を満たすことを、`satisfies Database` などの型のテストで確かめる。drizzle-orm を上げたときに壊れても気づけるように）
+  > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
+- [ ] R2 バインディング → `Storage`
+- [ ] Cache API → `ResponseCache`
+- [ ] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
+- [ ] Cloudflare Access → `Auth`
+  > 注意: JWT の検証に `jose` などのライブラリを使う場合は、TODO.md と architecture.md にない依存の追加なので、先に ADR で提案する（Web Crypto で自前で検証する案と比べる）
+
 ### リポジトリ構成
 
 - [x] pnpm workspace 化（`packages/*`, `apps/*`）
@@ -74,10 +86,10 @@
   > 対応: `createPublicApp(adapters)` で `/v1` 以下のアプリを作り、読み取り専用を守るために GET・HEAD・OPTIONS 以外を 405 にした。API キーの検証は、API キーのテーブルと受け取り方を決めてから足す（Phase 1「公開 API」）
 - [x] `packages/admin-ui`: 管理画面 SPA（Vite + TanStack Router + TanStack Query + TanStack Form）（人間が決定済み: 2026-12-23、[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
   > 対応: Vite（`@vitejs/plugin-react`）と TanStack Router のファイルベースのルーティング（`@tanstack/router-plugin`）で土台を作った。`QueryClient` はルーターのコンテキストに渡す。ルートは仮のダッシュボード（`/`）と、ルートの `notFoundComponent` だけ。`routeTree.gen.ts` はコミットする（型チェックとテストがプラグインを通らないため）。TanStack Form・React Compiler・Tailwind CSS・`temporal-polyfill` は、「管理画面の基盤」のそれぞれのタスクで入れる
-- [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker（`admin-ui` のビルド出力を Workers Static Assets で配信し（`not_found_handling: "single-page-application"`）、`/api/*` だけを `run_worker_first` で `createAdminApp` に回す。[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
 - [ ] `apps/public-worker`: api-public を束ねる Worker
 - [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 - [x] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
   > 対応: `packages/core` を作った時点で、Knip がトップレベルの `entry`・`project` を無視するようになったので、ここで書き直した。`apps/*` は Worker を作るときに足す。ルートの設定は、`backend`・`frontend`・`db` を消すときに消す
 
@@ -99,15 +111,6 @@
 - [x] `Adapters`: 上の 5 つをまとめた型。`createAdminApp(adapters)`・`createPublicApp(adapters)` にリクエストごとに渡す（ADR 0007）
 - [x] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
 - [x] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
-
-### Cloudflare アダプタ（`packages/adapter-cloudflare`）
-
-- [ ] D1 → `Database`（D1 版の Drizzle が `@kiji/core` の `Database` を満たすことを、`satisfies Database` などの型のテストで確かめる。drizzle-orm を上げたときに壊れても気づけるように）
-  > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
-- [ ] R2 バインディング → `Storage`
-- [ ] Cache API → `ResponseCache`
-- [ ] Cloudflare Access → `Auth`
-- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 
 ---
 
@@ -144,6 +147,7 @@
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
 - [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
   > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
+- [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 
 ### 管理系の認証
 
