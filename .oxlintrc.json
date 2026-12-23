@@ -145,6 +145,6 @@
     "worker-configuration.d.ts",
     "**/dist/**",
     "**/routeTree.gen.ts",
-    "storybook-static/**"
+    "**/storybook-static/**"
   ]
 }

@@ -58,7 +58,7 @@
   > 確認結果: Workers は `compatibility_date` を 2026-12-01 以降にすればネイティブで使える（wrangler を上げる必要がある）。Node 26 は使える。iOS Safari は使えない
 - [x] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる（4.176.2、workerd 2026-12-17。`compatibility_date` 2026-12-01 で Temporal が動くことを `wrangler dev` で確認した。`apps/*` の `compatibility_date` は下の「リポジトリ構成」で `wrangler.jsonc` を作るときに設定する）（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 - [x] Temporal の型を使えるようにする（tsgo には `lib.esnext.temporal.d.ts` があるので、tsconfig の `lib` に `esnext.temporal` を足す。TypeScript 5.9 の tsc にはこの lib がないので、`pnpm typecheck --tsc` で戻したときの扱いも決める）。Temporal を使うコードを書き始める前に行う
-  > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す
+  > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す（Storybook 11 に入れ直して解消した）
 - [x] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
 
 ### Cloudflare アダプタ（`packages/adapter-cloudflare`）
@@ -119,7 +119,8 @@
 
 - [x] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
   > 対応: `frontend/` と、OpenNext 用の `cloudflare-env.d.ts` を消した。ルートの package.json から `next`・`@opennextjs/cloudflare`・`react`・`react-dom`・`@types/react`・`@types/react-dom`（管理画面は `packages/admin-ui` が自分で持つ）と、`dev`・`build`・`start`・`cf:*` のスクリプトを外した。Storybook は設定（`frontend/.storybook`）とストーリーが `frontend/` にしかなかったので、`storybook`・アドオン・`@storybook/nextjs-vite` と `storybook`・`build-storybook` のスクリプトもまとめて外した（入れ直しは下のタスク）。あわせて `tsconfig.json` の参照、`knip.jsonc`、`scripts/typecheck.sh`・`scripts/check-boundaries.sh`、oxfmt・oxlint の除外、`.gitignore`、`vitest.config.mts` の除外から `frontend`・Next.js の指定を消した
-- [ ] Storybook を `@storybook/react-vite` で入れ直す（`frontend/` と一緒に外したので、`packages/admin-ui` のコンポーネント用に設定し直す。アドオンは a11y・docs を使っていた。Knip の「.mdx が project に含まれない」というヒントが出ないように、stories の指定か `knip.jsonc` も見直す）
+- [x] Storybook を `@storybook/react-vite` で入れ直す（`frontend/` と一緒に外したので、`packages/admin-ui` のコンポーネント用に設定し直す。アドオンは a11y・docs を使っていた。Knip の「.mdx が project に含まれない」というヒントが出ないように、stories の指定か `knip.jsonc` も見直す）
+  > 対応: `packages/admin-ui` に Storybook 11（`@storybook/react-vite`、アドオンは a11y・docs）を入れ、`.storybook/main.ts`・`preview.ts` を置いた。依存は catalog でそろえた。Vite の設定は `packages/admin-ui/vite.config.ts` をそのまま使う。スクリプトは `pnpm --filter @kiji/admin-ui storybook`（開発サーバー、6006 番）と `build-storybook`。MDX はまだ書かないので、stories の指定をストーリーのファイルだけにした（Knip の .mdx のヒントは出なくなった）。利用状況の送信（telemetry）は止めた。`.storybook/*.ts` は `packages/admin-ui` の tsconfig で型チェックする。ストーリーはまだ 1 つもない（`storybook build` は「ストーリーがない」と警告するが成功する）。コンポーネントを作るタスクで足す
 - [x] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
   > 対応: `frontend/` ごと消した。API は `packages/api-admin`・`packages/api-public`（Hono）にある
 - [ ] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す

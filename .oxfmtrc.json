@@ -28,6 +28,7 @@
     "node_modules",
     "**/*.tsbuildinfo",
     "**/dist/**",
+    "**/storybook-static/**",
     "**/routeTree.gen.ts",
     "**/*.md",
     "pnpm-lock.yaml",

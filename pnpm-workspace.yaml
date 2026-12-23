@@ -22,6 +22,11 @@ catalog:
   "@tanstack/react-router": ^1.171.0
   "@tanstack/router-plugin": ^1.170.1
   "@tanstack/react-query": ^5.108.9
+  # Storybook（管理画面のコンポーネント用）。本体とアドオン・フレームワークは同じバージョンでそろえて上げる
+  storybook: ^11.1.0
+  "@storybook/react-vite": ^11.1.0
+  "@storybook/addon-a11y": ^11.1.0
+  "@storybook/addon-docs": ^11.1.0
   # Cloudflare
   wrangler: ^4.176.2
   # v4 と v5 が混ざると、drizzle-orm が optional peer の違いで 2 つ入り、スキーマの型が合わなくなるので、v5 系にそろえる。
