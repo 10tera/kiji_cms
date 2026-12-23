@@ -104,7 +104,8 @@
     > 対応: `apps/admin-worker/vite.config.ts` で `packages/admin-ui` の Vite の設定を読み込み、`@cloudflare/vite-plugin` を足した（`pnpm --filter @kiji/admin-worker dev`）。Cloudflare のプラグインを `packages/admin-ui` に入れないのは、Cloudflare 固有のものを `apps` と `adapter-cloudflare` に閉じ込めるため。本番のビルドは今までどおり `packages/admin-ui` の `vite build`（静的ファイルだけ。ADR 0008）で、この設定は使わない。`packages/admin-ui` の設定のパスは、作業ディレクトリが変わっても動くように絶対パスにした。この設定で `vite build` すると Worker のバンドルが静的アセットに紛れ込むので、ビルドでは例外を投げる。`vite.config.ts` は `tsconfig.node.json` で型チェックする（`scripts/typecheck.sh` が `tsconfig.node.json` も確かめるようにした）。起動してエラーが出ないことは確かめた
 - [x] `apps/public-worker`: api-public を束ねる Worker
   > 対応: `apps/public-worker`（`kiji-public`）を作った。admin-worker と同じ D1・R2 を読み、`workers_dev`・`preview_urls` は閉じた。`auth` には誰も認証しない `noEditorAuth`（core に追加）を、`storage` には書き込みを拒む `readOnlyStorage`（core に追加）で包んだ R2 を、`cache` には `noOpResponseCache` を渡す。Node 上のテスト（GET は api-public に届き、POST は 405）を足し、`wrangler dev` で起動することも確かめた
-- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+  > 対応: `apps/admin-worker`・`apps/public-worker` の `wrangler.jsonc`（`compatibility_date` は 2026-12-01）は、それぞれの Worker のタスクで作った。ここではルートの `wrangler.toml` を消し、それを読んで `worker-configuration.d.ts` を作り直すだけだった `cf:types` を package.json から外した。`apps/*` は `@cloudflare/workers-types` と手書きの `Env` を使うので、生成した型は要らない。`backend/`（`@cloudflare/vite-plugin`）と `frontend/`（OpenNext）はルートの設定を前提にしていたので、`backend:*`・`cf:*` は動かない見込み（確かめてはいない）。どちらも下の「現行コードの整理」で消す
 - [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 - [x] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
   > 対応: `packages/core` を作った時点で、Knip がトップレベルの `entry`・`project` を無視するようになったので、ここで書き直した。`apps/*` は Worker を作るときに足す。ルートの設定は、`backend`・`frontend`・`db` を消すときに消す
@@ -116,6 +117,7 @@
 - [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
 - [ ] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
+  > メモ: ルートの `wrangler.toml` を消したので、それを前提にしていた `cf:*`・`backend:*` は動かない見込み（`dev` は D1 のバインディングなしで起動するかもしれない。どれも確かめてはいない）。`frontend/`・`backend/` を消すときに外す。あわせて、`frontend/`・`backend/` だけが使っている `worker-configuration.d.ts`・`cloudflare-env.d.ts` と、`.oxfmtrc.json`・`.oxlintrc.json` の除外の指定も消す
 - [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
 
@@ -183,7 +185,9 @@
 - [ ] `wrangler d1 create kiji-cms` で D1 を作成し、両 Worker の `wrangler.jsonc` に同じ `database_id` を設定する
 - [ ] `pnpm db:generate` でマイグレーションファイルを生成する
 - [ ] ローカル D1 にマイグレーションを適用する
+  > メモ: ルートに wrangler の設定がなくなったので、`apps/admin-worker` で実行するか `--config apps/admin-worker/wrangler.jsonc` を付ける。ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできるので、admin-worker に適用しても public-worker には反映されない。両方で同じローカル D1 を使うには `--persist-to` などで保存先をそろえる
 - [ ] `wrangler types` で型を再生成する
+  > メモ: `apps/*` は今のところ `@cloudflare/workers-types` と手書きの `Env` を使っている（ルートの `cf:types` は外した）。`wrangler types` の生成に切り替えるか、このタスクを消すかを、着手するときに見直す
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 

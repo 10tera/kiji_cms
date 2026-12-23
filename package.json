@@ -19,7 +19,6 @@
     "backend:deploy": "cd backend && wrangler deploy",
     "db:generate": "pnpm --filter @kiji/db db:generate",
     "db:studio": "pnpm --filter @kiji/db db:studio",
-    "cf:types": "wrangler types",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix --deny-warnings",
     "format": "oxfmt --write",
