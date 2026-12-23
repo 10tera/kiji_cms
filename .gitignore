@@ -34,6 +34,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# wrangler dev のローカル用の環境変数（KIJI_DEV_AUTH やローカル用のシークレットを置く）
+.dev.vars*
 
 # vercel
 .vercel

@@ -77,7 +77,8 @@
   > 対応: Workers も Node 26 もネイティブの Temporal を持つので、`packages/core/src/infrastructure/` に `systemClock` として置いた
 - [x] Cloudflare Access → `Auth`（`jose` で検証する。人間が決定済み: 2026-12-23、[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
   > 対応: `createAccessAuth({ teamDomain, audience })` を足した。`Cf-Access-Jwt-Assertion` の JWT を RS256 に限って検証し、`iss`・`aud`・期限（`exp` は必須）を確かめて `sub` と `email` を返す。公開鍵（JWKS）は isolate の中で使い回す。JWT そのものが不正なときは `null`（401）、certs が取れないなどの障害は投げる（500。401 に見えて障害に気づけなくなるのを避けるため）。チームのドメインは `https://` で始まらなければ作るときに投げる。チームのドメインと AUD タグは、`apps/admin-worker` の `wrangler.jsonc` の `vars` から渡す
-- [ ] ローカル開発用の `Auth`（決まった編集者を返す。`apps/admin-worker` は `KIJI_DEV_AUTH=1` かつホスト名が `localhost`・`127.0.0.1` のときだけ使う。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+- [x] ローカル開発用の `Auth`（決まった編集者を返す。`apps/admin-worker` は `KIJI_DEV_AUTH=1` かつホスト名が `localhost`・`127.0.0.1` のときだけ使う。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+  > 対応: `adapter-cloudflare` に `withLocalDevAuth(fallback, devAuthFlag)` を置いた。ローカル開発の条件（`KIJI_DEV_AUTH` が `"1"` かつホスト名が `localhost`・`127.0.0.1`）を満たすときだけ決まった編集者（`dev@localhost`）を返し、それ以外は本番の `Auth`（`fallback`）に任せる。素通りする `Auth` を単体で公開すると判定を通さずに渡せてしまうので、判定と組み合わせた形だけを公開した。判定と組み合わせをテストで固定するために、ADR 0009 の「影響」にある `apps/admin-worker` ではなく、こちらに置いた
 
 ### リポジトリ構成
 
@@ -93,6 +94,7 @@
 - [x] `packages/admin-ui`: 管理画面 SPA（Vite + TanStack Router + TanStack Query + TanStack Form）（人間が決定済み: 2026-12-23、[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
   > 対応: Vite（`@vitejs/plugin-react`）と TanStack Router のファイルベースのルーティング（`@tanstack/router-plugin`）で土台を作った。`QueryClient` はルーターのコンテキストに渡す。ルートは仮のダッシュボード（`/`）と、ルートの `notFoundComponent` だけ。`routeTree.gen.ts` はコミットする（型チェックとテストがプラグインを通らないため）。TanStack Form・React Compiler・Tailwind CSS・`temporal-polyfill` は、「管理画面の基盤」のそれぞれのタスクで入れる
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker（`admin-ui` のビルド出力を Workers Static Assets で配信し（`not_found_handling: "single-page-application"`）、`/api/*` だけを `run_worker_first` で `createAdminApp` に回す。[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
+  > 認証: `Auth` は `withLocalDevAuth(createAccessAuth({ teamDomain, audience }), env.KIJI_DEV_AUTH)` で作る（`createAccessAuth` を直接渡さない。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）。チームのドメインと AUD タグは `wrangler.jsonc` の `vars` に置く。`KIJI_DEV_AUTH=1` は `.dev.vars` にだけ置き、`wrangler.jsonc` には書かない。`wrangler dev` で `request.url` のホスト名が `localhost` になり、ローカル用の `Auth` が実際に効くことを確かめる（`routes` などを設定すると、`wrangler dev` がホスト名を書き換えるおそれがある。効かなくても判定は緩めず、`--local-upstream` などで合わせる）
 - [ ] `apps/public-worker`: api-public を束ねる Worker
 - [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 - [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
