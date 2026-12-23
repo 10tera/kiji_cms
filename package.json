@@ -30,9 +30,7 @@
     "prepare": "lefthook install"
   },
   "dependencies": {
-    "@hono/standard-validator": "catalog:",
-    "hono": "catalog:",
-    "valibot": "catalog:"
+    "hono": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",

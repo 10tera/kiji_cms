@@ -6,4 +6,4 @@ Drizzle のスキーマとマイグレーションを置くパッケージ（[do
 - Cloudflare 固有の API（`drizzle-orm/d1` など）には触れない。D1 から Drizzle を作る処理は `packages/adapter-cloudflare` に置く
 - マイグレーションは `pnpm db:generate`（ルートから実行できる）で `migrations/` に出力する
 
-今の `src/schema.ts` は削除予定のサンプル（`employees`）。テーブルの設計は Phase 1 の「DB 設計」で ADR として提案する。
+今の `src/schema.ts` は空（サンプルの `employees` は消した）。テーブルの設計は Phase 1 の「DB 設計」で ADR として提案する。

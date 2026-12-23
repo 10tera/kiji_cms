@@ -1,11 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-
-export const employees = sqliteTable("employees", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  siteId: integer("site_id").notNull(),
-  joiningDate: text("joining_date").notNull(),
-  status: text("status", { enum: ["active", "inactive"] })
-    .notNull()
-    .default("active"),
-});
+// テーブルの定義。設計フェーズで決めてから足す（TODO.md Phase 1「DB 設計」・「マイグレーション」）。
+// それまでは空のモジュールにしておく（core の Database がこのモジュールの型を Drizzle のスキーマとして使う）
+// oxlint-disable-next-line unicorn/require-module-specifiers -- テーブルを足すまで、export のない空のモジュールにするため
+export {};

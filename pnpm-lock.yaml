@@ -15,9 +15,6 @@ catalogs:
     '@cloudflare/workers-types':
       specifier: ^5.20261217.1
       version: 5.20261217.1
-    '@hono/standard-validator':
-      specifier: ^0.4.3
-      version: 0.4.3
     '@storybook/addon-a11y':
       specifier: ^11.1.0
       version: 11.1.0
@@ -90,9 +87,6 @@ catalogs:
     typescript:
       specifier: ^6.0.3
       version: 6.0.3
-    valibot:
-      specifier: ^1.6.0
-      version: 1.6.0
     vite:
       specifier: ^8.0.16
       version: 8.0.16
@@ -107,15 +101,9 @@ importers:
 
   .:
     dependencies:
-      '@hono/standard-validator':
-        specifier: 'catalog:'
-        version: 0.4.3(@standard-schema/spec@1.1.0)(hono@4.12.25)
       hono:
         specifier: 'catalog:'
         version: 4.12.25
-      valibot:
-        specifier: 'catalog:'
-        version: 1.6.0(typescript@6.0.3)
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
@@ -999,12 +987,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@hono/standard-validator@0.4.3':
-    resolution: {integrity: sha512-JwGs2ScQ8sVurnvbw++wFdcH9uC/+P+cAeCf4UpBzov8eOUSi+HIFROT/drOfKm2q1y3mxpB0oLEwi7mTL5h+Q==}
-    peerDependencies:
-      '@standard-schema/spec': ^1.0.0
-      hono: '>=4.11.2'
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -3096,14 +3078,6 @@ packages:
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  valibot@1.6.0:
-    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
-    peerDependencies:
-      typescript: '>=5'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
-
   vite@8.0.16:
     resolution: {integrity: sha512-h9bXPmJichP5fLmVQo3PyaGSDE2n3aPuomeAlVRm0JLmt4rY6zmPKd59HYI4LNW8oTK7tlTsuC7l/m7awx9Jcw==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -3775,11 +3749,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@hono/standard-validator@0.4.3(@standard-schema/spec@1.1.0)(hono@4.12.25)':
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-      hono: 4.12.25
 
   '@img/colour@1.1.0': {}
 
@@ -5473,10 +5442,6 @@ snapshots:
   use-sync-external-store@1.6.0(react@19.2.4):
     dependencies:
       react: 19.2.4
-
-  valibot@1.6.0(typescript@6.0.3):
-    optionalDependencies:
-      typescript: 6.0.3
 
   vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1):
     dependencies:

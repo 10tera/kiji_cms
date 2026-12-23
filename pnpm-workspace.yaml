@@ -6,8 +6,6 @@ packages:
 catalog:
   # API・バリデーション・DB
   hono: ^4.12.25
-  "@hono/standard-validator": ^0.4.3
-  valibot: ^1.6.0
   drizzle-orm: ^0.45.2
   drizzle-kit: ^0.31.10
   # 認証（Cloudflare Access の JWT の検証。ADR 0009）

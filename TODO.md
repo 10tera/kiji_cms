@@ -123,9 +123,11 @@
   > 対応: `packages/admin-ui` に Storybook 11（`@storybook/react-vite`、アドオンは a11y・docs）を入れ、`.storybook/main.ts`・`preview.ts` を置いた。依存は catalog でそろえた。Vite の設定は `packages/admin-ui/vite.config.ts` をそのまま使う。スクリプトは `pnpm --filter @kiji/admin-ui storybook`（開発サーバー、6006 番）と `build-storybook`。MDX はまだ書かないので、stories の指定をストーリーのファイルだけにした（Knip の .mdx のヒントは出なくなった）。利用状況の送信（telemetry）は止めた。`.storybook/*.ts` は `packages/admin-ui` の tsconfig で型チェックする。ストーリーはまだ 1 つもない（`storybook build` は「ストーリーがない」と警告するが成功する）。コンポーネントを作るタスクで足す
 - [x] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
   > 対応: `frontend/` ごと消した。API は `packages/api-admin`・`packages/api-public`（Hono）にある
-- [ ] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
+- [x] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
+  > 対応: `packages/db/src/schema.ts` を空のモジュールにし（`core` の `Database` がこのモジュールの型を使うので、ファイルは残した）、`backend/src` の employees のサンプル（domain・application・infrastructure と `presentation/routes/test`）を消した。`knip.jsonc` からサンプルのための `ignore` と `ignoreDependencies` を外した。サンプルだけが使っていた `valibot`・`@hono/standard-validator` は、ルートの package.json と catalog から外した（Valibot は ADR 0001 で採用済み。入力の検証を書くパッケージで catalog に入れ直す）。`schema.ts` が空のあいだは `packages/db` の `drizzle-orm` が使われていないように見えるので、Knip の `ignoreDependencies` に入れた（テーブルを足したら外す）
+- [ ] `backend/` を消す（employees のサンプルを消したあとは、`/` で `{}` を返すだけの Hono アプリと設定だけが残っている。API は `packages/api-*`、Worker は `apps/*` に移った）。あわせて、ルートの `backend:*` スクリプト・`hono`・`@cloudflare/vite-plugin` などルートの依存、`tsconfig.json` の参照、`knip.jsonc` のルートの設定、`worker-configuration.d.ts` と、`.oxfmtrc.json`・`.oxlintrc.json` でそれを除外している指定、`scripts/typecheck.sh`・`scripts/check-boundaries.sh` の `backend` を整理する。下の `pnpm backend:build` のタスクは、これで不要になる
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
-  > メモ: ルートの `wrangler.toml` を消したので、それを前提にしていた `backend:*` は動かない見込み（確かめてはいない）。`backend/` を消すときに外す。あわせて、`backend/` だけが使っている `worker-configuration.d.ts` と、`.oxfmtrc.json`・`.oxlintrc.json` の除外の指定も消す（`frontend/` の分は `frontend/` を消すときに外した）
+  > メモ: ルートの `wrangler.toml` を消したので、それを前提にしていた `backend:*` は動かない見込み（確かめてはいない）。`backend:*` と、`backend/` だけが使っているファイル・設定は、上の「`backend/` を消す」で外す
 - [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
 
@@ -218,6 +220,7 @@
 
 - [ ] コレクション CRUD API
 - [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
+  > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
 

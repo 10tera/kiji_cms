@@ -10,18 +10,15 @@
       "entry": ["backend/src/app.ts"],
       "project": ["backend/src/**/*.ts"],
       "vite": { "config": ["backend/vite.config.ts"] },
-      // 削除予定のサンプルコード（TODO.md「現行コードの整理」）。どこからも使われていないが、
-      // 削除はそのタスクで行うので、それまでは検出から外す。削除したらここも消す。
-      "ignore": [
-        "backend/src/infrastructure/employees/index.ts",
-        "backend/src/presentation/routes/test/index.ts",
-      ],
       "ignoreDependencies": [
-        // 上のサンプルコードだけが使っている。新しい API を作れば使われる
-        "@hono/standard-validator",
-        "valibot",
         // scripts/typecheck.sh から `pnpm exec tsgo` で呼ぶので、Knip からは使われていないように見える
         "@typescript/native-preview",
+      ],
+    },
+    "packages/db": {
+      "ignoreDependencies": [
+        // テーブルの定義（drizzle-orm/sqlite-core を使う）を足すまで、schema.ts は空。テーブルを足したらこの項目を消す
+        "drizzle-orm",
       ],
     },
   },
