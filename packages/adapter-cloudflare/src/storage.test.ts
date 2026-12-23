@@ -61,10 +61,9 @@ describe("createR2Storage", () => {
     expect(await new Response(object?.body).text()).toBe("こんにちは");
   });
 
-  // 本物の R2 は長さの分からないストリームを拒否するが、偽物ではそれを再現できない。
+  // 本物の R2 は長さの分からないストリームを拒否するが、偽物ではそれを再現できない（storage.workerd.test.ts で確かめている）。
   // ここでは、受け取ったストリームを読み替えずにそのまま R2 に渡すことだけを確かめる。
-  // 長さの分かるストリーム（リクエストの body など）で本当に保存できるかは、Workers 上のテスト
-  // （@cloudflare/vitest-plugin。TODO.md「アダプタを workerd 上でも確かめる」）で確かめる
+  // 長さの分かるストリーム（リクエストの body など）で本当に保存できるかも、storage.workerd.test.ts で確かめている
   it("ReadableStream は読み替えずにそのまま R2 の put に渡す", async () => {
     const { bucket, received } = createFakeR2();
     const stream = new Blob(["stream"]).stream();
