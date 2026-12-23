@@ -15,7 +15,7 @@ for d in packages/core packages/db packages/api-admin packages/api-public packag
 done
 
 # Cloudflare 固有の API・型・パッケージ
-cf_pattern='cloudflare:workers|D1Database|R2Bucket|KVNamespace|DurableObject|getCloudflareContext|@opennextjs/cloudflare|drizzle-orm/d1|env\.(DB|BUCKET|KV|QUEUE)\b|ExecutionContext'
+cf_pattern='cloudflare:workers|D1Database|R2Bucket|KVNamespace|DurableObject|getCloudflareContext|@opennextjs/cloudflare|drizzle-orm/d1|env\.(DB|BUCKET|MEDIA|KV|QUEUE)\b|ExecutionContext'
 
 if [ ${#portable_dirs[@]} -gt 0 ]; then
   if hits=$(grep -rnE "$cf_pattern" "${portable_dirs[@]}" \

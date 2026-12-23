@@ -1,0 +1,27 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "kiji-public",
+  "main": "src/index.ts",
+  // Temporal をネイティブで使うため、2026-12-01 以降にする（ADR 0005）
+  "compatibility_date": "2026-12-01",
+
+  // 公開 API はカスタムドメイン（api.<domain>）でだけ受ける（docs/architecture.md「全体構成」）。
+  // workers.dev やプレビューの URL を開けておくと、あとで足す WAF・Rate Limiting（TODO.md Phase 2）を通らない入口になる
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // admin-worker と同じ D1・R2 を読む。公開 API は読み取り専用（AGENTS.md の不変条件）だが、
+  // バインディング自体に読み取り専用の設定はないので、コードで守る。D1 は api-public が書き込みのサービスを持たないことで、
+  // R2 は書き込みを拒むストレージ（readOnlyStorage）に包んで渡すことで守る（src/adapters.ts）
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kiji-cms",
+      // `wrangler d1 create kiji-cms` で作ったあとに置き換える（TODO.md Phase 1「マイグレーション」）。
+      // ローカル（wrangler dev）では使われない
+      "database_id": "placeholder",
+      "migrations_dir": "../../packages/db/migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "kiji-media" }],
+}

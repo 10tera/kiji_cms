@@ -9,5 +9,7 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
+export { readOnlyStorage } from "./infrastructure/read-only-storage";
 export { systemClock } from "./infrastructure/system-clock";

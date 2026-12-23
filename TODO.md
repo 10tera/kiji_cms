@@ -102,7 +102,8 @@
     > 注意: `--var` で渡すときは `pnpm --filter @kiji/admin-worker dev:wrangler --var KIJI_DEV_AUTH:1` のように `--` を付けない。pnpm は `--` をそのままスクリプトに渡すので、`wrangler dev -- --var ...` になり、wrangler が `--var` を読まない
   - [x] 開発環境: architecture.md の「開発環境」のとおり、`@cloudflare/vite-plugin` で管理画面 SPA（Vite の開発サーバー）と admin-worker を一緒に動かす（この構成でローカル用の `Auth` が効くかの確認は、上の未完了のサブタスクに移した）
     > 対応: `apps/admin-worker/vite.config.ts` で `packages/admin-ui` の Vite の設定を読み込み、`@cloudflare/vite-plugin` を足した（`pnpm --filter @kiji/admin-worker dev`）。Cloudflare のプラグインを `packages/admin-ui` に入れないのは、Cloudflare 固有のものを `apps` と `adapter-cloudflare` に閉じ込めるため。本番のビルドは今までどおり `packages/admin-ui` の `vite build`（静的ファイルだけ。ADR 0008）で、この設定は使わない。`packages/admin-ui` の設定のパスは、作業ディレクトリが変わっても動くように絶対パスにした。この設定で `vite build` すると Worker のバンドルが静的アセットに紛れ込むので、ビルドでは例外を投げる。`vite.config.ts` は `tsconfig.node.json` で型チェックする（`scripts/typecheck.sh` が `tsconfig.node.json` も確かめるようにした）。起動してエラーが出ないことは確かめた
-- [ ] `apps/public-worker`: api-public を束ねる Worker
+- [x] `apps/public-worker`: api-public を束ねる Worker
+  > 対応: `apps/public-worker`（`kiji-public`）を作った。admin-worker と同じ D1・R2 を読み、`workers_dev`・`preview_urls` は閉じた。`auth` には誰も認証しない `noEditorAuth`（core に追加）を、`storage` には書き込みを拒む `readOnlyStorage`（core に追加）で包んだ R2 を、`cache` には `noOpResponseCache` を渡す。Node 上のテスト（GET は api-public に届き、POST は 405）を足し、`wrangler dev` で起動することも確かめた
 - [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 - [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
 - [x] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
