@@ -1,0 +1,13 @@
+{
+  "name": "@kiji/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@kiji/db": "workspace:*",
+    "drizzle-orm": "catalog:"
+  }
+}

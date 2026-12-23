@@ -3,24 +3,36 @@ packages:
   - "apps/*"
 
 # 依存のバージョンを一元管理する（各 package.json では "catalog:" と書く）。
-# Next.js・OpenNext・Storybook（Next.js 版）は廃止予定なので、ここには入れずにルートの package.json に直接書いている。
 catalog:
   # API・バリデーション・DB
   hono: ^4.12.25
-  "@hono/standard-validator": ^0.4.3
-  valibot: ^1.6.0
   drizzle-orm: ^0.45.2
   drizzle-kit: ^0.31.10
+  # 認証（Cloudflare Access の JWT の検証。ADR 0009）
+  jose: ^6.3.1
   # 管理画面
   react: 19.2.4
   react-dom: 19.2.4
   "@types/react": ^19
   "@types/react-dom": ^19
   vite: ^8.0.16
+  "@vitejs/plugin-react": ^6.4.0
+  "@tanstack/react-router": ^1.171.0
+  "@tanstack/router-plugin": ^1.170.1
+  "@tanstack/react-query": ^5.108.9
+  # Storybook（管理画面のコンポーネント用）。本体とアドオン・フレームワークは同じバージョンでそろえて上げる
+  storybook: ^11.1.0
+  "@storybook/react-vite": ^11.1.0
+  "@storybook/addon-a11y": ^11.1.0
+  "@storybook/addon-docs": ^11.1.0
   # Cloudflare
   wrangler: ^4.176.2
-  "@cloudflare/workers-types": ^4.20260617.1
+  # v4 と v5 が混ざると、drizzle-orm が optional peer の違いで 2 つ入り、スキーマの型が合わなくなるので、v5 系にそろえる。
+  # 2 つに分かれたかは lockfile の `drizzle-orm@0.45.2(...)` の数で確かめる（分かれると adapter-cloudflare の createD1Database が型エラーになる）
+  "@cloudflare/workers-types": ^5.20261217.1
   "@cloudflare/vite-plugin": ^1.72.3
+  # Workers ランタイム（workerd）上でテストを動かす。@cloudflare/vitest-pool-workers から名前が変わった（旧名は Vitest 4 までで更新が止まった）
+  "@cloudflare/vitest-plugin": ^1.13.2
   # TypeScript・テスト
   typescript: ^6.0.3
   # tsgo（TypeScript ネイティブ版）。日付付きの開発版しかないので固定し、上げるときは型チェックが通るのを確かめる（ADR 0002）

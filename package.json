@@ -1,5 +1,5 @@
 {
-  "name": "template-nextjs-biome",
+  "name": "kiji",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.22.0",
@@ -8,18 +8,12 @@
     "pnpm": ">=10.22.0"
   },
   "scripts": {
-    "dev": "cd frontend && next dev",
-    "build": "cd frontend && next build",
-    "cf:build": "cd frontend && next build && opennextjs-cloudflare build",
-    "cf:preview": "cd frontend && opennextjs-cloudflare preview",
-    "cf:deploy": "cd frontend && opennextjs-cloudflare deploy",
-    "start": "cd frontend && next start",
-    "backend:dev": "cd backend && vite",
-    "backend:build": "cd backend && vite build",
-    "backend:deploy": "cd backend && wrangler deploy",
-    "db:generate": "drizzle-kit generate",
-    "db:studio": "drizzle-kit studio",
-    "cf:types": "wrangler types",
+    "dev:admin": "pnpm --filter @kiji/admin-worker dev",
+    "dev:public": "pnpm --filter @kiji/public-worker dev",
+    "build": "pnpm --filter @kiji/admin-ui build",
+    "storybook": "pnpm --filter @kiji/admin-ui storybook",
+    "db:generate": "pnpm --filter @kiji/db db:generate",
+    "db:studio": "pnpm --filter @kiji/db db:studio",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix --deny-warnings",
     "format": "oxfmt --write",
@@ -34,40 +28,19 @@
     "verify": "bash scripts/verify.sh",
     "next-task": "bash scripts/next-task.sh",
     "decisions": "bash scripts/pending-decisions.sh",
-    "prepare": "lefthook install",
-    "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
-  },
-  "dependencies": {
-    "@hono/standard-validator": "catalog:",
-    "drizzle-orm": "catalog:",
-    "hono": "catalog:",
-    "next": "16.2.6",
-    "react": "catalog:",
-    "react-dom": "catalog:",
-    "valibot": "catalog:"
+    "prepare": "lefthook install"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "catalog:",
-    "@cloudflare/workers-types": "catalog:",
-    "@opennextjs/cloudflare": "^1.19.11",
-    "@storybook/addon-a11y": "^10.3.6",
-    "@storybook/addon-docs": "^10.3.6",
-    "@storybook/nextjs-vite": "^10.3.6",
+    "@cloudflare/vitest-plugin": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
     "@typescript/native-preview": "catalog:",
-    "drizzle-kit": "catalog:",
     "knip": "catalog:",
     "lefthook": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
-    "storybook": "^10.3.6",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "catalog:"
+    "vitest": "catalog:"
   }
 }

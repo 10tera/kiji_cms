@@ -44,7 +44,7 @@ api.<domain>    ────────────────────→ 
 | 実行環境 | Cloudflare Workers（静的アセット + Worker） | Pages ではなく Workers に統一 |
 | API | Hono | Workers ネイティブ、軽量、ミドルウェアが揃っている |
 | バリデーション | Valibot（`@hono/standard-validator`）（[ADR 0001](decisions/0001-valibot.md)） | 管理 API・公開 API の入力検証と管理画面のフォームで同じスキーマを使う。使った分だけバンドルされる |
-| 管理画面 | **React の SPA**（TanStack Start の SPA モード、または Vite + TanStack Router） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
+| 管理画面 | **React の SPA**（Vite + TanStack Router。[ADR 0008](decisions/0008-admin-ui-build.md)） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
 | 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
@@ -52,9 +52,9 @@ api.<domain>    ────────────────────→ 
 | テスト | Vitest（`@cloudflare/vitest-pool-workers`）、Playwright（E2E） | |
 | 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 26（[ADR 0006](decisions/0006-node-26.md)）、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
 | エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
-| DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL / better-sqlite3 で同じスキーマを使える |
+| DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL で同じスキーマを使える（better-sqlite3 は `batch` がないので使わない。[ADR 0007](decisions/0007-adapter-interfaces.md)） |
 | メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |
-| 非同期処理 | Queues（Webhook 送信・再ビルドトリガー）、Cron Triggers（予約公開の通知、Webhook の再送） | どちらもアダプタ越しに使う。Queues が無料プランで使えなければ `waitUntil` で代替する。**Cloudflare Workflows は使わない**（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)）。Webhook の再送は D1 の送信履歴と Cron で行い、1 回の実行で終わらない長時間の処理は TODO.md の「保留」に積む |
+| 非同期処理 | Cron Triggers（予約公開の通知、Webhook の送信・再送） | **Queues は基本的に使わない**（2026-12-22 に人間が決定）。Webhook は後回しにし、送り方は作るときに決める。**Cloudflare Workflows は使わない**（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)）。Webhook の再送は D1 の送信履歴と Cron で行い、1 回の実行で終わらない長時間の処理は TODO.md の「保留」に積む |
 
 ### Next.js をやめる理由
 
@@ -62,7 +62,7 @@ api.<domain>    ────────────────────→ 
 - Workers では OpenNext を挟む必要があり、Payload の弱点（バンドルサイズ、更新時の破損）の原因そのもの
 - API は外部サイトからも呼ばれる本体なので、Route Handlers / Server Actions ではなく Hono で独立させる
 
-TanStack Start を使う場合も SPA モードに限り、Server Functions は使わない。Server Functions は公開 API に向かず、管理 API と公開 API が 2 系統になりやすいため。API はすべて Hono に置く。
+管理画面は Vite + TanStack Router で作り、TanStack Start は使わない（[ADR 0008](decisions/0008-admin-ui-build.md)）。Start の強みは SSR や Server Functions などサーバー側の機能だが、管理画面には要らないため。Server Functions は公開 API に向かず、管理 API と公開 API が 2 系統になりやすい。API はすべて Hono に置く。
 
 ## 移植性（アダプタ方式）
 
@@ -78,11 +78,10 @@ export default {
 
 | インターフェース | Cloudflare アダプタ | Node アダプタ（将来） |
 |---|---|---|
-| `Database` | D1 | libSQL（Turso）/ better-sqlite3 |
+| `Database` | D1 | libSQL（Turso・ローカルファイル） |
 | `Storage` | R2 バインディング | S3 互換（AWS S3 / MinIO） |
-| `Cache` | Cache API | メモリ / Redis |
-| `Queue` | Queues（または `waitUntil`） | プロセス内キュー / 外部キュー |
-| `Auth` | Cloudflare Access の JWT 検証 | 組み込み認証（パスワード + セッション） |
+| `ResponseCache` | Cache API | メモリ / Redis |
+| `Auth` | Cloudflare Access の JWT 検証（`jose`。[ADR 0009](decisions/0009-access-jwt-verification.md)） | 組み込み認証（パスワード + セッション） |
 | `Clock` | 現在時刻 | 現在時刻 |
 
 ### 移植性のためのルール
@@ -104,7 +103,7 @@ packages/
 ├─ api-admin/           管理 API（Hono アプリ）。createAdminApp(adapters)
 ├─ api-public/          公開 API（Hono アプリ）。createPublicApp(adapters)
 ├─ admin-ui/            管理画面 SPA
-├─ adapter-cloudflare/  D1 / R2 / Cache API / Queues / Access
+├─ adapter-cloudflare/  D1 / R2 / Cache API / Access
 └─ adapter-node/        （将来）libSQL / S3 / Redis / 組み込み認証
 apps/
 ├─ admin-worker/        管理画面 SPA + api-admin を束ねる Worker
@@ -137,7 +136,7 @@ apps/
 - **Cloudflare Access で `admin.<domain>` 全体を保護する**。シークレットキー認証は採用しない
 - 認証は `Auth` アダプタ越しに行い、管理 API は「リクエストから編集者を特定する」インターフェースだけに依存する。Node 版では組み込み認証のアダプタに差し替える
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
-- Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）
+- Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
 
 ### 公開系（public-worker）
@@ -167,7 +166,7 @@ apps/
 
 ## 公開サイトへの反映
 
-- 静的サイト（SSG）の場合: 保存・公開時に Webhook（Queues 経由）でビルドを起動する
+- 静的サイト（SSG）の場合: 保存・公開時に Webhook でビルドを起動する（Webhook は Phase 2 以降に後回し）
 - SSR / 実行時取得の場合: 即時反映。キャッシュの削除で対応する
 
 ## 日本語対応・多言語対応
@@ -186,7 +185,8 @@ apps/
 2. コンテンツの CRUD（下書き / 公開）
 3. 公開 API（API キー認証、`published` のみ返す）
 4. R2 へのメディアアップロード
-5. 保存・公開時の Webhook（10tera.dev の再ビルド）
+
+保存・公開時の Webhook（SSG の再ビルドなど）は MVP に含めず、Phase 2 以降に後回しにする（2026-12-22 に人間が決定）。
 
 まず「スキーマを 1 つ定義 → 入稿 → 公開 API で取得 → 10tera.dev に表示」を 1 本通してから、リッチテキスト・プレビュー・変更履歴・予約公開・型生成・検索を足していく。タスクの詳細は TODO.md の「Phase 1」以降を参照。
 
@@ -195,7 +195,7 @@ apps/
 - コンテンツは JSON カラムに保存する（EAV 形式は採用しない）
 - DB は SQLite 系に限定する（PostgreSQL は当面対応しない）
 - 正式サポートは Cloudflare のみ。コアはアダプタ方式で Cloudflare に依存させない
-- 管理画面は SPA にする（Server Functions は使わない）
+- 管理画面は SPA にする（Server Functions は使わない）。Vite + TanStack Router で作り、ビルドの出力（静的ファイル）を `admin-worker` の Workers Static Assets で配信する。`/api/*` だけを `api-admin` に回す（[ADR 0008](decisions/0008-admin-ui-build.md)）
 - バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
 - CSS の lint はしない（Tailwind 前提で手書きの CSS が少ないため。`*.css` が 300 行を超えたら見直す。[ADR 0003](decisions/0003-css-linting.md)）
@@ -204,11 +204,11 @@ apps/
 - 日付・時刻は Temporal で扱い、DB には UTC で保存する。タイムゾーンは CMS 全体で 1 つ設定する（既定は `Asia/Tokyo`。2026-12-22 に人間が決定）
 - Temporal は、サーバー側（Workers は `compatibility_date` 2026-12-01 以降、Node 26）ではネイティブのものだけを使う。管理画面では、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ `temporal-polyfill` を読み込む（[ADR 0005](decisions/0005-temporal-polyfill.md)）
 - 開発と CI の Node は 26 LTS（[ADR 0006](decisions/0006-node-26.md)。[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) の Node 24 を置き換え）
+- Queues は基本的に使わない。アダプタにも `Queue` を持たない。Webhook は MVP から外して後回しにする（2026-12-22 に人間が決定）
+- アダプタ（Database / Storage / ResponseCache / Auth / Clock）は `Adapters` にまとめ、リクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す。`Database` は Drizzle の非同期 SQLite をそのまま渡し、複数の書き込みは `batch` でまとめる（対話的トランザクションは使わない）（[ADR 0007](decisions/0007-adapter-interfaces.md)）
 
 ## 未決事項
 
-- 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
 - リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
-- Queues を使うか（無料プランでの可否）
 - 複数ユーザー・権限ロールをどこまで作るか
 - ライセンス

@@ -5,7 +5,7 @@
 - **Cloudflare ファースト**: 正式サポートは Cloudflare のみ。Node（Docker）は需要が見えてから 2 番目のターゲットにする
 - **移植できる設計**: `core` は Cloudflare のバインディングに直接触れない。環境差分はアダプタに閉じ込める
 - **スケール前提**: 管理系（admin-worker）と公開 API（public-worker）を分け、公開 API はキャッシュ前提で設計する
-- **DB は SQLite 系に限定**: D1 / libSQL（Turso）/ better-sqlite3。PostgreSQL は当面対応しない
+- **DB は SQLite 系に限定**: D1 / libSQL（Turso）。PostgreSQL は当面対応しない（better-sqlite3 は `batch` がないので使わない。ADR 0007）
 
 ---
 
@@ -58,55 +58,127 @@
   > 確認結果: Workers は `compatibility_date` を 2026-12-01 以降にすればネイティブで使える（wrangler を上げる必要がある）。Node 26 は使える。iOS Safari は使えない
 - [x] wrangler（catalog）を、`temporal` 互換性フラグに対応した版に上げる（4.176.2、workerd 2026-12-17。`compatibility_date` 2026-12-01 で Temporal が動くことを `wrangler dev` で確認した。`apps/*` の `compatibility_date` は下の「リポジトリ構成」で `wrangler.jsonc` を作るときに設定する）（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
 - [x] Temporal の型を使えるようにする（tsgo には `lib.esnext.temporal.d.ts` があるので、tsconfig の `lib` に `esnext.temporal` を足す。TypeScript 5.9 の tsc にはこの lib がないので、`pnpm typecheck --tsc` で戻したときの扱いも決める）。Temporal を使うコードを書き始める前に行う
-  > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す
+  > 対応: `tsconfig.base.json` の `lib` に `esnext.temporal`・`esnext.date` を足した。tsc に戻せるように `typescript` を 6.0.3 に上げた（6.0 から Temporal の型がある）。Storybook 10.3（削除予定の Next.js 版）は peer に TypeScript 5 を指定しているので、pnpm が警告を出す（Storybook 11 に入れ直して解消した）
 - [x] 日付・時刻の扱いを Temporal に統一する方針（`Date` は外部との境界での変換だけに使う）を AGENTS.md のコーディング規約に追記する（人間が管理するファイルなので、変更内容を人間に確認してもらう）
+
+### Cloudflare アダプタ（`packages/adapter-cloudflare`）
+
+`apps/*` の Worker はリクエストごとにアダプタを組み立てるので、Worker より先に作る。
+
+- [x] D1 → `Database`（D1 版の Drizzle が `@kiji/core` の `Database` を満たすことを、`satisfies Database` などの型のテストで確かめる。drizzle-orm を上げたときに壊れても気づけるように）
+  > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
+  > 対応: `packages/adapter-cloudflare` を作り、`createD1Database(d1)` を足した。戻り値の型を `Database` にして、型が合わなくなったら型チェックで気づけるようにした。`batch` が D1 の `batch` 1 回にまとまることを、偽物の D1 で確かめるテストを書いた。drizzle-orm が 1 つにまとまるように、catalog の `@cloudflare/workers-types` を v5（wrangler が入れる版）に上げた
+  > 注意: drizzle-orm 0.45.2 の D1 版では、`` db.run(sql`...`) `` のような生の SQL に値を埋め込んだものを `batch` に渡すと落ちる（`stmt` がないため）。`batch` にはクエリビルダー（`db.update()` など）を渡す
+- [x] R2 バインディング → `Storage`
+  > 対応: `createR2Storage(bucket)` を足した。Content-Type は R2 の `httpMetadata` に保存し、付いていないオブジェクトは `application/octet-stream` として返す。R2 の `put` は長さの分からない ReadableStream を拒否するので、そのことをコメントに書いた（メディアのアップロード API を作るときに、リクエストの body をそのまま渡せるか確かめる）
+- [x] 何もしない `ResponseCache`（キャッシュしない実装）。キャッシュは後回しにしたので、それまで Worker はこれを `Adapters` に渡す（下の Phase 2「公開 API のスケール対策」）
+  > 対応: どの環境でも同じなので、`packages/core/src/infrastructure/` に `noOpResponseCache` として置いた
+- [x] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
+  > 対応: Workers も Node 26 もネイティブの Temporal を持つので、`packages/core/src/infrastructure/` に `systemClock` として置いた
+- [x] Cloudflare Access → `Auth`（`jose` で検証する。人間が決定済み: 2026-12-23、[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+  > 対応: `createAccessAuth({ teamDomain, audience })` を足した。`Cf-Access-Jwt-Assertion` の JWT を RS256 に限って検証し、`iss`・`aud`・期限（`exp` は必須）を確かめて `sub` と `email` を返す。公開鍵（JWKS）は isolate の中で使い回す。JWT そのものが不正なときは `null`（401）、certs が取れないなどの障害は投げる（500。401 に見えて障害に気づけなくなるのを避けるため）。チームのドメインは `https://` で始まらなければ作るときに投げる。チームのドメインと AUD タグは、`apps/admin-worker` の `wrangler.jsonc` の `vars` から渡す
+- [x] ローカル開発用の `Auth`（決まった編集者を返す。`apps/admin-worker` は `KIJI_DEV_AUTH=1` かつホスト名が `localhost`・`127.0.0.1` のときだけ使う。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+  > 対応: `adapter-cloudflare` に `withLocalDevAuth(fallback, devAuthFlag)` を置いた。ローカル開発の条件（`KIJI_DEV_AUTH` が `"1"` かつホスト名が `localhost`・`127.0.0.1`）を満たすときだけ決まった編集者（`dev@localhost`）を返し、それ以外は本番の `Auth`（`fallback`）に任せる。素通りする `Auth` を単体で公開すると判定を通さずに渡せてしまうので、判定と組み合わせた形だけを公開した。判定と組み合わせをテストで固定するために、ADR 0009 の「影響」にある `apps/admin-worker` ではなく、こちらに置いた
 
 ### リポジトリ構成
 
 - [x] pnpm workspace 化（`packages/*`, `apps/*`）
-- [ ] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
-- [ ] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
-- [ ] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
-- [ ] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
-- [ ] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
-- [ ] `packages/admin-ui`: 管理画面 SPA（TanStack Router + TanStack Query + TanStack Form）
-- [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker
-- [ ] `apps/public-worker`: api-public を束ねる Worker
-- [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] `packages/core`: ドメインロジック。`backend/src` の層構造（domain / application / infrastructure / presentation）を引き継ぐ
+  > 対応: `package.json` と、層の置き場所を書いた README だけを作った。`src/` と `tsconfig.json` は、最初の中身（下の「アダプタのインターフェース」）を足すときに作る（中身のないソースファイルは oxlint の `no-empty-file` に引っかかるため）
+- [x] `packages/db`: Drizzle スキーマ・マイグレーション（SQLite 方言のみ）
+  > 対応: `db/schema.ts` と `drizzle.config.ts` を `packages/db` に移した。マイグレーションの出力先は `packages/db/migrations`（ルートの `wrangler.toml` の `migrations_dir` も合わせた）。D1 用の `createDb`（`db/index.ts`、どこからも使われていなかった）は Cloudflare 固有なので消した。D1 から Drizzle を作る処理は「Cloudflare アダプタ」の `D1 → Database` で作る
+- [x] `packages/api-admin`: 管理 API（Hono）。`createAdminApp(adapters)` の形でアダプタを受け取る
+  > 対応: `createAdminApp(adapters)` と、全ルートで `Auth` アダプタから編集者を特定するミドルウェアだけを作った（特定できなければ 401）。エンドポイントは Phase 1 のスキーマ管理・コンテンツ管理で足す。エラーのレスポンスの形（本文の JSON）は、管理 API の設計と一緒に ADR で決める
+- [x] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
+  > 対応: `createPublicApp(adapters)` で `/v1` 以下のアプリを作り、読み取り専用を守るために GET・HEAD・OPTIONS 以外を 405 にした。API キーの検証は、API キーのテーブルと受け取り方を決めてから足す（Phase 1「公開 API」）
+- [x] `packages/admin-ui`: 管理画面 SPA（Vite + TanStack Router + TanStack Query + TanStack Form）（人間が決定済み: 2026-12-23、[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
+  > 対応: Vite（`@vitejs/plugin-react`）と TanStack Router のファイルベースのルーティング（`@tanstack/router-plugin`）で土台を作った。`QueryClient` はルーターのコンテキストに渡す。ルートは仮のダッシュボード（`/`）と、ルートの `notFoundComponent` だけ。`routeTree.gen.ts` はコミットする（型チェックとテストがプラグインを通らないため）。TanStack Form・React Compiler・Tailwind CSS・`temporal-polyfill` は、「管理画面の基盤」のそれぞれのタスクで入れる
+- [x] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker（`admin-ui` のビルド出力を Workers Static Assets で配信し（`not_found_handling: "single-page-application"`）、`/api/*` だけを `run_worker_first` で `createAdminApp` に回す。[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
+  > 認証: `Auth` は `withLocalDevAuth(createAccessAuth({ teamDomain, audience }), env.KIJI_DEV_AUTH)` で作る（`createAccessAuth` を直接渡さない。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）。チームのドメインと AUD タグは `wrangler.jsonc` の `vars` に置く。`KIJI_DEV_AUTH=1` は `.dev.vars` にだけ置き、`wrangler.jsonc` には書かない。`wrangler dev` で `request.url` のホスト名が `localhost` になり、ローカル用の `Auth` が実際に効くことを確かめる（`routes` などを設定すると、`wrangler dev` がホスト名を書き換えるおそれがある。効かなくても判定は緩めず、`--local-upstream` などで合わせる）
+  > 対応: `apps/admin-worker` に `wrangler.jsonc`（アセット、D1・R2 のバインディング、Access の `vars`、`workers_dev: false`・`preview_urls: false`）と、リクエストごとにアダプタを組み立てて `createAdminApp` に渡すエントリポイントを作った。`compatibility_date` は 2026-12-01。D1 の `database_id` と Access の値は仮の値のまま（人間が作ってから置き換える）。配線（JWT がなければ 401、ローカル開発の条件なら通る、本番のホスト名なら `KIJI_DEV_AUTH=1` でも 401）は Node 上のテストで確かめた。`wrangler dev` で Worker が起動することは確かめた。ローカル用の `Auth` が workerd 上で実際に効くかは、下のサブタスクに切り出した
+  - [x] ローカル用の `Auth` が workerd 上で実際に効くことを確かめる（`/api/x` が 401 ではなく 404（認証を通り、まだエンドポイントがない）になればよい）
+    > 対応: 2026-12-24 に人間が確かめた。(1) `apps/admin-worker/.dev.vars` に `KIJI_DEV_AUTH=1` を書いて `pnpm --filter @kiji/admin-worker dev`（Vite + `@cloudflare/vite-plugin`）で起動し、`http://localhost:5173/api/x` が 404。(2) 同じ `.dev.vars` で `pnpm --filter @kiji/admin-worker dev:wrangler`（`wrangler dev`）で起動し、`http://localhost:8787/api/x` が 404。どちらの構成でも、`request.url` のホスト名は `localhost` のまま Worker に届く。`.dev.vars` がなく `KIJI_DEV_AUTH` が設定されていないときは 401 になることも確かめた
+    > 追記: 雛形の `apps/admin-worker/.dev.vars.example` を置いた。ローカル開発を始めるときは `.dev.vars` にコピーする
+    > 注意: `--var` で渡すときは `pnpm --filter @kiji/admin-worker dev:wrangler --var KIJI_DEV_AUTH:1` のように `--` を付けない。pnpm は `--` をそのままスクリプトに渡すので、`wrangler dev -- --var ...` になり、wrangler が `--var` を読まない
+  - [x] 開発環境: architecture.md の「開発環境」のとおり、`@cloudflare/vite-plugin` で管理画面 SPA（Vite の開発サーバー）と admin-worker を一緒に動かす（この構成でローカル用の `Auth` が効くかの確認は、上の未完了のサブタスクに移した）
+    > 対応: `apps/admin-worker/vite.config.ts` で `packages/admin-ui` の Vite の設定を読み込み、`@cloudflare/vite-plugin` を足した（`pnpm --filter @kiji/admin-worker dev`）。Cloudflare のプラグインを `packages/admin-ui` に入れないのは、Cloudflare 固有のものを `apps` と `adapter-cloudflare` に閉じ込めるため。本番のビルドは今までどおり `packages/admin-ui` の `vite build`（静的ファイルだけ。ADR 0008）で、この設定は使わない。`packages/admin-ui` の設定のパスは、作業ディレクトリが変わっても動くように絶対パスにした。この設定で `vite build` すると Worker のバンドルが静的アセットに紛れ込むので、ビルドでは例外を投げる。`vite.config.ts` は `tsconfig.node.json` で型チェックする（`scripts/typecheck.sh` が `tsconfig.node.json` も確かめるようにした）。起動してエラーが出ないことは確かめた
+- [x] `apps/public-worker`: api-public を束ねる Worker
+  > 対応: `apps/public-worker`（`kiji-public`）を作った。admin-worker と同じ D1・R2 を読み、`workers_dev`・`preview_urls` は閉じた。`auth` には誰も認証しない `noEditorAuth`（core に追加）を、`storage` には書き込みを拒む `readOnlyStorage`（core に追加）で包んだ R2 を、`cache` には `noOpResponseCache` を渡す。Node 上のテスト（GET は api-public に届き、POST は 405）を足し、`wrangler dev` で起動することも確かめた
+- [x] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+  > 対応: `apps/admin-worker`・`apps/public-worker` の `wrangler.jsonc`（`compatibility_date` は 2026-12-01）は、それぞれの Worker のタスクで作った。ここではルートの `wrangler.toml` を消し、それを読んで `worker-configuration.d.ts` を作り直すだけだった `cf:types` を package.json から外した。`apps/*` は `@cloudflare/workers-types` と手書きの `Env` を使うので、生成した型は要らない。`backend/`（`@cloudflare/vite-plugin`）と `frontend/`（OpenNext）はルートの設定を前提にしていたので、`backend:*`・`cf:*` は動かない見込み（確かめてはいない）。どちらも下の「現行コードの整理」で消す
+- [x] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
+  > 対応: `@cloudflare/vitest-pool-workers` は `@cloudflare/vitest-plugin` に名前が変わっていた（旧名は Vitest 4 までで更新が止まり、npm で非推奨になっている。Vitest 5 に対応するのは新しい名前のほう）ので、`@cloudflare/vitest-plugin` を入れた。`vitest.config.ts` を `vitest.config.mts` にし（ルートの package.json が ESM ではなく、ESM 専用のプラグインを読み込めないため）、`projects` で Node 上のテストと、`apps/admin-worker`・`apps/public-worker` を workerd で動かすプロジェクトに分けた。workerd で動かすテストはファイル名を `*.workerd.test.ts` にする。各 Worker の `wrangler.jsonc` の設定のまま動かし、エントリポイントの配線と、Temporal がネイティブで使えること（ADR 0005）を確かめた。admin-worker のプロジェクトでは `KIJI_DEV_AUTH` を設定で決めている（`.dev.vars` に書いた `KIJI_DEV_AUTH` で結果が変わらないように。ほかの変数を `.dev.vars` で上書きしたときの影響は確かめていない）。`exports.default` の型は、各 Worker の `src/worker-globals.d.ts` で宣言した
+  > 人間に任せること: docs/architecture.md の技術スタックの表と ADR 0005 の本文に、旧名の `@cloudflare/vitest-pool-workers` が残っている
+- [x] アダプタを workerd 上でも確かめる: `packages/adapter-cloudflare` のテストを、偽物の D1・R2 ではなく Miniflare の D1・R2 でも流す（`batch` が本物の D1 で通るか、長さの分かるストリームを R2 に保存できるか）。`wrangler.jsonc` を持たないパッケージなので、`cloudflareTest` の `miniflare` オプションでバインディングを用意する
+  > 対応: `vitest.config.mts` に `adapter-cloudflare (workerd)` のプロジェクトを足し、`miniflare` オプションで D1（`DB`）・R2（`MEDIA`）と `compatibility_date`（2026-12-01。apps/* の `wrangler.jsonc` とそろえ、両方にそのことをコメントで書いた）を渡した。`database.workerd.test.ts` で、`batch` の文がまとめて実行されることと、途中の文が失敗するとそれより前の文も取り消されること（`batch` をトランザクションとして使う前提）を確かめた。`storage.workerd.test.ts` で、put・get・delete、リクエストの body と `FixedLengthStream`（長さの決まったストリーム）を保存できること、長さの分からないストリームを R2 が拒否すること、Content-Type なしで保存されたものを `application/octet-stream` として返すことを確かめた。バインディングの型は `src/workerd-test-env.d.ts` で宣言した。偽物を使う Node 上のテストは、Drizzle が組み立てる SQL や、ストリームを読み替えずに渡すことの確認のために残した
+- [ ] 日付を計算するロジックができたら、その単体テストを workerd 上でも流す（ネイティブの Temporal と polyfill で `Intl.DateTimeFormat` の表示が違う可能性があるため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
+  > 対応: `packages/core` を作った時点で、Knip がトップレベルの `entry`・`project` を無視するようになったので、ここで書き直した。`apps/*` は Worker を作るときに足す。ルートの設定は、`backend`・`frontend`・`db` を消すときに消す
 
 ### 現行コードの整理
 
-- [ ] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
-- [ ] Storybook を `@storybook/react-vite` に切り替える（切り替えたら、Knip の「.mdx が project に含まれない」というヒントが消えるように、stories の指定か `knip.jsonc` を見直す）
-- [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
-- [ ] `db/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
-- [ ] package.json の `name` と scripts を新しい構成に合わせる
-- [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
-- [ ] README を本プロジェクトの内容に更新する
+- [x] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
+  > 対応: `frontend/` と、OpenNext 用の `cloudflare-env.d.ts` を消した。ルートの package.json から `next`・`@opennextjs/cloudflare`・`react`・`react-dom`・`@types/react`・`@types/react-dom`（管理画面は `packages/admin-ui` が自分で持つ）と、`dev`・`build`・`start`・`cf:*` のスクリプトを外した。Storybook は設定（`frontend/.storybook`）とストーリーが `frontend/` にしかなかったので、`storybook`・アドオン・`@storybook/nextjs-vite` と `storybook`・`build-storybook` のスクリプトもまとめて外した（入れ直しは下のタスク）。あわせて `tsconfig.json` の参照、`knip.jsonc`、`scripts/typecheck.sh`・`scripts/check-boundaries.sh`、oxfmt・oxlint の除外、`.gitignore`、`vitest.config.mts` の除外から `frontend`・Next.js の指定を消した
+- [x] Storybook を `@storybook/react-vite` で入れ直す（`frontend/` と一緒に外したので、`packages/admin-ui` のコンポーネント用に設定し直す。アドオンは a11y・docs を使っていた。Knip の「.mdx が project に含まれない」というヒントが出ないように、stories の指定か `knip.jsonc` も見直す）
+  > 対応: `packages/admin-ui` に Storybook 11（`@storybook/react-vite`、アドオンは a11y・docs）を入れ、`.storybook/main.ts`・`preview.ts` を置いた。依存は catalog でそろえた。Vite の設定は `packages/admin-ui/vite.config.ts` をそのまま使う。スクリプトは `pnpm --filter @kiji/admin-ui storybook`（開発サーバー、6006 番）と `build-storybook`。MDX はまだ書かないので、stories の指定をストーリーのファイルだけにした（Knip の .mdx のヒントは出なくなった）。利用状況の送信（telemetry）は止めた。`.storybook/*.ts` は `packages/admin-ui` の tsconfig で型チェックする。ストーリーはまだ 1 つもない（`storybook build` は「ストーリーがない」と警告するが成功する）。コンポーネントを作るタスクで足す
+- [x] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
+  > 対応: `frontend/` ごと消した。API は `packages/api-admin`・`packages/api-public`（Hono）にある
+- [x] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
+  > 対応: `packages/db/src/schema.ts` を空のモジュールにし（`core` の `Database` がこのモジュールの型を使うので、ファイルは残した）、`backend/src` の employees のサンプル（domain・application・infrastructure と `presentation/routes/test`）を消した。`knip.jsonc` からサンプルのための `ignore` と `ignoreDependencies` を外した。サンプルだけが使っていた `valibot`・`@hono/standard-validator` は、ルートの package.json と catalog から外した（Valibot は ADR 0001 で採用済み。入力の検証を書くパッケージで catalog に入れ直す）。`schema.ts` が空のあいだは `packages/db` の `drizzle-orm` が使われていないように見えるので、Knip の `ignoreDependencies` に入れた（テーブルを足したら外す）
+- [x] `backend/` を消す（employees のサンプルを消したあとは、`/` で `{}` を返すだけの Hono アプリと設定だけが残っている。API は `packages/api-*`、Worker は `apps/*` に移った）。あわせて、ルートの `backend:*` スクリプト・`hono`・`@cloudflare/vite-plugin` などルートの依存、`tsconfig.json` の参照、`knip.jsonc` のルートの設定、`worker-configuration.d.ts` と、`.oxfmtrc.json`・`.oxlintrc.json` でそれを除外している指定、`scripts/typecheck.sh`・`scripts/check-boundaries.sh` の `backend` を整理する。下の `pnpm backend:build` のタスクは、これで不要になる
+  > 対応: `backend/` と、`backend/` だけが使っていた `worker-configuration.d.ts` を消した。ルートの package.json から `backend:*` のスクリプトと、ルートでは使われなくなった `hono`・`@cloudflare/vite-plugin`・`@cloudflare/workers-types`・`wrangler` を外した（どれも使う `apps/*`・`packages/*` が自分の依存として持っている）。ルートに wrangler がなくなったので、`apps/*/wrangler.jsonc` の `$schema` はそれぞれの `node_modules` を指すようにした。`tsconfig.json` の参照、`knip.jsonc` のルートの `entry`・`project`・`vite`（`@typescript/native-preview` の除外は残した）、oxfmt・oxlint の除外、`scripts/typecheck.sh`・`scripts/check-boundaries.sh` から `backend` を外した
+- [x] package.json の `name` と scripts を新しい構成に合わせる
+  > 対応: `name` を `kiji` にした（各パッケージの `@kiji/*` に合わせた）。古い構成のスクリプト（`dev`・`build`・`cf:*`・`backend:*`・`storybook`）は、`frontend/`・`backend/` を消すときに外してある。ルートから各パッケージのよく使うスクリプトを呼べるように、`dev:admin`（管理画面と admin-worker。`@cloudflare/vite-plugin`）、`dev:public`（public-worker の `wrangler dev`）、`build`（管理画面のビルド。admin-worker が配信する静的ファイル）、`storybook` を足した
+- [x] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
+  > 対応: `backend/` を消したので不要になった。`apps/admin-worker` の `vite.config.ts` は、パッケージが `"type": "module"` なので ESM として読み込まれる
+- [x] README を本プロジェクトの内容に更新する
+  > 対応: テンプレート（Next.js）の README を、kiji の説明・開発中であること・構成・ローカルでの動かし方・スクリプト・開発の進め方（AGENTS.md・TODO.md・ADR）に書き直した。ライセンスとデプロイの手順は、決まってから足す
 
-### アダプタのインターフェース（`packages/core`）
+### アダプタのインターフェース（`packages/core`。人間が決定済み: 2026-12-22、[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
 
-- [ ] `Database`: Drizzle の SQLite インスタンス。トランザクションは **D1 の `batch` 前提**で書く（対話的トランザクションは使わない）
-- [ ] `Storage`: put / get / delete / 署名付き URL。S3 互換 API の形に揃える
-- [ ] `Cache`: get / put / purge（タグまたはキーで削除）
-- [ ] `Queue`: Webhook 送信などの非同期ジョブ
-- [ ] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
-- [ ] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
+- [x] `Database`: Drizzle の SQLite インスタンス。トランザクションは **D1 の `batch` 前提**で書く（対話的トランザクションは使わない）
+- [x] `Storage`: put / get / delete。S3 互換 API の形に揃える（署名付き URL は持たない。メディアは Worker のルートで返す。ADR 0007）
+- [x] `ResponseCache`（ADR 0007 では `Cache`。グローバルな `Cache` 型と重なるので名前を変えた。人間が決定済み: 2026-12-22）: get / put / delete（Cache API はデータセンターごとなので、公開・更新時の消し方は別の ADR で決める。ADR 0007）
+- [x] `Adapters`: 上の 5 つをまとめた型。`createAdminApp(adapters)`・`createPublicApp(adapters)` にリクエストごとに渡す（ADR 0007）
+- [x] `Auth`: リクエストから編集者を特定する（Cloudflare では Access の JWT 検証）
+- [x] `Clock`: 現在時刻を `Temporal.Instant` で返す（予約公開のテスト用）
 
-### Cloudflare アダプタ（`packages/adapter-cloudflare`）
+---
 
-- [ ] D1 → `Database`
-- [ ] R2 バインディング → `Storage`
-- [ ] Cache API → `Cache`
-- [ ] Queues → `Queue`（無料プランでの可否を確認。使えなければ `waitUntil` での送信にフォールバック）
-- [ ] Cloudflare Access → `Auth`
-- [ ] Workers 上で動かすテスト用に `@cloudflare/vitest-pool-workers` を導入し、`vitest.config.ts` に別プロジェクトとして追加する（アダプタと Worker のテスト用。`apps/*` の Worker と `wrangler.jsonc` ができてから着手する）
+## 設計フェーズ: 全体のアーキテクチャ（人間と会話しながら進める）
+
+フロントエンドとバックエンドを本格的に実装する前に、全体の設計を人間と会話しながら決める（2026-12-23 に人間が決定）。Phase 0 が終わってから、Phase 1 の実装より先に行う。
+
+進め方:
+- AI は単独で決めず、ADR も単独で書き進めない。1 テーマずつ、論点・選択肢・推奨案を会話で示し、人間と話して決める
+- 決まったことは ADR（承認）と docs/architecture.md に記録し、Phase 1 以降のタスクに反映する
+- `pnpm next-task` でこの節のタスクが出たら、実装に進まずに、人間に会話を始めるかを確かめる
+- 順番は目安。話しながら入れ替えたり、テーマを足したりしてよい
+
+- [ ] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
+- [ ] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
+- [ ] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか（2026-12-24 に人間が希望を表明。architecture.md では今は「正式サポートは Cloudflare のみ」）。DB の方針がバックエンドの構成と DB 設計に効くので、その 2 つより先に話す
+  > 話して出てきた案（複合案）: 選ぶものを 3 段に分ける。(1) ランタイム: Workers 版（`apps/admin-worker`・`apps/public-worker`）か、それ以外すべてを受け持つ `apps/node-server` か（どちらのアプリを使うかで選ぶ。1 つのアプリで全部を切り替えないのは、Workers のバンドルに Node 用のアダプタが入ってしまうのと、起動のしかたが違うため）。`node-server` は常駐するサーバー（ECS・App Runner・Cloud Run・VM・Docker）と Lambda（Hono の `handle()`）の両方の入口を持つ。(2) 部品: DB・ストレージ・認証を `node-server` の環境変数で選ぶ（起動時に Valibot で検証する）。例: DB は SQLite のファイル／libSQL（Turso か自分で立てた `sqld`）、ストレージは S3／Cloud Storage（S3 互換の API）／R2／ローカルのディスク、認証は組み込み／ALB の OIDC／IAP／Cloudflare Access（どれもプロキシが JWT をヘッダーに付ける）。(3) 配置: 管理画面を API と一緒に返すか、CDN とオブジェクトストレージ（S3 と CloudFront、Cloud Storage と Cloud CDN）に分けるか。環境ごとの設定とデプロイの雛形は `deploy/aws`・`deploy/gcp`・`deploy/docker` に置く
+  > 前提にしたいこと: 管理画面と API は同じオリジン（`admin.<domain>`）にそろえる。分けて置くときも CDN のパスの振り分け（`/api/*` を API に回す）で同じドメインにする。管理画面のコードを環境ごとに変えずに済み、CORS も要らず、Access・IAP・ALB の OIDC のようなドメイン単位の認証がそのまま使える
+  > 論点: AWS にも Google Cloud にも SQLite のマネージドな DB はない（VM に SQLite のファイルか `sqld` を置くか、Turso を使う）。SQLite 系のままにするか、PostgreSQL（RDS・Aurora・Cloud SQL）にも対応するか。PostgreSQL にも対応するなら、スキーマとマイグレーションが方言ごとに 2 系統になり、`Database` に Drizzle の SQLite 型をそのまま渡している形（ADR 0007）を、方言に依存しないリポジトリのインターフェースに変える必要がある。PostgreSQL に統一する案（Cloudflare では Hyperdrive 経由）は、D1 の無料枠で動く手軽さを失う
+  > 作る時期: `node-server` などの実装は Phase 4 のまま。最初は組み合わせを 1 つ（Docker・SQLite のファイル・ローカルのディスク・組み込みの認証など）に絞る。インターフェースに Cloudflare 前提が入り込んでいないかは、テスト用に libSQL のアダプタを早めに作って確かめるかも、ここで決める
+- [ ] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
+- [ ] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
+- [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
+- [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
+- [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
+- [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
+- [ ] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
+- [ ] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
+- [ ] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
 
 ---
 
 ## Phase 1: MVP（10tera.dev で使える状態）
 
 目標: 「スキーマを 1 つ定義 → 入稿 → 公開 API で取得 → 10tera.dev に表示」を 1 本通す。
+
+上の「設計フェーズ」で決めたことに沿って実装する。設計フェーズが終わるまで、この Phase の実装には入らない。
 
 ### DB 設計
 
@@ -126,7 +198,9 @@
 - [ ] `wrangler d1 create kiji-cms` で D1 を作成し、両 Worker の `wrangler.jsonc` に同じ `database_id` を設定する
 - [ ] `pnpm db:generate` でマイグレーションファイルを生成する
 - [ ] ローカル D1 にマイグレーションを適用する
+  > メモ: ルートに wrangler の設定がなくなったので、`apps/admin-worker` で実行するか `--config apps/admin-worker/wrangler.jsonc` を付ける。ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできるので、admin-worker に適用しても public-worker には反映されない。両方で同じローカル D1 を使うには `--persist-to` などで保存先をそろえる
 - [ ] `wrangler types` で型を再生成する
+  > メモ: `apps/*` は今のところ `@cloudflare/workers-types` と手書きの `Env` を使っている（ルートの `cf:types` は外した）。`wrangler types` の生成に切り替えるか、このタスクを消すかを、着手するときに見直す
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
@@ -137,6 +211,7 @@
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
 - [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
   > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
+- [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 
 ### 管理系の認証
 
@@ -148,6 +223,7 @@
 
 - [ ] コレクション CRUD API
 - [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
+  > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
 
@@ -163,6 +239,7 @@
   - [ ] セレクトボックス
   - [ ] チェックボックス
   - [ ] 画像アップロード（`Storage` 経由）
+    > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。リクエストの body を `Storage.put` に渡す前に長さが分かるか確かめ、Content-Length がないときの扱い（拒否する、ArrayBuffer に読み込む、など）を決める。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
 ### 公開 API
@@ -171,11 +248,6 @@
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:id`）
 - [ ] `published` のコンテンツだけを返す
 - [ ] ページネーション（件数の上限を必ず設ける）
-
-### Webhook
-
-- [ ] 保存・公開・削除の時点で Webhook を送る（`Queue` 経由）
-- [ ] 10tera.dev の再ビルドを起動できることを確認する
 
 ### デプロイ
 
@@ -211,8 +283,10 @@
 ### 公開 API のスケール対策
 
 - [ ] GET レスポンスに `Cache-Control` を付ける（どの環境でも CDN で効く基本の層）
-- [ ] Cache API でエッジにキャッシュする（`Cache` アダプタ経由）
-- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する
+- [ ] 公開 API のキャッシュの持ち方を決めて実装する（キャッシュは機能より優先度が低いので後回しにする。2026-12-23 に人間が決定）
+  > 候補: (1) いまの設計どおり Cache API を `ResponseCache` アダプタで使う。データセンターごとのキャッシュなので、公開・更新時に全体を消す方法（キーに世代番号を入れる／Purge API など）が別に要る（[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）。(2) Workers Caching（Worker の前に置くキャッシュ。wrangler の `cache.enabled` と `Cache-Control`・`Cache-Tag` ヘッダーで制御し、`ctx.cache.purge({ tags })` で消す）。データセンターをまたいで共有され、ヒット時は Worker が動かない。Cloudflare は新しい Worker にはこちらを勧めている。選ぶと `ResponseCache` アダプタが要らなくなる可能性がある（ADR 0007 と architecture.md の変更になる）。削除はキャッシュを持つ Worker の中からしかできないようなので、admin-worker から public-worker のキャッシュを消す方法も確かめる
+  > 決め方: ADR で提案し、人間が決める
+- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（上で決めた方法で）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）
@@ -224,8 +298,10 @@
 - [ ] コンテンツ参照（別コレクションへのリレーション）
 - [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
 
-### Webhook の信頼性（Cloudflare Workflows は使わない）
+### Webhook（後回し。Queues と Cloudflare Workflows は使わない。人間が決定済み: 2026-12-22）
 
+- [ ] 保存・公開・削除の時点で Webhook を送る（送り方は作るときに決める。候補: 保存と同じ `batch` で送信待ちを D1 に記録して Cron で送る／`waitUntil` に当たる小さなアダプタを足してすぐ送る。[ADR 0007](docs/decisions/0007-adapter-interfaces.md) の「Queue を持たない理由」）
+- [ ] 10tera.dev の再ビルドを起動できることを確認する（10tera.dev が SSG の場合）
 - [ ] 送信履歴テーブル（`webhook_deliveries`: 状態、試行回数、次回の再送時刻、最後のエラー）
 - [ ] 送信に失敗したら指数バックオフで再送する。再送は Cron Triggers が履歴テーブルから拾って行う（Node 版ではタイマーで同じ処理を呼ぶ）
 - [ ] 再送の上限に達したら失敗として記録し、管理画面に表示する
@@ -279,10 +355,9 @@
 ## Phase 4: Cloudflare 以外への対応（需要が見えてから）
 
 - [ ] `packages/adapter-node`
-  - [ ] libSQL（Turso）または better-sqlite3 → `Database`
+  - [ ] libSQL（Turso・ローカルファイル）→ `Database`（better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
   - [ ] S3 互換ストレージ（AWS S3 / MinIO）→ `Storage`
-  - [ ] メモリまたは Redis → `Cache`
-  - [ ] プロセス内キューまたは外部キュー → `Queue`
+  - [ ] メモリまたは Redis → `ResponseCache`
   - [ ] 組み込み認証（パスワード + セッション）→ `Auth`
 - [ ] `apps/node-server`: Hono の Node アダプタで api-admin / api-public を起動する
 - [ ] Docker イメージ
@@ -294,7 +369,6 @@
 
 - [ ] 管理画面を TanStack Start の SPA モードにするか、Vite + TanStack Router にするか
 - [ ] リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
-- [ ] Queues を使うか（無料プランでの可否）
 - [ ] ライセンス
 
 ---

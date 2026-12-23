@@ -1,35 +1,21 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // workspace のパッケージ（packages/*・apps/*）を作るまでは、ルートの 1 プロジェクトとして解析する。
-  // 今のディレクトリ構成（backend・frontend・db）は Phase 0 で作り直すので、そのときにこの設定も書き直す。
-  "entry": [
-    "backend/src/app.ts",
-    "frontend/src/app/**/{page,layout,route}.{ts,tsx}",
-    "frontend/next.config.ts",
-  ],
-  "project": [
-    "backend/src/**/*.ts",
-    "db/**/*.ts",
-    "frontend/src/**/*.{ts,tsx}",
-    "frontend/.storybook/**/*.ts",
-  ],
-  "vite": { "config": ["backend/vite.config.ts"] },
-  "storybook": {
-    "config": ["frontend/.storybook/{main,preview}.ts"],
-    "entry": ["frontend/src/**/*.stories.{ts,tsx}"],
+  // pnpm-workspace.yaml にパッケージがあると、Knip は workspace ごとに解析する。
+  // そのときトップレベルの entry・project はルートの workspace に効かなくなるので、workspace ごとに書く。
+  // packages/* は Knip の既定（package.json の exports を入口にする）で足りるので書いていない。
+  // apps/* も既定（src/index.ts を入口にする）で足りるので書いていない。
+  "workspaces": {
+    ".": {
+      "ignoreDependencies": [
+        // scripts/typecheck.sh から `pnpm exec tsgo` で呼ぶので、Knip からは使われていないように見える
+        "@typescript/native-preview",
+      ],
+    },
+    "packages/db": {
+      "ignoreDependencies": [
+        // テーブルの定義（drizzle-orm/sqlite-core を使う）を足すまで、schema.ts は空。テーブルを足したらこの項目を消す
+        "drizzle-orm",
+      ],
+    },
   },
-  // 削除予定のサンプルコード（TODO.md「現行コードの整理」）。どこからも使われていないが、
-  // 削除はそのタスクで行うので、それまでは検出から外す。削除したらここも消す。
-  "ignore": [
-    "backend/src/infrastructure/employees/index.ts",
-    "backend/src/presentation/routes/test/index.ts",
-    "db/index.ts",
-  ],
-  "ignoreDependencies": [
-    // 上のサンプルコードだけが使っている。新しい API を作れば使われる
-    "@hono/standard-validator",
-    "valibot",
-    // scripts/typecheck.sh から `pnpm exec tsgo` で呼ぶので、Knip からは使われていないように見える
-    "@typescript/native-preview",
-  ],
 }

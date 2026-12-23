@@ -24,11 +24,11 @@
     "partitionByNewline": true
   },
   "ignorePatterns": [
-    "worker-configuration.d.ts",
     "node_modules",
-    "frontend/.next",
-    "frontend/next-env.d.ts",
     "**/*.tsbuildinfo",
+    "**/dist/**",
+    "**/storybook-static/**",
+    "**/routeTree.gen.ts",
     "**/*.md",
     "pnpm-lock.yaml",
     ".claude/**"

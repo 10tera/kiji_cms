@@ -1,0 +1,23 @@
+{
+  "name": "@kiji/admin-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:wrangler": "pnpm run build && wrangler dev",
+    "build": "pnpm --filter @kiji/admin-ui build"
+  },
+  "dependencies": {
+    "@kiji/adapter-cloudflare": "workspace:*",
+    "@kiji/api-admin": "workspace:*",
+    "@kiji/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@types/node": "catalog:",
+    "vite": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

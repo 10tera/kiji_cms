@@ -1,0 +1,15 @@
+// @kiji/core の公開 API。ここから re-export したものだけを、ほかのパッケージから使う。
+export type {
+  Adapters,
+  Auth,
+  Clock,
+  Database,
+  Editor,
+  ResponseCache,
+  Storage,
+  StoredObject,
+} from "./domain/adapters";
+export { noEditorAuth } from "./infrastructure/no-editor-auth";
+export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
+export { readOnlyStorage } from "./infrastructure/read-only-storage";
+export { systemClock } from "./infrastructure/system-clock";

@@ -37,5 +37,8 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0004](0004-oxlint-type-aware.md) | oxlint の type-aware linting のために oxlint-tsgolint を追加する | 承認 |
 | [0005](0005-temporal-polyfill.md) | Temporal を使える環境と polyfill | 承認 |
 | [0006](0006-node-26.md) | 開発と CI の Node を 26 LTS に上げる（0002 の Node 24 を置き換え） | 承認 |
+| [0007](0007-adapter-interfaces.md) | アダプタのインターフェースと、API パッケージへの渡し方 | 承認 |
+| [0008](0008-admin-ui-build.md) | 管理画面を Vite + TanStack Router で作るか、TanStack Start の SPA モードで作るか | 承認 |
+| [0009](0009-access-jwt-verification.md) | Cloudflare Access の JWT の検証方法 | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

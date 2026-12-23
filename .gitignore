@@ -13,12 +13,8 @@ node_modules
 # testing
 /coverage
 
-# next.js
-/frontend/.next/
-/frontend/out/
-
-# production
-/frontend/build
+# Vite のビルド出力（packages/admin-ui など）
+dist/
 
 # misc
 .DS_Store
@@ -32,13 +28,18 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# wrangler dev のローカル用の環境変数（KIJI_DEV_AUTH やローカル用のシークレットを置く）
+.dev.vars*
+# 雛形はコミットする
+!.dev.vars.example
+# wrangler dev のローカルの状態（D1・R2 のデータなど）
+.wrangler/
 
 # vercel
 .vercel
 
 # typescript
 *.tsbuildinfo
-/frontend/next-env.d.ts
 
 *storybook.log
 storybook-static

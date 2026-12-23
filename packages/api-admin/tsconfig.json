@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // packages/core と同じく、Web 標準の型だけを使う（Cloudflare にも Node にも依存しないため）
+    "lib": ["ES2022", "esnext.temporal", "esnext.date", "WebWorker"],
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -142,11 +142,8 @@
     "es2024": true
   },
   "ignorePatterns": [
-    "worker-configuration.d.ts",
-    "**/.next/**",
-    "**/.open-next/**",
     "**/dist/**",
-    "frontend/next-env.d.ts",
-    "storybook-static/**"
+    "**/routeTree.gen.ts",
+    "**/storybook-static/**"
   ]
 }

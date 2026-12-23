@@ -1,0 +1,68 @@
+// ルートの package.json は "type": "module" ではないので、
+// ESM 専用の @cloudflare/vitest-plugin を読み込めるように .mts にしている
+
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+// Workers ランタイム（workerd）上で動かすテストのファイル名。Node 上のテストとはファイル名で分ける
+const WORKERD_TEST = "**/*.workerd.test.ts";
+
+/**
+ * apps/* の Worker を、その Worker の wrangler.jsonc の設定（compatibility_date・バインディング）のまま workerd で動かすプロジェクト。
+ * D1・R2 は Miniflare のローカル版になり、テストごとに分けられる
+ */
+function workerdProject(app: string, bindings: Record<string, string> = {}) {
+  return {
+    plugins: [
+      cloudflareTest({
+        wrangler: { configPath: `./apps/${app}/wrangler.jsonc` },
+        miniflare: { bindings },
+      }),
+    ],
+    test: {
+      name: `${app} (workerd)`,
+      include: [`apps/${app}/src/${WORKERD_TEST}`],
+    },
+  };
+}
+
+/**
+ * packages/adapter-cloudflare を workerd で動かすプロジェクト。wrangler.jsonc を持たないパッケージなので、
+ * バインディングと compatibility_date を Miniflare のオプションで渡す（apps/* の wrangler.jsonc とそろえる）
+ */
+const adapterCloudflareProject = {
+  plugins: [
+    cloudflareTest({
+      miniflare: {
+        // apps/*/wrangler.jsonc の compatibility_date を上げたら、ここも合わせる
+        compatibilityDate: "2026-12-01",
+        d1Databases: ["DB"],
+        r2Buckets: ["MEDIA"],
+      },
+    }),
+  ],
+  test: {
+    name: "adapter-cloudflare (workerd)",
+    include: [`packages/adapter-cloudflare/src/${WORKERD_TEST}`],
+  },
+};
+
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        test: {
+          name: "node",
+          include: ["**/*.test.ts", "**/*.test.tsx"],
+          exclude: ["**/node_modules/**", "**/dist/**", WORKERD_TEST],
+          // パッケージの作り直し中はテストが 0 件になる時期があるため、0 件でも失敗にしない
+          passWithNoTests: true,
+        },
+      },
+      // .dev.vars に書いた KIJI_DEV_AUTH でテストの結果が変わらないように、ローカル用の Auth のフラグをここで決める（ADR 0009）
+      workerdProject("admin-worker", { KIJI_DEV_AUTH: "1" }),
+      workerdProject("public-worker"),
+      adapterCloudflareProject,
+    ],
+  },
+});
