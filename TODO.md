@@ -75,7 +75,8 @@
   > 対応: どの環境でも同じなので、`packages/core/src/infrastructure/` に `noOpResponseCache` として置いた
 - [x] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
   > 対応: Workers も Node 26 もネイティブの Temporal を持つので、`packages/core/src/infrastructure/` に `systemClock` として置いた
-- [ ] Cloudflare Access → `Auth`（`jose` で検証する。人間が決定済み: 2026-12-23、[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+- [x] Cloudflare Access → `Auth`（`jose` で検証する。人間が決定済み: 2026-12-23、[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
+  > 対応: `createAccessAuth({ teamDomain, audience })` を足した。`Cf-Access-Jwt-Assertion` の JWT を RS256 に限って検証し、`iss`・`aud`・期限（`exp` は必須）を確かめて `sub` と `email` を返す。公開鍵（JWKS）は isolate の中で使い回す。JWT そのものが不正なときは `null`（401）、certs が取れないなどの障害は投げる（500。401 に見えて障害に気づけなくなるのを避けるため）。チームのドメインは `https://` で始まらなければ作るときに投げる。チームのドメインと AUD タグは、`apps/admin-worker` の `wrangler.jsonc` の `vars` から渡す
 - [ ] ローカル開発用の `Auth`（決まった編集者を返す。`apps/admin-worker` は `KIJI_DEV_AUTH=1` かつホスト名が `localhost`・`127.0.0.1` のときだけ使う。[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）
 
 ### リポジトリ構成

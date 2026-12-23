@@ -9,7 +9,8 @@
   "dependencies": {
     "@kiji/core": "workspace:*",
     "@kiji/db": "workspace:*",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "jose": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:"

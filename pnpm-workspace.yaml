@@ -11,6 +11,8 @@ catalog:
   valibot: ^1.6.0
   drizzle-orm: ^0.45.2
   drizzle-kit: ^0.31.10
+  # 認証（Cloudflare Access の JWT の検証。ADR 0009）
+  jose: ^6.3.1
   # 管理画面
   react: 19.2.4
   react-dom: 19.2.4
