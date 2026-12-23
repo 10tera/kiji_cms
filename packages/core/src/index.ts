@@ -9,3 +9,5 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
+export { systemClock } from "./infrastructure/system-clock";

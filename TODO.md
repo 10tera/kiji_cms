@@ -71,8 +71,10 @@
   > 注意: drizzle-orm 0.45.2 の D1 版では、`` db.run(sql`...`) `` のような生の SQL に値を埋め込んだものを `batch` に渡すと落ちる（`stmt` がないため）。`batch` にはクエリビルダー（`db.update()` など）を渡す
 - [x] R2 バインディング → `Storage`
   > 対応: `createR2Storage(bucket)` を足した。Content-Type は R2 の `httpMetadata` に保存し、付いていないオブジェクトは `application/octet-stream` として返す。R2 の `put` は長さの分からない ReadableStream を拒否するので、そのことをコメントに書いた（メディアのアップロード API を作るときに、リクエストの body をそのまま渡せるか確かめる）
-- [ ] 何もしない `ResponseCache`（キャッシュしない実装）。キャッシュは後回しにしたので、それまで Worker はこれを `Adapters` に渡す（下の Phase 2「公開 API のスケール対策」）
-- [ ] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
+- [x] 何もしない `ResponseCache`（キャッシュしない実装）。キャッシュは後回しにしたので、それまで Worker はこれを `Adapters` に渡す（下の Phase 2「公開 API のスケール対策」）
+  > 対応: どの環境でも同じなので、`packages/core/src/infrastructure/` に `noOpResponseCache` として置いた
+- [x] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
+  > 対応: Workers も Node 26 もネイティブの Temporal を持つので、`packages/core/src/infrastructure/` に `systemClock` として置いた
 - [ ] Cloudflare Access → `Auth`
   > 注意: JWT の検証に `jose` などのライブラリを使う場合は、TODO.md と architecture.md にない依存の追加なので、先に ADR で提案する（Web Crypto で自前で検証する案と比べる）
 
