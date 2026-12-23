@@ -69,7 +69,8 @@
   > 注意: `drizzle-orm` は optional peer の `@cloudflare/workers-types` の版ごとに別々に入ることがある（`packages/db` では今 v5 に解決されている）。2 つ入るとスキーマの型が合わなくなるので、作ったら lockfile の `drizzle-orm@0.45.2(...)` が 1 つにまとまっているかを確かめる
   > 対応: `packages/adapter-cloudflare` を作り、`createD1Database(d1)` を足した。戻り値の型を `Database` にして、型が合わなくなったら型チェックで気づけるようにした。`batch` が D1 の `batch` 1 回にまとまることを、偽物の D1 で確かめるテストを書いた。drizzle-orm が 1 つにまとまるように、catalog の `@cloudflare/workers-types` を v5（wrangler が入れる版）に上げた
   > 注意: drizzle-orm 0.45.2 の D1 版では、`` db.run(sql`...`) `` のような生の SQL に値を埋め込んだものを `batch` に渡すと落ちる（`stmt` がないため）。`batch` にはクエリビルダー（`db.update()` など）を渡す
-- [ ] R2 バインディング → `Storage`
+- [x] R2 バインディング → `Storage`
+  > 対応: `createR2Storage(bucket)` を足した。Content-Type は R2 の `httpMetadata` に保存し、付いていないオブジェクトは `application/octet-stream` として返す。R2 の `put` は長さの分からない ReadableStream を拒否するので、そのことをコメントに書いた（メディアのアップロード API を作るときに、リクエストの body をそのまま渡せるか確かめる）
 - [ ] Cache API → `ResponseCache`
 - [ ] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
 - [ ] Cloudflare Access → `Auth`
@@ -202,6 +203,7 @@
   - [ ] セレクトボックス
   - [ ] チェックボックス
   - [ ] 画像アップロード（`Storage` 経由）
+    > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。リクエストの body を `Storage.put` に渡す前に長さが分かるか確かめ、Content-Length がないときの扱い（拒否する、ArrayBuffer に読み込む、など）を決める。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
 ### 公開 API

@@ -5,6 +5,10 @@
  * メディアは Worker のルートが `get` して返す。
  */
 export interface Storage {
+  /**
+   * `body` に ReadableStream を渡すときは、長さが分かるものにする（Content-Length のあるリクエストの body など）。
+   * R2 は長さの分からないストリームを拒否する
+   */
   put(
     key: string,
     body: ReadableStream | ArrayBuffer,
