@@ -71,7 +71,7 @@
   > 注意: drizzle-orm 0.45.2 の D1 版では、`` db.run(sql`...`) `` のような生の SQL に値を埋め込んだものを `batch` に渡すと落ちる（`stmt` がないため）。`batch` にはクエリビルダー（`db.update()` など）を渡す
 - [x] R2 バインディング → `Storage`
   > 対応: `createR2Storage(bucket)` を足した。Content-Type は R2 の `httpMetadata` に保存し、付いていないオブジェクトは `application/octet-stream` として返す。R2 の `put` は長さの分からない ReadableStream を拒否するので、そのことをコメントに書いた（メディアのアップロード API を作るときに、リクエストの body をそのまま渡せるか確かめる）
-- [ ] Cache API → `ResponseCache`
+- [ ] 何もしない `ResponseCache`（キャッシュしない実装）。キャッシュは後回しにしたので、それまで Worker はこれを `Adapters` に渡す（下の Phase 2「公開 API のスケール対策」）
 - [ ] `Clock` の実装（`Temporal.Now.instant()` を返す。Cloudflare 固有ではないので、置き場所（`core` か `adapter-cloudflare` か）は実装時に決める）
 - [ ] Cloudflare Access → `Auth`
   > 注意: JWT の検証に `jose` などのライブラリを使う場合は、TODO.md と architecture.md にない依存の追加なので、先に ADR で提案する（Web Crypto で自前で検証する案と比べる）
@@ -247,8 +247,10 @@
 ### 公開 API のスケール対策
 
 - [ ] GET レスポンスに `Cache-Control` を付ける（どの環境でも CDN で効く基本の層）
-- [ ] Cache API でエッジにキャッシュする（`ResponseCache` アダプタ経由）
-- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（Cache API はデータセンターごとで、`delete` では全体を消せない。消し方（キーに世代番号を入れる／Purge API など）を先に ADR で提案する。[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）
+- [ ] 公開 API のキャッシュの持ち方を決めて実装する（キャッシュは機能より優先度が低いので後回しにする。2026-12-23 に人間が決定）
+  > 候補: (1) いまの設計どおり Cache API を `ResponseCache` アダプタで使う。データセンターごとのキャッシュなので、公開・更新時に全体を消す方法（キーに世代番号を入れる／Purge API など）が別に要る（[ADR 0007](docs/decisions/0007-adapter-interfaces.md)）。(2) Workers Caching（Worker の前に置くキャッシュ。wrangler の `cache.enabled` と `Cache-Control`・`Cache-Tag` ヘッダーで制御し、`ctx.cache.purge({ tags })` で消す）。データセンターをまたいで共有され、ヒット時は Worker が動かない。Cloudflare は新しい Worker にはこちらを勧めている。選ぶと `ResponseCache` アダプタが要らなくなる可能性がある（ADR 0007 と architecture.md の変更になる）。削除はキャッシュを持つ Worker の中からしかできないようなので、admin-worker から public-worker のキャッシュを消す方法も確かめる
+  > 決め方: ADR で提案し、人間が決める
+- [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（上で決めた方法で）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）
