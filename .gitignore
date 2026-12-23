@@ -36,6 +36,8 @@ yarn-error.log*
 .env*
 # wrangler dev のローカル用の環境変数（KIJI_DEV_AUTH やローカル用のシークレットを置く）
 .dev.vars*
+# 雛形はコミットする
+!.dev.vars.example
 # wrangler dev のローカルの状態（D1・R2 のデータなど）
 .wrangler/
 

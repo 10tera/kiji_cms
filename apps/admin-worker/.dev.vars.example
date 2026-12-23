@@ -1,0 +1,7 @@
+# ローカル開発（pnpm --filter @kiji/admin-worker dev / dev:wrangler）用の環境変数の雛形。
+# このファイルを同じディレクトリに .dev.vars としてコピーして使う（.dev.vars はコミットしない）。
+
+# 1 にすると、ホスト名が localhost・127.0.0.1 のときだけ、Access の JWT なしで
+# 決まった編集者（dev@localhost）として管理 API を使える（ADR 0009）。
+# 本番の設定（wrangler.jsonc の vars やシークレット）には入れない
+KIJI_DEV_AUTH=1
