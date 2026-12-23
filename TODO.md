@@ -137,6 +137,11 @@
 
 - [ ] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
 - [ ] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
+- [ ] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか（2026-12-24 に人間が希望を表明。architecture.md では今は「正式サポートは Cloudflare のみ」）。DB の方針がバックエンドの構成と DB 設計に効くので、その 2 つより先に話す
+  > 話して出てきた案（複合案）: 選ぶものを 3 段に分ける。(1) ランタイム: Workers 版（`apps/admin-worker`・`apps/public-worker`）か、それ以外すべてを受け持つ `apps/node-server` か（どちらのアプリを使うかで選ぶ。1 つのアプリで全部を切り替えないのは、Workers のバンドルに Node 用のアダプタが入ってしまうのと、起動のしかたが違うため）。`node-server` は常駐するサーバー（ECS・App Runner・Cloud Run・VM・Docker）と Lambda（Hono の `handle()`）の両方の入口を持つ。(2) 部品: DB・ストレージ・認証を `node-server` の環境変数で選ぶ（起動時に Valibot で検証する）。例: DB は SQLite のファイル／libSQL（Turso か自分で立てた `sqld`）、ストレージは S3／Cloud Storage（S3 互換の API）／R2／ローカルのディスク、認証は組み込み／ALB の OIDC／IAP／Cloudflare Access（どれもプロキシが JWT をヘッダーに付ける）。(3) 配置: 管理画面を API と一緒に返すか、CDN とオブジェクトストレージ（S3 と CloudFront、Cloud Storage と Cloud CDN）に分けるか。環境ごとの設定とデプロイの雛形は `deploy/aws`・`deploy/gcp`・`deploy/docker` に置く
+  > 前提にしたいこと: 管理画面と API は同じオリジン（`admin.<domain>`）にそろえる。分けて置くときも CDN のパスの振り分け（`/api/*` を API に回す）で同じドメインにする。管理画面のコードを環境ごとに変えずに済み、CORS も要らず、Access・IAP・ALB の OIDC のようなドメイン単位の認証がそのまま使える
+  > 論点: AWS にも Google Cloud にも SQLite のマネージドな DB はない（VM に SQLite のファイルか `sqld` を置くか、Turso を使う）。SQLite 系のままにするか、PostgreSQL（RDS・Aurora・Cloud SQL）にも対応するか。PostgreSQL にも対応するなら、スキーマとマイグレーションが方言ごとに 2 系統になり、`Database` に Drizzle の SQLite 型をそのまま渡している形（ADR 0007）を、方言に依存しないリポジトリのインターフェースに変える必要がある。PostgreSQL に統一する案（Cloudflare では Hyperdrive 経由）は、D1 の無料枠で動く手軽さを失う
+  > 作る時期: `node-server` などの実装は Phase 4 のまま。最初は組み合わせを 1 つ（Docker・SQLite のファイル・ローカルのディスク・組み込みの認証など）に絞る。インターフェースに Cloudflare 前提が入り込んでいないかは、テスト用に libSQL のアダプタを早めに作って確かめるかも、ここで決める
 - [ ] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
 - [ ] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
 - [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
