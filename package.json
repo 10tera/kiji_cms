@@ -1,5 +1,5 @@
 {
-  "name": "template-nextjs-biome",
+  "name": "kiji",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.22.0",
@@ -8,6 +8,10 @@
     "pnpm": ">=10.22.0"
   },
   "scripts": {
+    "dev:admin": "pnpm --filter @kiji/admin-worker dev",
+    "dev:public": "pnpm --filter @kiji/public-worker dev",
+    "build": "pnpm --filter @kiji/admin-ui build",
+    "storybook": "pnpm --filter @kiji/admin-ui storybook",
     "db:generate": "pnpm --filter @kiji/db db:generate",
     "db:studio": "pnpm --filter @kiji/db db:studio",
     "lint": "oxlint --deny-warnings",
