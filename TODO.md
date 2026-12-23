@@ -72,7 +72,9 @@
   > 対応: `createAdminApp(adapters)` と、全ルートで `Auth` アダプタから編集者を特定するミドルウェアだけを作った（特定できなければ 401）。エンドポイントは Phase 1 のスキーマ管理・コンテンツ管理で足す。エラーのレスポンスの形（本文の JSON）は、管理 API の設計と一緒に ADR で決める
 - [x] `packages/api-public`: 公開 API（Hono）。`createPublicApp(adapters)` の形でアダプタを受け取る
   > 対応: `createPublicApp(adapters)` で `/v1` 以下のアプリを作り、読み取り専用を守るために GET・HEAD・OPTIONS 以外を 405 にした。API キーの検証は、API キーのテーブルと受け取り方を決めてから足す（Phase 1「公開 API」）
-- [ ] `packages/admin-ui`: 管理画面 SPA（Vite + TanStack Router + TanStack Query + TanStack Form）（人間が決定済み: 2026-12-23、[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
+- [x] `packages/admin-ui`: 管理画面 SPA（Vite + TanStack Router + TanStack Query + TanStack Form）（人間が決定済み: 2026-12-23、[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
+  > 対応: Vite（`@vitejs/plugin-react`）と TanStack Router のファイルベースのルーティング（`@tanstack/router-plugin`）で土台を作った。`QueryClient` はルーターのコンテキストに渡す。ルートは仮のダッシュボード（`/`）と、ルートの `notFoundComponent` だけ。`routeTree.gen.ts` はコミットする（型チェックとテストがプラグインを通らないため）。TanStack Form・React Compiler・Tailwind CSS・`temporal-polyfill` は、「管理画面の基盤」のそれぞれのタスクで入れる
+- [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 - [ ] `apps/admin-worker`: 管理画面 SPA（静的アセット）と api-admin を束ねる Worker（`admin-ui` のビルド出力を Workers Static Assets で配信し（`not_found_handling: "single-page-application"`）、`/api/*` だけを `run_worker_first` で `createAdminApp` に回す。[ADR 0008](docs/decisions/0008-admin-ui-build.md)）
 - [ ] `apps/public-worker`: api-public を束ねる Worker
 - [ ] Worker ごとに `wrangler.jsonc` を用意し、ルートの `wrangler.toml`（Pages 形式）を廃止する。`compatibility_date` は 2026-12-01 以降にする（Temporal を使うため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）

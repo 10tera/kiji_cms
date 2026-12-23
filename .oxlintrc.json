@@ -146,6 +146,7 @@
     "**/.next/**",
     "**/.open-next/**",
     "**/dist/**",
+    "**/routeTree.gen.ts",
     "frontend/next-env.d.ts",
     "storybook-static/**"
   ]

@@ -19,6 +19,8 @@ node_modules
 
 # production
 /frontend/build
+# Vite のビルド出力（packages/admin-ui など）
+dist/
 
 # misc
 .DS_Store
