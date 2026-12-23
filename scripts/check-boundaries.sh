@@ -46,7 +46,7 @@ fi
 
 # 採用しないと決めたライブラリ・機能（ADR 0001 / 0002）
 src_dirs=()
-for d in packages apps backend frontend db; do
+for d in packages apps backend db; do
   [ -d "$d" ] && src_dirs+=("$d")
 done
 if [ ${#src_dirs[@]} -gt 0 ]; then

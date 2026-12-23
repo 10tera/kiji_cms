@@ -117,12 +117,14 @@
 
 ### 現行コードの整理
 
-- [ ] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
-- [ ] Storybook を `@storybook/react-vite` に切り替える（切り替えたら、Knip の「.mdx が project に含まれない」というヒントが消えるように、stories の指定か `knip.jsonc` を見直す）
-- [ ] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
+- [x] `frontend/`（Next.js + OpenNext）を廃止する。`next`、`@opennextjs/cloudflare`、`@storybook/nextjs-vite` を外す
+  > 対応: `frontend/` と、OpenNext 用の `cloudflare-env.d.ts` を消した。ルートの package.json から `next`・`@opennextjs/cloudflare`・`react`・`react-dom`・`@types/react`・`@types/react-dom`（管理画面は `packages/admin-ui` が自分で持つ）と、`dev`・`build`・`start`・`cf:*` のスクリプトを外した。Storybook は設定（`frontend/.storybook`）とストーリーが `frontend/` にしかなかったので、`storybook`・アドオン・`@storybook/nextjs-vite` と `storybook`・`build-storybook` のスクリプトもまとめて外した（入れ直しは下のタスク）。あわせて `tsconfig.json` の参照、`knip.jsonc`、`scripts/typecheck.sh`・`scripts/check-boundaries.sh`、oxfmt・oxlint の除外、`.gitignore`、`vitest.config.mts` の除外から `frontend`・Next.js の指定を消した
+- [ ] Storybook を `@storybook/react-vite` で入れ直す（`frontend/` と一緒に外したので、`packages/admin-ui` のコンポーネント用に設定し直す。アドオンは a11y・docs を使っていた。Knip の「.mdx が project に含まれない」というヒントが出ないように、stories の指定か `knip.jsonc` も見直す）
+- [x] `frontend/src/app/api/[[...route]]` を廃止し、API は Hono に寄せる
+  > 対応: `frontend/` ごと消した。API は `packages/api-admin`・`packages/api-public`（Hono）にある
 - [ ] `packages/db/src/schema.ts` のサンプル（`employees`）と `backend/` の employees サンプルを削除する。あわせて `knip.jsonc` の `ignore` と `ignoreDependencies` から、サンプルのための項目を外す
 - [ ] package.json の `name` と scripts を新しい構成に合わせる
-  > メモ: ルートの `wrangler.toml` を消したので、それを前提にしていた `cf:*`・`backend:*` は動かない見込み（`dev` は D1 のバインディングなしで起動するかもしれない。どれも確かめてはいない）。`frontend/`・`backend/` を消すときに外す。あわせて、`frontend/`・`backend/` だけが使っている `worker-configuration.d.ts`・`cloudflare-env.d.ts` と、`.oxfmtrc.json`・`.oxlintrc.json` の除外の指定も消す
+  > メモ: ルートの `wrangler.toml` を消したので、それを前提にしていた `backend:*` は動かない見込み（確かめてはいない）。`backend/` を消すときに外す。あわせて、`backend/` だけが使っている `worker-configuration.d.ts` と、`.oxfmtrc.json`・`.oxlintrc.json` の除外の指定も消す（`frontend/` の分は `frontend/` を消すときに外した）
 - [ ] `pnpm backend:build` が失敗している（`backend/vite.config.ts` が CommonJS として読み込まれ、ESM 専用の `@cloudflare/vite-plugin` を `require` できない。Node 22 でも同じ）。`apps/*` に作り直すときに ESM で読み込まれるようにする（`"type": "module"` や `vite.config.mts`）
 - [ ] README を本プロジェクトの内容に更新する
 

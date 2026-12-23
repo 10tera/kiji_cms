@@ -3,7 +3,6 @@ packages:
   - "apps/*"
 
 # 依存のバージョンを一元管理する（各 package.json では "catalog:" と書く）。
-# Next.js・OpenNext・Storybook（Next.js 版）は廃止予定なので、ここには入れずにルートの package.json に直接書いている。
 catalog:
   # API・バリデーション・DB
   hono: ^4.12.25

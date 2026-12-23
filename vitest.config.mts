@@ -1,4 +1,4 @@
-// ルートの package.json は "type": "module" ではない（現行の frontend・backend が残っている）ので、
+// ルートの package.json は "type": "module" ではない（現行の backend が残っている）ので、
 // ESM 専用の @cloudflare/vitest-plugin を読み込めるように .mts にしている
 
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
@@ -54,13 +54,7 @@ export default defineConfig({
         test: {
           name: "node",
           include: ["**/*.test.ts", "**/*.test.tsx"],
-          exclude: [
-            "**/node_modules/**",
-            "**/.next/**",
-            "**/.open-next/**",
-            "**/dist/**",
-            WORKERD_TEST,
-          ],
+          exclude: ["**/node_modules/**", "**/dist/**", WORKERD_TEST],
           // パッケージの作り直し中はテストが 0 件になる時期があるため、0 件でも失敗にしない
           passWithNoTests: true,
         },

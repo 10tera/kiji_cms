@@ -13,12 +13,6 @@ node_modules
 # testing
 /coverage
 
-# next.js
-/frontend/.next/
-/frontend/out/
-
-# production
-/frontend/build
 # Vite のビルド出力（packages/admin-ui など）
 dist/
 
@@ -46,7 +40,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-/frontend/next-env.d.ts
 
 *storybook.log
 storybook-static

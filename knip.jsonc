@@ -5,23 +5,11 @@
   // packages/* は Knip の既定（package.json の exports を入口にする）で足りるので書いていない。
   // apps/* も既定（src/index.ts を入口にする）で足りるので書いていない。
   "workspaces": {
-    // ルート: 現行の backend・frontend。Phase 0 で apps/*・packages/* に移したら、この設定も消す
+    // ルート: 現行の backend。Phase 0 で apps/*・packages/* に移したら、この設定も消す
     ".": {
-      "entry": [
-        "backend/src/app.ts",
-        "frontend/src/app/**/{page,layout,route}.{ts,tsx}",
-        "frontend/next.config.ts",
-      ],
-      "project": [
-        "backend/src/**/*.ts",
-        "frontend/src/**/*.{ts,tsx}",
-        "frontend/.storybook/**/*.ts",
-      ],
+      "entry": ["backend/src/app.ts"],
+      "project": ["backend/src/**/*.ts"],
       "vite": { "config": ["backend/vite.config.ts"] },
-      "storybook": {
-        "config": ["frontend/.storybook/{main,preview}.ts"],
-        "entry": ["frontend/src/**/*.stories.{ts,tsx}"],
-      },
       // 削除予定のサンプルコード（TODO.md「現行コードの整理」）。どこからも使われていないが、
       // 削除はそのタスクで行うので、それまでは検出から外す。削除したらここも消す。
       "ignore": [
