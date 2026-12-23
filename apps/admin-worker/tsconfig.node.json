@@ -1,0 +1,8 @@
+{
+  // vite.config.ts（Node で動く開発用の設定）の型チェック用。src は Workers の型を使うので、別の設定に分けている
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts"]
+}
