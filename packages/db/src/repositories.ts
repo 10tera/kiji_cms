@@ -1,11 +1,21 @@
-import type { Repositories } from "@kiji/core";
+import type { PublicRepositories, Repositories } from "@kiji/core";
 import type { Database } from "./database";
 
 /**
- * `Database`（D1 や libSQL の Drizzle）から、core のリポジトリの束を作る（ADR 0013）。
+ * `Database`（D1 や libSQL の Drizzle）から、管理用のリポジトリの束を作る（ADR 0013）。
  * Worker などの入口が、作った束を `Adapters` の `repositories` に入れる。
  * 集約ごとのリポジトリは、それを使う機能を作るときにここへ足していく。
  */
 export function createRepositories(_database: Database): Repositories {
+  return {};
+}
+
+/**
+ * `Database` から、公開 API 用のリポジトリの束を作る（ADR 0013）。読み取りのメソッドだけを持つものを組み立てる。
+ * 管理用の束を渡し回さないのは、型を絞っても実行時には書き込みのメソッドが残るため
+ */
+export function createPublicRepositories(
+  _database: Database,
+): PublicRepositories {
   return {};
 }

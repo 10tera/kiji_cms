@@ -4,6 +4,7 @@
 # - 公開 API が書き込み系の処理を import していないか
 # - テスト用の DB をテスト以外から import していないか
 # - core が Drizzle と @kiji/db に依存していないか
+# - public-worker・公開 API が管理用のリポジトリの束（書き込みのメソッドを持つ）を作っていないか
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -47,6 +48,23 @@ if [ -d packages/core ]; then
     failed=1
   else
     ok "core は Drizzle と @kiji/db に依存していません"
+  fi
+fi
+
+# public-worker と公開 API は、管理用のリポジトリの束（書き込みのメソッドを持つ）を作らない（ADR 0013）。
+# 読み取りだけの束は createD1PublicRepositories / createPublicRepositories で作る
+public_side=()
+for d in apps/public-worker packages/api-public; do
+  [ -d "$d" ] && public_side+=("$d")
+done
+if [ ${#public_side[@]} -gt 0 ]; then
+  if hits=$(grep -rnwE 'createD1Repositories|createRepositories' "${public_side[@]}" \
+      --include='*.ts' --exclude-dir=node_modules 2>/dev/null); then
+    ng "public-worker・公開 API が管理用のリポジトリの束を作っています（createD1PublicRepositories を使う）"
+    echo "$hits"
+    failed=1
+  else
+    ok "public-worker・公開 API は読み取りだけのリポジトリの束を使っています"
   fi
 fi
 

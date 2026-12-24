@@ -4,6 +4,7 @@ export type {
   Auth,
   Clock,
   Editor,
+  PublicAdapters,
   ResponseCache,
   Storage,
   StoredObject,
@@ -16,7 +17,7 @@ export {
   isPlainDateText,
   parsePlainDate,
 } from "./domain/plain-date";
-export type { Repositories } from "./domain/repositories";
+export type { PublicRepositories, Repositories } from "./domain/repositories";
 export { createUuidV7 } from "./domain/uuid-v7";
 export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";

@@ -1,11 +1,11 @@
 import {
-  createD1Repositories,
+  createD1PublicRepositories,
   createR2Storage,
 } from "@kiji/adapter-cloudflare";
 import {
-  type Adapters,
   noEditorAuth,
   noOpResponseCache,
+  type PublicAdapters,
   readOnlyStorage,
   systemClock,
 } from "@kiji/core";
@@ -17,9 +17,10 @@ export interface Env {
 }
 
 /** リクエストごとにアダプタを組み立てる（ADR 0007） */
-export function createAdapters(env: Env): Adapters {
+export function createAdapters(env: Env): PublicAdapters {
   return {
-    repositories: createD1Repositories(env.DB),
+    // 読み取りのメソッドだけを持つリポジトリの束（ADR 0013）
+    repositories: createD1PublicRepositories(env.DB),
     // 公開 API は読み取り専用（AGENTS.md の不変条件）。R2 のバインディングは書き込みもできるので、コードで塞ぐ
     storage: readOnlyStorage(createR2Storage(env.MEDIA)),
     // キャッシュの持ち方は後回しにした（TODO.md Phase 2「公開 API のスケール対策」）

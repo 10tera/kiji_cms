@@ -1,5 +1,9 @@
-import type { Repositories } from "@kiji/core";
-import { createRepositories, type Database } from "@kiji/db";
+import type { PublicRepositories, Repositories } from "@kiji/core";
+import {
+  createPublicRepositories,
+  createRepositories,
+  type Database,
+} from "@kiji/db";
 import * as schema from "@kiji/db/schema";
 import { drizzle } from "drizzle-orm/d1";
 
@@ -23,4 +27,9 @@ export function createD1Database(d1: D1Database): Database {
 /** D1 のバインディングから、`Adapters` に入れるリポジトリの束を作る（ADR 0013） */
 export function createD1Repositories(d1: D1Database): Repositories {
   return createRepositories(createD1Database(d1));
+}
+
+/** D1 のバインディングから、公開 API の `PublicAdapters` に入れる読み取りだけのリポジトリの束を作る（ADR 0013） */
+export function createD1PublicRepositories(d1: D1Database): PublicRepositories {
+  return createPublicRepositories(createD1Database(d1));
 }
