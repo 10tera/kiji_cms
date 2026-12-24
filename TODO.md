@@ -169,7 +169,8 @@
   > 対応: [ADR 0015](docs/decisions/0015-admin-api.md)（2026-12-24 に人間が会話で決定）。REST と JSON で、コレクションの下にコンテンツを置く形。スラッグの変更は下書きとは別の操作ですぐ反映する。公開のリクエストに中身を含めて「保存して公開」を 1 回で行う。画像は 1 枚につき 1 回、本文にそのまま入れて Worker を通して送る（署名付き URL は大きなファイルを扱うときに見直す）。エラーは `{ error: { code, message, details } }` で、画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直す。Phase 1 のタスクに反映した
 - [x] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
   > 対応: [ADR 0016](docs/decisions/0016-public-api.md)（2026-12-24 に人間が会話で決定）。`media` をコレクション名の予約語にする。1 件はフィールドを一番上の階層に並べ（microCMS と同じ。システムの項目はフィールドの ID の予約語）、一覧は `{ contents, totalCount, offset, limit }`。API キーは `Authorization: Bearer` で受け取り、`kiji_` で始まるキーの SHA-256 を保存する。CORS は MVP では許可せず、Phase 2 で許可するオリジンの設定を足す。エラーは管理 API と同じ形、日時は UTC。画像は `immutable` でキャッシュさせる。Phase 1・2 のタスクに反映した
-- [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
+- [x] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
+  > 対応: [ADR 0020](docs/decisions/0020-permissions.md)（2026-12-24 に人間が会話で決定）。決まった役割（管理者・編集者・閲覧者）にし、使い分けは Phase 3。MVP では `editors.role`（全員が管理者）と、サービスが必ず呼ぶ判定の関数 `can()` を用意しておく。役割を使い始めたら、すでにいる人は管理者のまま、新しく来た人は編集者から始まる。`GET /api/me` で役割とできる操作を返す。Phase 1・3 のタスクに反映した
 - [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
 - [x] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
   > 対応: [ADR 0017](docs/decisions/0017-frontend-structure.md)（2026-12-24 に人間が会話で決定）。人間の指示で Functional Vertical Slice Architecture の記事を参考にし、`app`・`routes`（Application）→ `features`（機能ごと。互いに import しない）→ `@kiji/core`（Domain）・`data`（管理 API と queryOptions）→ `shared` の構成にした。依存のルールは oxlint の `no-restricted-imports` で守る。API の型は Hono の `hc` で共有する。純粋な計算と副作用を分け、現在時刻は引数で受け取る。UI 文言の i18n のライブラリは「多言語とタイムゾーン」で決め、それまでは機能ごとの `messages.ts` に日本語で集める。Phase 1 のタスクに反映した
@@ -199,7 +200,8 @@
 - [ ] `settings`: CMS 全体の設定をキーと値（JSON）で持つ（`locales`・`defaultLocale`・`timeZone`。MVP の時点で既定値 `["ja"]`・`ja`・`Asia/Tokyo` の行を作る。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `media`: R2 オブジェクトのメタデータ（`key`（ランダム）・元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
-- [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置き、サービスは操作の最初に必ず呼ぶ（MVP では常に許可）。書き忘れがないかを API のテストで確かめる。`GET /api/me` は役割とできる操作の一覧を返す（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
@@ -422,7 +424,12 @@
 
 ### チーム利用
 
-- [ ] 複数ユーザーと権限ロール（管理者 / 編集者 / 閲覧者）
+- [ ] 役割（管理者 / 編集者 / 閲覧者）の使い分けを始める。`can()` の中身と役割の種類を増やす（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 役割を使い始めた時点ですでにいる編集者は管理者のまま、それ以降に初めて来た人は編集者から始める。管理者が役割を変える画面（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 管理画面: `GET /api/me` のできる操作の一覧を見て、ボタンを出し分ける（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] kiji の中で編集者を「無効にする」操作（Access で外すのとは別に、すぐ止められるようにする。[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 管理者がいなくなったときに取り戻す手段（環境変数で管理者を指定する、など）を検討する（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] コレクションごとの権限の制限が要るかを、要望を見て決める（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] 権限チェックは Worker 側で行う（画面でボタンを隠すだけにしない）
 
 ### その他
