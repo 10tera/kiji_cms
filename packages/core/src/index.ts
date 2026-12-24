@@ -9,6 +9,8 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export type { Action, EditorRole } from "./domain/permissions";
+export { actions, can, editorRoles } from "./domain/permissions";
 export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
 export { readOnlyStorage } from "./infrastructure/read-only-storage";

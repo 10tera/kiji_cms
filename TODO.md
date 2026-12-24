@@ -209,8 +209,9 @@
   > 対応: `packages/db/src/schema.ts` に定義した。主キーは `content_id` と `media_id` の組で、外部キーは上のとおり。ロケールの列は持たず、記事のどれかのロケールで使っていれば 1 組とする（ADR 0014・0018）。主キーは `content_id` が先頭なので、メディアから使用箇所を引くためと、削除のときの RESTRICT の確認のために `media_id` のインデックスを足した。記事を保存するときの書き直しは、「コンテンツ管理」の節に足したタスクで行う（あるロケールを保存するときも、全ロケールの中身から組を作り直す）
 - [x] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`contents.created_by`・`content_locales.updated_by` などの作成者・更新者の列を、`editors` への外部キーにする。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
   > 対応: `packages/db/src/schema.ts` に `editors`（`id`・`auth_id`・`email`・`role`・`created_at`）を定義した。Access の ID の列は、Access 以外のプロキシの JWT も使えるように（ADR 0012）、`Auth` アダプタのコメントにある「認証基盤での ID」から `auth_id` と名付け、一意にした（メールアドレスは変わりうるので一意にしない）。`role` は `admin`・`editor`・`viewer` に限る（3 つとも今から CHECK に入れ、Phase 3 で表を作り直さずに済むようにした）。既定値は DB に持たず、登録するサービスが決める。`contents.created_by`・`content_locales.updated_by`・`media.created_by` を `editors` への外部キーにした。編集者は消さないので `ON DELETE RESTRICT` にし、参照されている編集者の削除は DB が拒む。登録の処理は「管理系の認証」のタスクで行う
-- [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置く（[ADR 0020](docs/decisions/0020-permissions.md)）
-  - [ ] 役割の一覧（`admin`・`editor`・`viewer`）と操作の一覧を `core/domain` に定義し、`can()` と単体テストを書く。MVP では `admin` はすべて許可する。`editor`・`viewer` の中身は Phase 3「チーム利用」で決めるので、それまでは安全側に倒してすべて拒否する
+- [x] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置く（[ADR 0020](docs/decisions/0020-permissions.md)）
+  - [x] 役割の一覧（`admin`・`editor`・`viewer`）と操作の一覧を `core/domain` に定義し、`can()` と単体テストを書く。MVP では `admin` はすべて許可する。`editor`・`viewer` の中身は Phase 3「チーム利用」で決めるので、それまでは安全側に倒してすべて拒否する
+  > 対応: `packages/core/src/domain/permissions.ts` に `editorRoles`・`actions`・`can()` を置き、`@kiji/core` から export した。操作は管理 API のエンドポイント（ADR 0015）に対応させ、Phase 3 で役割ごとに分けられるように、編集・公開・削除などを別の操作にした（`collection:*`・`content:*`・`media:*`・`apiKey:*`・`settings:*` の 17 個）。`can()` は役割だけを見るので、引数は `{ role }` を持つものにした。単体テストで、`admin` はすべて許可し、`editor`・`viewer` と知らない役割はすべて拒否することを固定した（知らない役割でも例外で落とさず拒否する）。`settings:*` は ADR 0020 の役割の表の「設定」から足した（設定のエンドポイントは Phase 2）
   > メモ: サービスが操作の最初に必ず `can()` を呼ぶことと、その書き忘れを API のテストで確かめることは「バックエンドの基盤」に、`GET /api/me` は「管理系の認証」に移した（どちらも、まだないサービスと編集者の登録に依存するため）
 - [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
@@ -233,6 +234,7 @@
 ### バックエンドの基盤（[ADR 0013](docs/decisions/0013-backend-structure.md)）
 
 - [ ] リポジトリの Drizzle による実装を `packages/db` に置く形にし、`core` の依存から `drizzle-orm` と `@kiji/db` を外す
+  > メモ: 役割の一覧が `packages/db/src/schema.ts` の `editorRoles` と `packages/core/src/domain/permissions.ts` の `editorRoles` の 2 か所にある（今は `core` が `db` に依存していて、向きを逆にする予定なので、`core` から `db` の定義を import しなかった）。向きを逆にしたら、`db` は `core` の定義を使う
 - [ ] `Adapters` の `database` を `repositories`（リポジトリの束）に置き換える。D1 から Drizzle を作り、`db` の関数でリポジトリの束にするところまでを Worker の入口（`adapter-cloudflare`）で組み立てる
 - [ ] 公開用のリポジトリは読み取りのメソッドだけを持つインターフェースにし、public-worker にはそれだけを渡す
 - [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
