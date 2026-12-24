@@ -219,7 +219,8 @@
   > 対応: `packages/db/migrations/0001_add_version_triggers.sql` に `content_locales_version_check`・`collections_version_check`（`BEFORE UPDATE`。`NEW.version <> OLD.version + 1` なら `RAISE(ABORT, 'version_conflict')`）を書いた。版を進め忘れた更新もエラーになる。リポジトリでエラーを「競合」の戻り値に変える処理は、「バックエンドの基盤」の楽観ロックのテストのタスクに書き足した。sqlite3 で、版が古い・進め忘れ・2 つ進めた更新が弾かれ、トランザクション全体を取り消すと `media_usages` の書き換えも戻ることを確かめた。D1 と libSQL でのテストは「バックエンドの基盤」と libSQL のテストのタスクで行う
 - [x] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
   > 対応: `packages/core/src/domain/instant.ts` に `formatInstant`（`Instant` → 文字列。ミリ秒より細かい部分は切り捨て）・`parseInstant`（文字列 → `Instant`。形が違えば RangeError）・`isInstantText`（形の検証）を置き、`@kiji/core` から export した。記事の「日時」のフィールドの値の検証でも使うので、`db` ではなく `core/domain` に置いた。年が 4 桁に収まらない日時（文字列の大小と前後が食い違う）は保存させない。ない日付・うるう秒・SQLite の `datetime` の形などを弾くこと、文字列の大小が日時の前後と一致することを単体テストで固定した
-- [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
+- [x] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
+  > 対応: `packages/core/src/domain/uuid-v7.ts` に `createUuidV7(now, random?)` を置き、`@kiji/core` から export した。時刻はサービスが `Clock` アダプタから渡し、乱数は省けば `crypto.getRandomValues`（Web 標準）で作る（テストでは固定する）。単体テストで、RFC 9562 の例と同じ値になること、版と種類のビット、先頭 48 ビットの時刻、時刻の順に並ぶこと、48 ビットに収まらない時刻を弾くことを固定した。同じミリ秒の中の順序は乱数で決まり、保証しない（ADR 0014 の「ID の順で作成順になる」はミリ秒単位の意味とする。RFC 9562 の単調増加のカウンタは入れない。2026-12-24 に人間が会話で決定）。Workers ではリクエストの処理中に時計が進まないので、1 回のリクエストでまとめて作った行は作った順に並ばない
 - [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことを、`packages/db/migrations` の全マイグレーションを当てた DB でテストする（テーブルの作り直しでトリガーが消えたら落ちるようにする。`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）、`media_usages` の組の一意・2 つの外部キー・使われているメディアの削除を弾くこと（`ON DELETE RESTRICT`）・記事とコレクションの削除で組が消えること（`ON DELETE CASCADE`）、`editors` の `auth_id` の一意・空の文字列を弾くこと・`role` の CHECK、作成者・更新者の列（`contents.created_by`・`content_locales.updated_by`・`media.created_by`）の外部キーと、参照されている編集者の削除を弾くこと、`content_locales`・`collections` の版のトリガー（版が古い・進め忘れ・2 つ進めた更新を `version_conflict` で弾くこと、正しく +1 した更新は通ること）、`api_keys` の `key_hash` の一意・64 文字の 16 進数の小文字に限ること・`key_prefix` が `kiji_` と 4〜8 文字であること（長すぎる値と `kiji_` だけの値も弾くこと）・名前が空の文字列でないこと・失効日時が作成日時より前でないことも含める。`key_hash` は大文字を含む値、63 文字・65 文字の値を弾くことも確かめる）
 - [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
@@ -449,6 +450,7 @@
 ### 移行・連携
 
 - [ ] microCMS からのインポートツール（スキーマとコンテンツ）
+  > メモ: 1 回のリクエストでまとめて記事を作ると、UUID v7 も作成日時も同じミリ秒になり、作った順に並ばない（Phase 1「DB 設計」の UUID v7 のタスク）。元の順を保つ必要があれば、ID の生成にカウンタを入れるか、並べ替えの列を持たせるかを、着手するときに決める
 - [ ] フレームワーク別のスターター（Next.js / Astro / Nuxt）
 
 ### チーム利用
