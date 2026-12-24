@@ -12,6 +12,11 @@ export type {
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export type { Action, EditorRole } from "./domain/permissions";
 export { actions, can, editorRoles } from "./domain/permissions";
+export {
+  formatPlainDate,
+  isPlainDateText,
+  parsePlainDate,
+} from "./domain/plain-date";
 export { createUuidV7 } from "./domain/uuid-v7";
 export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
