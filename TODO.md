@@ -155,7 +155,8 @@
 - `pnpm next-task` でこの節のタスクが出たら、実装に進まずに、人間に会話を始めるかを確かめる
 - 順番は目安。話しながら入れ替えたり、テーマを足したりしてよい
 
-- [ ] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
+- [x] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
+  > 対応: [ADR 0010](docs/decisions/0010-overview.md)（2026-12-24 に人間が会話で決定）。コレクションはリスト形式とオブジェクト形式の両方、コンテンツの ID は内部の UUID（変えない）と公開 API で使うスラッグ（変えられる）の 2 層、MVP にメディア一覧の画面を入れる、画像は public-worker の `/v1/media/:key` から API キーなしで配信する。Phase 1 のタスクに反映した
 - [ ] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
 - [ ] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか（2026-12-24 に人間が希望を表明。architecture.md では今は「正式サポートは Cloudflare のみ」）。DB の方針がバックエンドの構成と DB 設計に効くので、その 2 つより先に話す
   > 話して出てきた案（複合案）: 選ぶものを 3 段に分ける。(1) ランタイム: Workers 版（`apps/admin-worker`・`apps/public-worker`）か、それ以外すべてを受け持つ `apps/node-server` か（どちらのアプリを使うかで選ぶ。1 つのアプリで全部を切り替えないのは、Workers のバンドルに Node 用のアダプタが入ってしまうのと、起動のしかたが違うため）。`node-server` は常駐するサーバー（ECS・App Runner・Cloud Run・VM・Docker）と Lambda（Hono の `handle()`）の両方の入口を持つ。(2) 部品: DB・ストレージ・認証を `node-server` の環境変数で選ぶ（起動時に Valibot で検証する）。例: DB は SQLite のファイル／libSQL（Turso か自分で立てた `sqld`）、ストレージは S3／Cloud Storage（S3 互換の API）／R2／ローカルのディスク、認証は組み込み／ALB の OIDC／IAP／Cloudflare Access（どれもプロキシが JWT をヘッダーに付ける）。(3) 配置: 管理画面を API と一緒に返すか、CDN とオブジェクトストレージ（S3 と CloudFront、Cloud Storage と Cloud CDN）に分けるか。環境ごとの設定とデプロイの雛形は `deploy/aws`・`deploy/gcp`・`deploy/docker` に置く
@@ -182,13 +183,14 @@
 
 ### DB 設計
 
-- [ ] `collections`: コレクション定義。フィールド定義は JSON で持つ（スキーマ変更に DB マイグレーションを要しない）
+- [ ] `collections`: コレクション定義。フィールド定義は JSON で持つ（スキーマ変更に DB マイグレーションを要しない）。リスト形式かオブジェクト形式かの種別を持つ（[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `contents`: コンテンツ本体を JSON カラムで持つ（EAV 形式の `content_values` は採用しない）
   - [ ] `status`（draft / published / scheduled）、`publish_at`、`published_at`
   - [ ] `version`（楽観ロック用）
+  - [ ] 内部の ID（UUID。変えない）と、スラッグ（コレクションの中で重ならない。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
   - [ ] フィルタ・ソート用の生成カラム + インデックスの仕組み
 - [ ] `api_keys`: ハッシュで保存し、失効できるようにする
-- [ ] `media`: R2 オブジェクトのメタデータ
+- [ ] `media`: R2 オブジェクトのメタデータ。どのコンテンツで使われているかを引けるようにする（使われているメディアは削除できない。[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `webhooks`: 送信先と発火するイベント
 - [ ] 日時はすべて UTC で保存する（保存形式（ISO 8601 の文字列か UNIX 時刻か）は DB 設計の ADR で決める）
 - [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応の ADR と合わせて決める）
@@ -226,10 +228,12 @@
   > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
+- [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）
 
 ### コンテンツ管理
 
 - [ ] コンテンツ CRUD API（楽観ロック付き）
+- [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] コレクションのスキーマから Valibot のバリデータを動的に組み立てる（API と管理画面のフォームで同じものを使う）
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲）
@@ -242,10 +246,18 @@
     > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。リクエストの body を `Storage.put` に渡す前に長さが分かるか確かめ、Content-Length がないときの扱い（拒否する、ArrayBuffer に読み込む、など）を決める。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
+### メディア（[ADR 0010](docs/decisions/0010-overview.md)）
+
+- [ ] メディアのアップロード・一覧・削除の API（R2 のキーは推測できないランダムな名前にする）
+- [ ] 使われているメディアは削除できないようにし、どこで使われているかを返す
+- [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
+- [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
+- [ ] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。コレクション名の `media` と重ならないようにする方法は公開 API の設計で決める）
+
 ### 公開 API
 
 - [ ] API キー認証ミドルウェア
-- [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:id`）
+- [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `published` のコンテンツだけを返す
 - [ ] ページネーション（件数の上限を必ず設ける）
 
