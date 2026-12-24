@@ -209,7 +209,9 @@
   > 対応: `packages/db/src/schema.ts` に定義した。主キーは `content_id` と `media_id` の組で、外部キーは上のとおり。ロケールの列は持たず、記事のどれかのロケールで使っていれば 1 組とする（ADR 0014・0018）。主キーは `content_id` が先頭なので、メディアから使用箇所を引くためと、削除のときの RESTRICT の確認のために `media_id` のインデックスを足した。記事を保存するときの書き直しは、「コンテンツ管理」の節に足したタスクで行う（あるロケールを保存するときも、全ロケールの中身から組を作り直す）
 - [x] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`contents.created_by`・`content_locales.updated_by` などの作成者・更新者の列を、`editors` への外部キーにする。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
   > 対応: `packages/db/src/schema.ts` に `editors`（`id`・`auth_id`・`email`・`role`・`created_at`）を定義した。Access の ID の列は、Access 以外のプロキシの JWT も使えるように（ADR 0012）、`Auth` アダプタのコメントにある「認証基盤での ID」から `auth_id` と名付け、一意にした（メールアドレスは変わりうるので一意にしない）。`role` は `admin`・`editor`・`viewer` に限る（3 つとも今から CHECK に入れ、Phase 3 で表を作り直さずに済むようにした）。既定値は DB に持たず、登録するサービスが決める。`contents.created_by`・`content_locales.updated_by`・`media.created_by` を `editors` への外部キーにした。編集者は消さないので `ON DELETE RESTRICT` にし、参照されている編集者の削除は DB が拒む。登録の処理は「管理系の認証」のタスクで行う
-- [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置き、サービスは操作の最初に必ず呼ぶ（MVP では常に許可）。書き忘れがないかを API のテストで確かめる。`GET /api/me` は役割とできる操作の一覧を返す（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置く（[ADR 0020](docs/decisions/0020-permissions.md)）
+  - [ ] 役割の一覧（`admin`・`editor`・`viewer`）と操作の一覧を `core/domain` に定義し、`can()` と単体テストを書く。MVP では `admin` はすべて許可する。`editor`・`viewer` の中身は Phase 3「チーム利用」で決めるので、それまでは安全側に倒してすべて拒否する
+  > メモ: サービスが操作の最初に必ず `can()` を呼ぶことと、その書き忘れを API のテストで確かめることは「バックエンドの基盤」に、`GET /api/me` は「管理系の認証」に移した（どちらも、まだないサービスと編集者の登録に依存するため）
 - [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
@@ -235,6 +237,7 @@
 - [ ] 公開用のリポジトリは読み取りのメソッドだけを持つインターフェースにし、public-worker にはそれだけを渡す
 - [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
 - [ ] `scripts/check-boundaries.sh` を、`api-public` は `@kiji/core/public` だけ、`admin-ui` は `@kiji/core` だけを import できるかを確かめる形に変える（名前のパターンで書き込み系を探す今のチェックを置き換える）
+- [ ] 管理用のサービスは、操作の最初に必ず `can(editor, action)` を呼ぶ。書き忘れがないかを API のリクエスト単位のテストで確かめる（役割で拒否されれば 403 になることを、操作ごとに確かめる。[ADR 0020](docs/decisions/0020-permissions.md)、[ADR 0019](docs/decisions/0019-testing-strategy.md)）
 - [ ] 予想できる失敗を返す戻り値の型（`{ ok: true, value } | { ok: false, error }`）を `core` に定義する。ルートで HTTP のステータスとエラーの本文（`{ error: { code, message, details } }`。[ADR 0015](docs/decisions/0015-admin-api.md)）に変える共通の処理を `api-admin`・`api-public` に置く
 - [ ] 楽観ロックに失敗したとき、トリガーのエラーで `batch` 全体が取り消され、何も変わらないことを確かめるテストを書く（D1 と libSQL の両方で。[ADR 0014](docs/decisions/0014-db-design.md)）
 
@@ -271,6 +274,7 @@
 - [ ] 管理画面: 管理 API から 401 を受けたら、ページを読み込み直して Access のログインに戻す（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 初めてアクセスした編集者を `editors` に登録する（`auth_id` で引き、なければ作る。MVP の役割は `admin`。[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0020](docs/decisions/0020-permissions.md)）。ローカル開発用の `Auth` が返す編集者も同じように登録される。すでにいれば、`email` が変わっていたら更新する（作成者・更新者の表示が古くならないように）
   > メモ: `Auth` アダプタの `Editor.id` は認証基盤の ID（`sub`）で、`editors.id`（UUID v7。作成者・更新者の列が参照する）とは別の値。このままだとサービスが `sub` を `created_by` に入れてしまいやすく、`Editor` という名前の型も 2 つになる。着手するときに、アダプタの戻り値を `{ authId, email }` のような別の名前にし、管理 API のコンテキストには DB で登録・取得した編集者（`id`・`role` を持つ）を載せる形を検討する。アダプタのインターフェースの変更なので、必要なら ADR で提案する
+- [ ] `GET /api/me`: ログイン中の編集者と、その役割・できる操作の一覧を返す（`can()` を操作ごとに呼んで作る。[ADR 0015](docs/decisions/0015-admin-api.md)、[ADR 0020](docs/decisions/0020-permissions.md)）
 
 ### スキーマ管理
 
