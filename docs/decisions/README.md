@@ -37,11 +37,12 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0004](0004-oxlint-type-aware.md) | oxlint の type-aware linting のために oxlint-tsgolint を追加する | 承認 |
 | [0005](0005-temporal-polyfill.md) | Temporal を使える環境と polyfill | 承認 |
 | [0006](0006-node-26.md) | 開発と CI の Node を 26 LTS に上げる（0002 の Node 24 を置き換え） | 承認 |
-| [0007](0007-adapter-interfaces.md) | アダプタのインターフェースと、API パッケージへの渡し方 | 承認 |
+| [0007](0007-adapter-interfaces.md) | アダプタのインターフェースと、API パッケージへの渡し方（`Database` の部分は 0013 で置き換え） | 承認 |
 | [0008](0008-admin-ui-build.md) | 管理画面を Vite + TanStack Router で作るか、TanStack Start の SPA モードで作るか | 承認 |
 | [0009](0009-access-jwt-verification.md) | Cloudflare Access の JWT の検証方法 | 承認 |
 | [0010](0010-overview.md) | 全体像（役割・MVP の流れ・画面と API の一覧） | 承認 |
 | [0011](0011-domain-model.md) | ドメインモデル（コレクション・フィールド・コンテンツ・メディア・API キー・編集者） | 承認 |
 | [0012](0012-portability.md) | 移植性（Cloudflare・AWS・Google Cloud・Docker） | 承認 |
+| [0013](0013-backend-structure.md) | バックエンドの構成（層・リポジトリ・エラー・API の分担） | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

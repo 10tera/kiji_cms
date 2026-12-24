@@ -78,7 +78,7 @@ export default {
 
 | インターフェース | Cloudflare アダプタ | Node アダプタ（将来） |
 |---|---|---|
-| `Database` | D1 | libSQL（SQLite のファイル・自分で立てた `sqld`・Turso） |
+| `repositories`（[ADR 0013](decisions/0013-backend-structure.md)。中では Drizzle を使う） | D1 | libSQL（SQLite のファイル・自分で立てた `sqld`・Turso） |
 | `Storage` | R2 バインディング | S3 互換（AWS S3・Cloud Storage・R2・MinIO）、ローカルのディスク |
 | `ResponseCache` | Cache API | メモリ / Redis |
 | `Auth` | Cloudflare Access の JWT 検証（`jose`。[ADR 0009](decisions/0009-access-jwt-verification.md)） | プロキシの JWT の検証（Access・IAP・ALB の OIDC）。前段にプロキシを置けない環境向けに、組み込み認証（パスワード + セッション）をあとで足す |
@@ -99,9 +99,10 @@ export default {
 
 ```
 packages/
-├─ core/                ドメインロジック（スキーマ定義、コンテンツ操作、権限、バリデーション）
-│                       とアダプタのインターフェース。バインディングに直接依存しない
-├─ db/                  Drizzle スキーマ・マイグレーション（SQLite 方言）
+├─ core/                ドメイン（モデル・ルール・バリデータの組み立て・リポジトリとアダプタのインターフェース）と
+│                       サービス。Drizzle にもバインディングにも依存しない。入口は @kiji/core（ブラウザでも動く）・
+│                       @kiji/core/admin・@kiji/core/public
+├─ db/                  SQLite 系の DB の実装一式: Drizzle スキーマ・マイグレーション・リポジトリの実装
 ├─ api-admin/           管理 API（Hono アプリ）。createAdminApp(adapters)
 ├─ api-public/          公開 API（Hono アプリ）。createPublicApp(adapters)
 ├─ admin-ui/            管理画面 SPA
@@ -113,7 +114,10 @@ apps/
 └─ node-server/         （将来）api-admin / api-public を Node（常駐）と Lambda で起動する
 ```
 
-- 現在の `backend/src` の層構造（domain / application / infrastructure / presentation）は `packages/core` と各 API パッケージに引き継ぐ
+- 層は domain（`core`）→ application（`core` のサービス）→ infrastructure（`db` のリポジトリ、`adapter-*`）→ presentation（`api-admin`・`api-public` の Hono のルート）。サービスはリポジトリのインターフェースだけを使う（[ADR 0013](decisions/0013-backend-structure.md)）
+- リポジトリは集約ごとに作り、複数の書き込みは保存のメソッドの中で `batch` にまとめる。楽観ロックに失敗したら `batch` 全体として何も変えない
+- 予想できる失敗（不正な入力・見つからない・競合など）はサービスの戻り値で返し、予想できない障害だけを例外にする
+- `api-public` は `@kiji/core/public` だけを使い、公開用のリポジトリは読み取りのメソッドしか持たない
 - 管理 API と公開 API が同じ処理を必要とする場合は、`core` のサービスを両方から呼ぶ（権限チェック・バリデーションを重複させない）
 - D1 は両 Worker の `wrangler.jsonc` で同じ `database_id` を指定して共有する。マイグレーションは `packages/db` で一元管理する
 
@@ -214,7 +218,7 @@ apps/
 - Temporal は、サーバー側（Workers は `compatibility_date` 2026-12-01 以降、Node 26）ではネイティブのものだけを使う。管理画面では、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ `temporal-polyfill` を読み込む（[ADR 0005](decisions/0005-temporal-polyfill.md)）
 - 開発と CI の Node は 26 LTS（[ADR 0006](decisions/0006-node-26.md)。[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) の Node 24 を置き換え）
 - Queues は基本的に使わない。アダプタにも `Queue` を持たない。Webhook は MVP から外して後回しにする（2026-12-22 に人間が決定）
-- アダプタ（Database / Storage / ResponseCache / Auth / Clock）は `Adapters` にまとめ、リクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す。`Database` は Drizzle の非同期 SQLite をそのまま渡し、複数の書き込みは `batch` でまとめる（対話的トランザクションは使わない）（[ADR 0007](decisions/0007-adapter-interfaces.md)）
+- アダプタ（Database / Storage / ResponseCache / Auth / Clock）は `Adapters` にまとめ、リクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す。`Database` は Drizzle の非同期 SQLite をそのまま渡し、複数の書き込みは `batch` でまとめる（対話的トランザクションは使わない）（[ADR 0007](decisions/0007-adapter-interfaces.md)）。`Database` を渡す部分は、リポジトリの束（`repositories`）を渡す形に置き換えた。Drizzle は `db` パッケージの中でだけ使う（[ADR 0013](decisions/0013-backend-structure.md)）
 
 ## 未決事項
 

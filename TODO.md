@@ -161,7 +161,8 @@
   > 対応: [ADR 0011](docs/decisions/0011-domain-model.md)（2026-12-24 に人間が会話で決定）。公開中の中身と下書きの中身を別に持つ。必須は公開するときに確かめ、公開中の記事と食い違うスキーマの変更は保存するときに拒否する（必須のフィールドを足すときは既定値を決める）。コレクションの名前は変えられるが、フィールドの ID・種類とコレクションの形式は変えられない。フィールドの種類は 7 つ。画像の alt は画像のフィールドに保存する。編集者は Access を通った人を自動で登録する。日時は作成・更新・公開（初回）・改訂（最終）の 4 つ。Phase 1・2 のタスクに反映した
 - [x] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか
   > 対応: [ADR 0012](docs/decisions/0012-portability.md)（2026-12-24 に人間が会話で決定）。Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする（作る時期は Phase 4 のまま）。DB は SQLite 系だけ（PostgreSQL は外部サービスを含めて対象にしない）で、AWS・Google Cloud の中に `sqld` を立てる構成と Turso に対応する。サービスはリポジトリのインターフェースだけを使い、Drizzle は infrastructure 層に閉じ込める。ランタイムは Workers 版と `apps/node-server`（常駐と Lambda）の 2 つ。認証はプロキシ（Access・IAP・ALB の OIDC）の JWT を基本にし、組み込み認証はあとで足す。Phase 1 でテスト用の libSQL アダプタを作る。Phase 1・4 のタスクに反映した
-- [ ] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース（domain に置き、Drizzle は infrastructure 層に閉じ込める。[ADR 0012](docs/decisions/0012-portability.md)）、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
+- [x] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース（domain に置き、Drizzle は infrastructure 層に閉じ込める。[ADR 0012](docs/decisions/0012-portability.md)）、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
+  > 対応: [ADR 0013](docs/decisions/0013-backend-structure.md)（2026-12-24 に人間が会話で決定）。リポジトリの Drizzle による実装は `packages/db` に置き、`core` は Drizzle に依存しない。`Adapters` の `database` を `repositories` に置き換える（ADR 0007 の一部を置き換え）。リポジトリは集約ごとに作り、保存の中で `batch` を使う。楽観ロックに失敗したら `batch` 全体が何も変えないことをテストで保証する。予想できる失敗は戻り値、障害は例外。`core/domain` はブラウザでも動かし、管理画面とバリデータを共有する。`core` の入口を `@kiji/core`・`/admin`・`/public` に分け、`api-public` は `/public` だけを使う。Phase 1 のタスクに反映した
 - [ ] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
 - [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
 - [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
@@ -204,9 +205,19 @@
 - [ ] `wrangler types` で型を再生成する
   > メモ: `apps/*` は今のところ `@cloudflare/workers-types` と手書きの `Env` を使っている（ルートの `cf:types` は外した）。`wrangler types` の生成に切り替えるか、このタスクを消すかを、着手するときに見直す
 
+### バックエンドの基盤（[ADR 0013](docs/decisions/0013-backend-structure.md)）
+
+- [ ] リポジトリの Drizzle による実装を `packages/db` に置く形にし、`core` の依存から `drizzle-orm` と `@kiji/db` を外す
+- [ ] `Adapters` の `database` を `repositories`（リポジトリの束）に置き換える。D1 から Drizzle を作り、`db` の関数でリポジトリの束にするところまでを Worker の入口（`adapter-cloudflare`）で組み立てる
+- [ ] 公開用のリポジトリは読み取りのメソッドだけを持つインターフェースにし、public-worker にはそれだけを渡す
+- [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
+- [ ] `scripts/check-boundaries.sh` を、`api-public` は `@kiji/core/public` だけ、`admin-ui` は `@kiji/core` だけを import できるかを確かめる形に変える（名前のパターンで書き込み系を探す今のチェックを置き換える）
+- [ ] 予想できる失敗を返す戻り値の型（`{ ok: true, value } | { ok: false, error }`）を `core` に定義する。ルートで HTTP のステータスに変える共通の処理を `api-admin`・`api-public` に置く
+- [ ] 楽観ロックに失敗したとき、`batch` の後ろの文も実行されず、全体として何も変わらないことを確かめるテストを書く（D1 と libSQL の両方で）
+
 ### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
 
-- [ ] `@libsql/client` を catalog に足し、メモリ上の libSQL で動く `Database` アダプタをテスト用に作る
+- [ ] `@libsql/client` を catalog に足し、メモリ上の libSQL で `db` のリポジトリを動かせるようにする（テスト用）
 - [ ] リポジトリのテストを、D1（workerd）と libSQL の両方で同じように流せるようにする（D1 と libSQL の挙動の差をここで見つける）
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
