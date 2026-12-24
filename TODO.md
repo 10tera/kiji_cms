@@ -175,7 +175,8 @@
   > 対応: [ADR 0017](docs/decisions/0017-frontend-structure.md)（2026-12-24 に人間が会話で決定）。人間の指示で Functional Vertical Slice Architecture の記事を参考にし、`app`・`routes`（Application）→ `features`（機能ごと。互いに import しない）→ `@kiji/core`（Domain）・`data`（管理 API と queryOptions）→ `shared` の構成にした。依存のルールは oxlint の `no-restricted-imports` で守る。API の型は Hono の `hc` で共有する。純粋な計算と副作用を分け、現在時刻は引数で受け取る。UI 文言の i18n のライブラリは「多言語とタイムゾーン」で決め、それまでは機能ごとの `messages.ts` に日本語で集める。Phase 1 のタスクに反映した
 - [x] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
   > 対応: [ADR 0018](docs/decisions/0018-i18n-and-timezone.md)（2026-12-24 に人間が会話で決定）。中身はロケールごとに持ち（下書き・公開中・`version`・公開日時）、ID とスラッグはロケールで共通。最初から `content_locales` に中身を持ち、MVP は既定のロケールの 1 行だけを使う（ADR 0014 の一部を置き換え）。公開 API は `?locale=` で指定し、翻訳がなければフォールバックしない。ロケールとタイムゾーンは `settings` テーブルに持つ。人間の指示でフィールドの種類を「日付」（`PlainDate` の文字列）と「日時」（UTC）に分けた（ADR 0011 の一部を置き換え）。UI 文言は機能ごとの `messages.ts` による自作の小さな仕組み。Phase 1・2 のタスクに反映した
-- [ ] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
+- [x] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
+  > 対応: [ADR 0019](docs/decisions/0019-testing-strategy.md)（2026-12-24 に人間が会話で決定）。`core/domain` は単体テスト、`db` のリポジトリは同じテストを D1 と libSQL の両方で流す。サービスは単体ではテストせず、API のリクエスト単位のテストで本物のリポジトリ（libSQL のメモリ上の DB）を通して確かめる。管理画面のコンポーネントはストーリーを Storybook の Vitest 連携でテストにする。ブラウザを使うテスト（`pnpm test:ui`・`pnpm test:e2e`）は `verify` に入れず CI の別のジョブで流す。カバレッジの数値の目標は設けない。Phase 1 のタスクに反映した
 
 ---
 
@@ -230,6 +231,8 @@
 
 - [ ] `@libsql/client` を catalog に足し、メモリ上の libSQL で `db` のリポジトリを動かせるようにする（テスト用）
 - [ ] リポジトリのテストを、D1（workerd）と libSQL の両方で同じように流せるようにする（D1 と libSQL の挙動の差をここで見つける）
+- [ ] `db` パッケージに `@kiji/db/testing` の入口を作り、libSQL のメモリ上の DB にマイグレーションを当ててリポジトリの束を返す処理を置く（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [ ] `api-admin`・`api-public` のリクエスト単位のテスト（`app.request()`）の土台を作る。リポジトリは `@kiji/db/testing`、ストレージはメモリ上の実装、時刻は固定の `Clock`、認証は決まった編集者を返すもの。サービスはこのテストで確かめる（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
@@ -238,6 +241,8 @@
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
+- [ ] `@storybook/addon-vitest` と Vitest のブラウザで動かす仕組み（Playwright）を入れ、`pnpm test:ui` でストーリーをテストとして流す（アクセシビリティのチェックを含む）。`verify` には入れず、CI の別のジョブで流す（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [ ] 管理画面のコンポーネントには、隣にストーリーを置く（表示と操作のテストを兼ねる。[ADR 0019](docs/decisions/0019-testing-strategy.md)）
 - [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
   > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
 - [ ] `src/` を `app/`・`routes/`・`features/`・`data/`・`shared/` に組み替える（今の `main.tsx`・`router.ts`・`query-client.ts` は `app/` に移す）。`@/` のエイリアスを設定する（[ADR 0017](docs/decisions/0017-frontend-structure.md)）

@@ -49,7 +49,7 @@ api.<domain>    ────────────────────→ 
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
-| テスト | Vitest（`@cloudflare/vitest-pool-workers`）、Playwright（E2E） | |
+| テスト | Vitest（workerd 上は `@cloudflare/vitest-plugin`）、Storybook の Vitest 連携（管理画面のコンポーネント）、Playwright（E2E） | `core/domain` は単体テスト、`db` は D1 と libSQL の両方、サービスは API のリクエスト単位のテストで確かめる。ブラウザを使うテストは CI の別のジョブで流す（[ADR 0019](decisions/0019-testing-strategy.md)） |
 | 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 26（[ADR 0006](decisions/0006-node-26.md)）、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
 | エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
 | DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL で同じスキーマを使える（better-sqlite3 は `batch` がないので使わない。[ADR 0007](decisions/0007-adapter-interfaces.md)） |
