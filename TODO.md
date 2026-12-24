@@ -250,10 +250,11 @@
 
 ### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
 
-- [ ] `@libsql/client` を catalog に足し、メモリ上の libSQL で `db` のリポジトリを動かせるようにする（テスト用）
+- [x] `@libsql/client` を catalog に足し、メモリ上の libSQL で `db` のリポジトリを動かせるようにする（テスト用）
+  > 対応: `@libsql/client`（^0.18.0）を catalog と `packages/db` の devDependencies に足した（入れたあとも `drizzle-orm` は 1 つのまま）。`packages/db/src/testing.ts` に `createTestDatabase()` を置き、`@kiji/db/testing` から使えるようにした。メモリ上の libSQL に `migrations/` の全マイグレーションを当て、外部キーの制約を有効にした Drizzle を返す。リポジトリはまだないので、リポジトリの束を返す形にするのは下の `@kiji/db/testing` のタスクで行う。Node でしか動かないので、`testing.ts` と `src/**/*.test.ts` は `packages/db/tsconfig.node.json`（Node の型を入れる）で型を確かめ、本体の `tsconfig.json` からは外した。テスト以外から `@kiji/db/testing` を import していないかを `scripts/check-boundaries.sh` で確かめる。外部キーの制約は、D1 と同じくマイグレーションの前に有効にする。knip.jsonc に残っていた `drizzle-orm` の古い除外の設定も消した。テストで、全テーブルとトリガーがあること、外部キーの制約が有効なこと、呼ぶたびに別の DB になること、成功した `batch` の書き込みが残ること、`batch` の途中のエラーで全体が取り消されることを確かめた
 - [ ] リポジトリのテストを、D1（workerd）と libSQL の両方で同じように流せるようにする（D1 と libSQL の挙動の差をここで見つける）
-- [ ] `db` パッケージに `@kiji/db/testing` の入口を作り、libSQL のメモリ上の DB にマイグレーションを当ててリポジトリの束を返す処理を置く（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
-- [ ] `api-admin`・`api-public` のリクエスト単位のテスト（`app.request()`）の土台を作る。リポジトリは `@kiji/db/testing`、ストレージはメモリ上の実装、時刻は固定の `Clock`、認証は決まった編集者を返すもの。サービスはこのテストで確かめる（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [ ] `db` パッケージに `@kiji/db/testing` の入口を作り、libSQL のメモリ上の DB にマイグレーションを当ててリポジトリの束を返す処理を置く（入口と、マイグレーションを当てた DB を作る `createTestDatabase()` はできている。リポジトリができたら束を返す形にする。[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [ ] `api-admin`・`api-public` のリクエスト単位のテスト（`app.request()`）の土台を作る。リポジトリは `@kiji/db/testing`、ストレージはメモリ上の実装、時刻は固定の `Clock`、認証は決まった編集者を返すもの。サービスはこのテストで確かめる（[ADR 0019](docs/decisions/0019-testing-strategy.md)）。`@kiji/db/testing` は Node の型を使うので、`packages/db` と同じように、テストのファイルを Node の型を入れた `tsconfig.node.json` で確かめる
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 

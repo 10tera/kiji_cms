@@ -11,11 +11,5 @@
         "@typescript/native-preview",
       ],
     },
-    "packages/db": {
-      "ignoreDependencies": [
-        // テーブルの定義（drizzle-orm/sqlite-core を使う）を足すまで、schema.ts は空。テーブルを足したらこの項目を消す
-        "drizzle-orm",
-      ],
-    },
   },
 }

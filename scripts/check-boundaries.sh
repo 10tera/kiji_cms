@@ -2,6 +2,7 @@
 # アーキテクチャの不変条件を機械的にチェックする（docs/architecture.md「移植性」）。
 # - Cloudflare 非依存であるべきパッケージが Cloudflare 固有の API に触れていないか
 # - 公開 API が書き込み系の処理を import していないか
+# - テスト用の DB をテスト以外から import していないか
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -41,6 +42,24 @@ if [ -d packages/api-public ]; then
     failed=1
   else
     ok "公開 API は読み取り専用です"
+  fi
+fi
+
+# テスト用の DB（@kiji/db/testing）をテスト以外から import していないか（ADR 0019）
+# Node 専用の @libsql/client を使うので、Worker などの本番のコードに入ると、ビルドやデプロイのときに初めて壊れる
+testing_dirs=()
+for d in packages apps; do
+  [ -d "$d" ] && testing_dirs+=("$d")
+done
+if [ ${#testing_dirs[@]} -gt 0 ]; then
+  if hits=$(grep -rnE 'from ["'\'']@kiji/db/testing["'\'']' "${testing_dirs[@]}" \
+      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
+      --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null); then
+    ng "テスト以外のコードが @kiji/db/testing を import しています（テスト用の DB は *.test.ts からだけ使う）"
+    echo "$hits"
+    failed=1
+  else
+    ok "@kiji/db/testing はテストからだけ使われています"
   fi
 fi
 

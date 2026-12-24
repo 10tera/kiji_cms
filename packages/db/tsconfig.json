@@ -1,4 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "drizzle.config.ts"]
+  "include": ["src/**/*.ts", "drizzle.config.ts"],
+  // テスト用の DB（Node でしか動かない）と、それを使うテストは tsconfig.node.json で確かめる。
+  // スキーマなどの本体に Node の型を入れないため。workerd で動かすテスト（*.workerd.test.ts）を置くときは別に扱う
+  "exclude": ["src/testing.ts", "src/**/*.test.ts"]
 }

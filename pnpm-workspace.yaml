@@ -8,6 +8,8 @@ catalog:
   hono: ^4.12.25
   drizzle-orm: ^0.45.2
   drizzle-kit: ^0.31.10
+  # テスト用のメモリ上の DB（@kiji/db/testing。ADR 0012・0019）。drizzle-orm の optional peer なので、入れたあと drizzle-orm が 2 つに分かれていないかを lockfile で確かめる
+  "@libsql/client": ^0.18.0
   # 認証（Cloudflare Access の JWT の検証。ADR 0009）
   jose: ^6.3.1
   # 管理画面
