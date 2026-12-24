@@ -171,7 +171,8 @@
   > 対応: [ADR 0016](docs/decisions/0016-public-api.md)（2026-12-24 に人間が会話で決定）。`media` をコレクション名の予約語にする。1 件はフィールドを一番上の階層に並べ（microCMS と同じ。システムの項目はフィールドの ID の予約語）、一覧は `{ contents, totalCount, offset, limit }`。API キーは `Authorization: Bearer` で受け取り、`kiji_` で始まるキーの SHA-256 を保存する。CORS は MVP では許可せず、Phase 2 で許可するオリジンの設定を足す。エラーは管理 API と同じ形、日時は UTC。画像は `immutable` でキャッシュさせる。Phase 1・2 のタスクに反映した
 - [x] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
   > 対応: [ADR 0020](docs/decisions/0020-permissions.md)（2026-12-24 に人間が会話で決定）。決まった役割（管理者・編集者・閲覧者）にし、使い分けは Phase 3。MVP では `editors.role`（全員が管理者）と、サービスが必ず呼ぶ判定の関数 `can()` を用意しておく。役割を使い始めたら、すでにいる人は管理者のまま、新しく来た人は編集者から始まる。`GET /api/me` で役割とできる操作を返す。Phase 1・3 のタスクに反映した
-- [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
+- [x] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
+  > 対応: [ADR 0021](docs/decisions/0021-rich-text.md)（2026-12-24 に人間が会話で決定）。エディタは Tiptap、保存は Tiptap（ProseMirror）の JSON。公開 API は HTML の文字列を既定で返し、`?richText=json` で JSON を返す。HTML はリクエストのたびに `core/domain` の自作の純粋な関数で作る。使える要素は決まった一覧に限り、画像はメディアの ID と alt を持って `media_usages` で追う。Markdown のフィールドはあとで足す候補。Phase 2 のタスクに反映した
 - [x] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
   > 対応: [ADR 0017](docs/decisions/0017-frontend-structure.md)（2026-12-24 に人間が会話で決定）。人間の指示で Functional Vertical Slice Architecture の記事を参考にし、`app`・`routes`（Application）→ `features`（機能ごと。互いに import しない）→ `@kiji/core`（Domain）・`data`（管理 API と queryOptions）→ `shared` の構成にした。依存のルールは oxlint の `no-restricted-imports` で守る。API の型は Hono の `hc` で共有する。純粋な計算と副作用を分け、現在時刻は引数で受け取る。UI 文言の i18n のライブラリは「多言語とタイムゾーン」で決め、それまでは機能ごとの `messages.ts` に日本語で集める。Phase 1 のタスクに反映した
 - [x] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
@@ -373,7 +374,14 @@
 ### 入力 UI の拡充
 
 - [ ] マルチセレクトボックス
-- [ ] リッチテキスト / マークダウンエディタ（Tiptap 予定。保存形式は未決）
+- [ ] リッチテキストのフィールド（[ADR 0021](docs/decisions/0021-rich-text.md)）
+  - [ ] 管理画面: Tiptap のエディタ（ヘッドレス。ツールバーは shadcn/ui で作る）。使える要素は段落・見出し（h2〜h4）・箇条書き・番号付きの箇条書き・引用・コードブロック・区切り線・画像と、太字・斜体・取り消し線・インラインコード・リンク
+  - [ ] 画像の要素: メディア一覧から選び、メディアの ID と alt を持つ。`media_usages` に記録する
+  - [ ] 保存のときに、JSON が決まった要素だけでできているかを Valibot で検証する。リンクは `http:`・`https:`・`mailto:`・相対パスだけを許す
+  - [ ] JSON から HTML を作る純粋な関数を `core/domain` に書く（Tiptap に依存しない。管理画面のプレビューでも使う）
+  - [ ] 公開 API: HTML の文字列を既定で返し、`?richText=json` で JSON を返す
+- [ ] 表・外部の埋め込み（YouTube など）の要素を、要望を見て足す（[ADR 0021](docs/decisions/0021-rich-text.md)）
+- [ ] 「Markdown」のフィールドの種類（テキストエリアとプレビュー。保存は Markdown の文字列）を、要望を見て足す（[ADR 0021](docs/decisions/0021-rich-text.md)）
 - [ ] コンテンツ参照（別コレクションへのリレーション）
 - [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
 - [ ] 大きなファイル（動画など）を扱うなら、署名付き URL での直接アップロードを ADR で検討する（R2 の S3 API のアクセスキー・CORS・あとからの確認・残ったファイルの掃除が要る。ADR 0007 の `Storage` の変更になる。[ADR 0015](docs/decisions/0015-admin-api.md)）

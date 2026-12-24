@@ -51,7 +51,7 @@ api.<domain>    ────────────────────→ 
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
 | テスト | Vitest（workerd 上は `@cloudflare/vitest-plugin`）、Storybook の Vitest 連携（管理画面のコンポーネント）、Playwright（E2E） | `core/domain` は単体テスト、`db` は D1 と libSQL の両方、サービスは API のリクエスト単位のテストで確かめる。ブラウザを使うテストは CI の別のジョブで流す（[ADR 0019](decisions/0019-testing-strategy.md)） |
 | 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 26（[ADR 0006](decisions/0006-node-26.md)）、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
-| エディタ | Tiptap（予定） | リッチテキスト / Markdown 入力 |
+| エディタ | Tiptap | リッチテキストの入力。Tiptap（ProseMirror）の JSON で保存する（[ADR 0021](decisions/0021-rich-text.md)） |
 | DB | D1 + Drizzle ORM（SQLite 方言のみ） | 移植先でも libSQL で同じスキーマを使える（better-sqlite3 は `batch` がないので使わない。[ADR 0007](decisions/0007-adapter-interfaces.md)） |
 | メディア | R2 | `sharp` には依存しない。リサイズはアップロード前にブラウザで行う |
 | 非同期処理 | Cron Triggers（予約公開の通知、Webhook の送信・再送） | **Queues は基本的に使わない**（2026-12-22 に人間が決定）。Webhook は後回しにし、送り方は作るときに決める。**Cloudflare Workflows は使わない**（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)）。Webhook の再送は D1 の送信履歴と Cron で行い、1 回の実行で終わらない長時間の処理は TODO.md の「保留」に積む |
@@ -167,7 +167,7 @@ apps/
 ### 共通
 
 - 入力はスキーマに沿って Worker 側で Valibot により検証する
-- リッチテキストは公開サイトでの出力時にサニタイズする（JSON 形式で保存して描画時に変換するのが安全）
+- リッチテキストは Tiptap の JSON で保存し、決まった要素だけでできているかを保存のときに検証する。公開 API は、その JSON から決まった要素だけで HTML を組み立てて返す（`?richText=json` で JSON も返せる）。生の HTML は受け付けない（[ADR 0021](decisions/0021-rich-text.md)）
 - アップロードはサイズとファイル種別を Worker で検証する。SVG はスクリプトを埋め込めるので拒否または無害化する
 - 管理 API の CORS は自オリジンのみ許可する
 - 管理 API は REST と JSON。エラーは `{ error: { code, message, details } }` の形で返し、管理画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直して Access のログインに戻す（[ADR 0015](decisions/0015-admin-api.md)）
@@ -231,5 +231,4 @@ apps/
 
 ## 未決事項
 
-- リッチテキストの保存形式（Markdown / Tiptap の JSON / HTML）
 - ライセンス
