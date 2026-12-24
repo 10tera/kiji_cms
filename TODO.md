@@ -205,14 +205,15 @@
   > 対応: `packages/db/src/schema.ts` に `settings`（`key` が主キー、`value` は JSON、`updated_at`）を定義した。キーが空の文字列にならないことと、値が正しい JSON で、JSON の `null` でないことを CHECK 制約で確かめる。設定を足すたびにマイグレーションが要らないように、キーの種類は DB では縛らず、値の形は core がキーごとに検証する。既定値の行はマイグレーションの SQL で入れるので、「マイグレーション」の節に独立したタスクとして移した
 - [x] `media`: R2 オブジェクトのメタデータ（`key`（ランダム）・元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ。[ADR 0011](docs/decisions/0011-domain-model.md)）
   > 対応: `packages/db/src/schema.ts` に `media`（`id`・`key`・`filename`・`content_type`・`size`・`width`・`height`・`created_at`・`created_by`）を定義した。`key` は一意。受け付ける種類とサイズの上限はあとで設定で変えられるようにするので DB では縛らず、空の文字列と、整数でない値・0 以下の数だけを CHECK 制約で弾く（SQLite は INTEGER の列にも文字列を入れられるので `typeof` で型も確かめる）。幅と高さは公開 API が返すので必須。`created_by` の外部キーは `editors` を足すときに張る。一覧の並べ替え用のインデックスは、一覧の API を書くときに決める
-- [ ] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
+- [x] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
+  > 対応: `packages/db/src/schema.ts` に定義した。主キーは `content_id` と `media_id` の組で、外部キーは上のとおり。ロケールの列は持たず、記事のどれかのロケールで使っていれば 1 組とする（ADR 0014・0018）。主キーは `content_id` が先頭なので、メディアから使用箇所を引くためと、削除のときの RESTRICT の確認のために `media_id` のインデックスを足した。記事を保存するときの書き直しは、「コンテンツ管理」の節に足したタスクで行う（あるロケールを保存するときも、全ロケールの中身から組を作り直す）
 - [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`contents.created_by`・`content_locales.updated_by` などの作成者・更新者の列を、`editors` への外部キーにする。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置き、サービスは操作の最初に必ず呼ぶ（MVP では常に許可）。書き忘れがないかを API のテストで確かめる。`GET /api/me` は役割とできる操作の一覧を返す（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
 - [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
-- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）も含める）
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）、`media_usages` の組の一意・2 つの外部キー・使われているメディアの削除を弾くこと（`ON DELETE RESTRICT`）・記事とコレクションの削除で組が消えること（`ON DELETE CASCADE`）も含める）
 - [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
@@ -288,6 +289,7 @@
 - [ ] コンテンツ CRUD API（楽観ロック付き。`/api/collections/:collection/contents` の下に、一覧・作成・取得・下書きの保存（`PUT .../draft`）・公開（`POST .../publish`）・非公開（`POST .../unpublish`）・削除。一覧は `?page=&limit=`（上限 100）で総件数を返す。[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 公開のリクエストに中身を含められるようにし、「保存して公開」を 1 回の `batch` で行う。中身を省けば今の下書きを公開する（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 下書きの保存・公開・非公開。公開中のものを編集して保存すると下書きに入り、公開したときにサイトに出る。非公開にすると下書きに戻る（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 下書きの保存・公開・非公開のとき、その記事の全ロケールの `draft_data` と `published_data` から画像のメディアの ID を集め、`media_usages` のその記事の組を消して入れ直す処理を、`content_locales` の更新と同じ `batch` に入れる。楽観ロックで失敗したら `media_usages` も変わらないことをテストする（[ADR 0014](docs/decisions/0014-db-design.md)）
 - [ ] 必須は公開するときだけ確かめる。型のチェックは下書きの保存でも行う（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コンテンツは完全に削除する（確認のダイアログを出す。ゴミ箱は Phase 2）。削除した記事が使っていたメディアは「使われていない」扱いになる（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）。変更は下書きとは別の操作（`PATCH .../contents/:id/slug`）で、すぐ公開 API に反映する。公開中の記事なら画面で警告する（[ADR 0015](docs/decisions/0015-admin-api.md)）

@@ -2,6 +2,7 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  index,
   integer,
   primaryKey,
   sqliteTable,
@@ -200,5 +201,30 @@ export const media = sqliteTable(
       "media_dimensions_check",
       sql`typeof(${table.width}) = 'integer' AND ${table.width} > 0 AND typeof(${table.height}) = 'integer' AND ${table.height} > 0`,
     ),
+  ],
+);
+
+/**
+ * どの記事がどのメディアを使っているか（ADR 0014）。使われているメディアを削除できないようにするためと、
+ * メディアの使用箇所を見せる（`GET /api/media/:id`・削除できないときの 409 の `details`。ADR 0015）ために持つ。
+ * 記事のどれかのロケールの下書きの中身か公開中の中身で使っていれば 1 組とする（ADR 0011・0018）。
+ * 記事を保存するとき、この記事の組を同じ `batch` で書き直す。
+ */
+export const mediaUsages = sqliteTable(
+  "media_usages",
+  {
+    // 記事を消したら、使っていた組も消え、メディアは「使われていない」扱いになる（ADR 0011）
+    contentId: text("content_id")
+      .notNull()
+      .references(() => contents.id, { onDelete: "cascade" }),
+    // 使われているメディアは DB が消させない（ADR 0014）
+    mediaId: text("media_id")
+      .notNull()
+      .references(() => media.id, { onDelete: "restrict" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.contentId, table.mediaId] }),
+    // 主キーは `content_id` が先頭なので、メディアから使用箇所を引くとき（一覧・削除のときの RESTRICT の確認）のために別に持つ
+    index("media_usages_media_id_idx").on(table.mediaId),
   ],
 );
