@@ -1,4 +1,4 @@
-import * as schema from "@kiji/db";
+import * as schema from "@kiji/db/schema";
 // DB の制約のテストを、Miniflare のローカルの D1 で流す（libSQL では packages/db/src/constraints.test.ts）。
 // D1 と libSQL で同じテストが通ることで、制約やトリガーの挙動の差を見つける（ADR 0019）
 import {

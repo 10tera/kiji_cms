@@ -8,7 +8,8 @@ kiji のドメインロジック（スキーマ定義、コンテンツ操作、
 
 ## 中身
 
-- `src/domain/adapters/`: アダプタのインターフェース（Database / Storage / ResponseCache / Auth / Clock）と、それをまとめた `Adapters`（[ADR 0007](../../docs/decisions/0007-adapter-interfaces.md)）
+- `src/domain/adapters/`: アダプタのインターフェース（Storage / ResponseCache / Auth / Clock）と、それらとリポジトリの束をまとめた `Adapters`（[ADR 0007](../../docs/decisions/0007-adapter-interfaces.md)）
+- `src/domain/repositories.ts`: リポジトリの束 `Repositories` のインターフェース。実装（Drizzle）は `packages/db` に置き、core は Drizzle と `@kiji/db` に依存しない（[ADR 0013](../../docs/decisions/0013-backend-structure.md)。`scripts/check-boundaries.sh` でチェックする）
 - `src/infrastructure/`: どの環境でも同じになるアダプタの実装（`systemClock`、何もしない `noOpResponseCache`、誰も認証しない `noEditorAuth`、書き込みを拒む `readOnlyStorage`）。環境ごとに違う実装は `packages/adapter-*` に置く
 
 型は Web 標準のもの（`Request`・`Response`・`ReadableStream`）だけを使い、Node や Workers の型は読み込まない（`tsconfig.json` の `lib` と `types`）。

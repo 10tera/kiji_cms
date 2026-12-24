@@ -242,9 +242,10 @@
 
 ### バックエンドの基盤（[ADR 0013](docs/decisions/0013-backend-structure.md)）
 
-- [ ] リポジトリの Drizzle による実装を `packages/db` に置く形にし、`core` の依存から `drizzle-orm` と `@kiji/db` を外す
-  > メモ: 役割の一覧が `packages/db/src/schema.ts` の `editorRoles` と `packages/core/src/domain/permissions.ts` の `editorRoles` の 2 か所にある（今は `core` が `db` に依存していて、向きを逆にする予定なので、`core` から `db` の定義を import しなかった）。向きを逆にしたら、`db` は `core` の定義を使う
-- [ ] `Adapters` の `database` を `repositories`（リポジトリの束）に置き換える。D1 から Drizzle を作り、`db` の関数でリポジトリの束にするところまでを Worker の入口（`adapter-cloudflare`）で組み立てる
+- [x] リポジトリの Drizzle による実装を `packages/db` に置く形にし、`core` の依存から `drizzle-orm` と `@kiji/db` を外す
+  > 対応: 依存の向きを `db` → `core` に変えた。`core` の `Database`（Drizzle の型を持つ）を `packages/db/src/database.ts` に移し、`core` の package.json から `drizzle-orm` と `@kiji/db` を外した。`@kiji/db` の入口を、リポジトリの束を作る `createRepositories(database)` と `Database` の型にし、テーブルの定義は `@kiji/db/schema` に分けた。役割の一覧は `db` の `editorRoles` を消し、`core` の定義を import して使う（2 か所にあったもののメモを片づけた）。`db` が `core` を import するので、`packages/db/tsconfig.json` の `lib` を `core` と同じ Web 標準の型（WebWorker）にした。`core` が Drizzle と `@kiji/db` を import していないかを `scripts/check-boundaries.sh` で確かめる（違反を置いて見つけることを確かめた）。`core` の `Database` を消すと `Adapters` の `database` も置き換えることになるので、下のタスクと 1 つの変更にした
+- [x] `Adapters` の `database` を `repositories`（リポジトリの束）に置き換える。D1 から Drizzle を作り、`db` の関数でリポジトリの束にするところまでを Worker の入口（`adapter-cloudflare`）で組み立てる
+  > 対応: `core/domain/repositories.ts` に `Repositories`（リポジトリの束）の型を置き、`Adapters` の `database` を `repositories` に置き換えた。リポジトリはまだ 1 つもないので、束は空の interface（lint の `no-empty-object-type` を 1 行だけ除外した）で、集約ごとのリポジトリはそれを使う機能を作るときに足す。`adapter-cloudflare` に `createD1Repositories(d1)`（D1 から Drizzle を作り、`createRepositories` で束にする）を置き、両 Worker の `adapters.ts` はこれを使う。`createD1Database` は `adapter-cloudflare` の中でだけ使う（入口からは export しない）。drizzle-kit で、スキーマが `core` を import しても読めて差分がないことを確かめた
 - [ ] 公開用のリポジトリは読み取りのメソッドだけを持つインターフェースにし、public-worker にはそれだけを渡す
 - [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
 - [ ] `scripts/check-boundaries.sh` を、`api-public` は `@kiji/core/public` だけ、`admin-ui` は `@kiji/core` だけを import できるかを確かめる形に変える（名前のパターンで書き込み系を探す今のチェックを置き換える）

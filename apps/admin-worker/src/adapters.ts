@@ -1,6 +1,6 @@
 import {
   createAccessAuth,
-  createD1Database,
+  createD1Repositories,
   createR2Storage,
   withLocalDevAuth,
 } from "@kiji/adapter-cloudflare";
@@ -19,7 +19,7 @@ export interface Env {
 /** リクエストごとにアダプタを組み立てる（ADR 0007） */
 export function createAdapters(env: Env): Adapters {
   return {
-    database: createD1Database(env.DB),
+    repositories: createD1Repositories(env.DB),
     storage: createR2Storage(env.MEDIA),
     // 公開 API のキャッシュは後回しにしたので、管理 API でも何もしないキャッシュを渡す（TODO.md Phase 2）
     cache: noOpResponseCache,

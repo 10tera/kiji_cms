@@ -1,4 +1,7 @@
-import { createD1Database, createR2Storage } from "@kiji/adapter-cloudflare";
+import {
+  createD1Repositories,
+  createR2Storage,
+} from "@kiji/adapter-cloudflare";
 import {
   type Adapters,
   noEditorAuth,
@@ -16,7 +19,7 @@ export interface Env {
 /** リクエストごとにアダプタを組み立てる（ADR 0007） */
 export function createAdapters(env: Env): Adapters {
   return {
-    database: createD1Database(env.DB),
+    repositories: createD1Repositories(env.DB),
     // 公開 API は読み取り専用（AGENTS.md の不変条件）。R2 のバインディングは書き込みもできるので、コードで塞ぐ
     storage: readOnlyStorage(createR2Storage(env.MEDIA)),
     // キャッシュの持ち方は後回しにした（TODO.md Phase 2「公開 API のスケール対策」）

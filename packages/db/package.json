@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/schema.ts",
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
     "./testing": "./src/testing.ts",
     "./testing/constraints": "./src/constraint-suite.ts"
   },
@@ -13,6 +14,7 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
+    "@kiji/core": "workspace:*",
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {

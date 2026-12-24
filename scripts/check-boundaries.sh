@@ -3,6 +3,7 @@
 # - Cloudflare 非依存であるべきパッケージが Cloudflare 固有の API に触れていないか
 # - 公開 API が書き込み系の処理を import していないか
 # - テスト用の DB をテスト以外から import していないか
+# - core が Drizzle と @kiji/db に依存していないか
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -30,6 +31,23 @@ if [ ${#portable_dirs[@]} -gt 0 ]; then
   fi
 else
   ok "移植性: 対象パッケージがまだありません（スキップ）"
+fi
+
+# core は Drizzle と @kiji/db に依存しない（ADR 0013）。DB にはリポジトリのインターフェースを通してだけ触れ、
+# Drizzle による実装は packages/db に置く。依存の向きは db → core で、逆にすると循環する
+if [ -d packages/core ]; then
+  if hits=$(grep -rnE 'from ["'\''](drizzle-orm|drizzle-orm/[^"'\'']*|@kiji/db|@kiji/db/[^"'\'']*)["'\'']' packages/core \
+      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules 2>/dev/null); then
+    ng "core が Drizzle か @kiji/db を import しています（リポジトリのインターフェースを core に置き、実装は packages/db に置く）"
+    echo "$hits"
+    failed=1
+  elif hits=$(grep -nE '"(drizzle-orm|@kiji/db)"[[:space:]]*:' packages/core/package.json); then
+    ng "core の package.json が Drizzle か @kiji/db に依存しています"
+    echo "$hits"
+    failed=1
+  else
+    ok "core は Drizzle と @kiji/db に依存していません"
+  fi
 fi
 
 # 公開 API から書き込み系サービスを import していないか

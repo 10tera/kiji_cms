@@ -1,4 +1,5 @@
 // テーブルの定義（ADR 0014）。カラム名は snake_case、日時は ISO 8601 の文字列（ミリ秒 3 桁・末尾 Z）で持つ。
+import { editorRoles } from "@kiji/core";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -27,7 +28,7 @@ export const collections = sqliteTable(
     label: text("label").notNull(),
     kind: text("kind", { enum: collectionKinds }).notNull(),
     // フィールド定義の配列。並び順は配列の順。中身の型は core/domain が持ち、
-    // リポジトリが読むときに検証する（db から core の型に依存しないため。ADR 0013）
+    // リポジトリが読むときに検証する（DB の中身が壊れていても、検証していない値をサービスに渡さないため。ADR 0013）
     fields: text("fields", { mode: "json" }).$type<unknown>().notNull(),
     // 楽観ロック用の連番。更新のたびに 1 ずつ増やす（食い違いはトリガーで弾く。ADR 0014）
     version: integer("version").notNull().default(1),
@@ -48,9 +49,6 @@ export const collections = sqliteTable(
     ),
   ],
 );
-
-/** 編集者の役割（ADR 0020）。使い分けは Phase 3 で始め、MVP では全員が `admin` */
-export const editorRoles = ["admin", "editor", "viewer"] as const;
 
 /**
  * 編集者 1 人（ADR 0011・0014）。認証（Cloudflare Access など前段のプロキシ）を通った人を、初めてアクセスしたときに登録する。

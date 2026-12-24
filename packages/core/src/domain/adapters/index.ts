@@ -1,12 +1,11 @@
+import type { Repositories } from "../repositories";
 import type { Auth } from "./auth";
 import type { Clock } from "./clock";
-import type { Database } from "./database";
 import type { ResponseCache } from "./response-cache";
 import type { Storage } from "./storage";
 
 export type { Auth, Editor } from "./auth";
 export type { Clock } from "./clock";
-export type { Database } from "./database";
 export type { ResponseCache } from "./response-cache";
 export type { Storage, StoredObject } from "./storage";
 
@@ -15,7 +14,7 @@ export type { Storage, StoredObject } from "./storage";
  * リクエストごとに組み立てて `createAdminApp`・`createPublicApp` に渡す（ADR 0007）。
  */
 export interface Adapters {
-  database: Database;
+  repositories: Repositories;
   storage: Storage;
   cache: ResponseCache;
   auth: Auth;

@@ -10,12 +10,8 @@ const unused = (name: string) => () => {
 function createAdapters(): Adapters {
   return {
     auth: { authenticate: unused("auth.authenticate") },
-    database: {
-      get db(): never {
-        return unused("database.db")();
-      },
-      batch: unused("database.batch"),
-    },
+    // まだリポジトリがないので空の束
+    repositories: {},
     storage: {
       put: unused("storage.put"),
       get: unused("storage.get"),

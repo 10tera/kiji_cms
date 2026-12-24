@@ -1,5 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // @kiji/core（リポジトリのインターフェースなど）を import するので、core と同じく Web 標準の型（WebWorker の lib）を使う。
+    // Node や Workers の型は読み込まない（packages/core/tsconfig.json と同じ理由）
+    "lib": ["ES2022", "esnext.temporal", "esnext.date", "WebWorker"],
+    "types": []
+  },
   "include": ["src/**/*.ts", "drizzle.config.ts"],
   // テスト用のコード（テスト用の DB・制約のテストの中身）と、それを使うテストは tsconfig.node.json で確かめる。
   // スキーマなどの本体に Node の型を入れないため。workerd で動かすテスト（*.workerd.test.ts）を置くときは別に扱う

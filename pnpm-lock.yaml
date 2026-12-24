@@ -265,17 +265,13 @@ importers:
         specifier: 'catalog:'
         version: 4.12.25
 
-  packages/core:
-    dependencies:
-      '@kiji/db':
-        specifier: workspace:*
-        version: link:../db
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 0.45.2(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.18.0)
+  packages/core: {}
 
   packages/db:
     dependencies:
+      '@kiji/core':
+        specifier: workspace:*
+        version: link:../core
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.18.0)
