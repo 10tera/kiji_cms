@@ -213,11 +213,12 @@
   - [x] 役割の一覧（`admin`・`editor`・`viewer`）と操作の一覧を `core/domain` に定義し、`can()` と単体テストを書く。MVP では `admin` はすべて許可する。`editor`・`viewer` の中身は Phase 3「チーム利用」で決めるので、それまでは安全側に倒してすべて拒否する
   > 対応: `packages/core/src/domain/permissions.ts` に `editorRoles`・`actions`・`can()` を置き、`@kiji/core` から export した。操作は管理 API のエンドポイント（ADR 0015）に対応させ、Phase 3 で役割ごとに分けられるように、編集・公開・削除などを別の操作にした（`collection:*`・`content:*`・`media:*`・`apiKey:*`・`settings:*` の 17 個）。`can()` は役割だけを見るので、引数は `{ role }` を持つものにした。単体テストで、`admin` はすべて許可し、`editor`・`viewer` と知らない役割はすべて拒否することを固定した（知らない役割でも例外で落とさず拒否する）。`settings:*` は ADR 0020 の役割の表の「設定」から足した（設定のエンドポイントは Phase 2）
   > メモ: サービスが操作の最初に必ず `can()` を呼ぶことと、その書き忘れを API のテストで確かめることは「バックエンドの基盤」に、`GET /api/me` は「管理系の認証」に移した（どちらも、まだないサービスと編集者の登録に依存するため）
-- [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [x] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
+  > 対応: `packages/db/src/schema.ts` に `api_keys`（`id`・`name`・`key_hash`・`key_prefix`・`created_at`・`revoked_at`）を定義した。`key_hash` はキーの SHA-256 を 16 進数の小文字で持ち、一意にした（リクエストのキーをハッシュにしてこの列で引くので、一意のインデックスがそのまま使える）。64 文字の 16 進数の小文字であること、`key_prefix` が `kiji_` と 4〜8 文字であること（発行のバグでキー全体が入り、平文のキーが残るのを防ぐ）、名前が空の文字列でないこと、失効日時が作成日時より前でないことを CHECK 制約で確かめる。失効しても行は消さず、`revoked_at` が NULL なら有効。ADR 0014 の表にないので、発行した編集者の列は持たせていない
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
 - [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
-- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）、`media_usages` の組の一意・2 つの外部キー・使われているメディアの削除を弾くこと（`ON DELETE RESTRICT`）・記事とコレクションの削除で組が消えること（`ON DELETE CASCADE`）、`editors` の `auth_id` の一意・空の文字列を弾くこと・`role` の CHECK、作成者・更新者の列（`contents.created_by`・`content_locales.updated_by`・`media.created_by`）の外部キーと、参照されている編集者の削除を弾くことも含める）
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）、`media_usages` の組の一意・2 つの外部キー・使われているメディアの削除を弾くこと（`ON DELETE RESTRICT`）・記事とコレクションの削除で組が消えること（`ON DELETE CASCADE`）、`editors` の `auth_id` の一意・空の文字列を弾くこと・`role` の CHECK、作成者・更新者の列（`contents.created_by`・`content_locales.updated_by`・`media.created_by`）の外部キーと、参照されている編集者の削除を弾くこと、`api_keys` の `key_hash` の一意・64 文字の 16 進数の小文字に限ること・`key_prefix` が `kiji_` と 4〜8 文字であること（長すぎる値と `kiji_` だけの値も弾くこと）・名前が空の文字列でないこと・失効日時が作成日時より前でないことも含める。`key_hash` は大文字を含む値、63 文字・65 文字の値を弾くことも確かめる）
 - [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
@@ -329,7 +330,7 @@
 ### 公開 API
 
 - [ ] API キー認証ミドルウェア（`Authorization: Bearer <キー>` で受け取り、SHA-256 のハッシュで照合する。失効したキーは 401。[ADR 0016](docs/decisions/0016-public-api.md)）
-- [ ] API キーは `kiji_` で始まる十分に長いランダムな文字列にし、DB には SHA-256 のハッシュだけを残す（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] API キーは `kiji_` で始まる十分に長いランダムな文字列にし、DB には SHA-256 のハッシュ（16 進数の小文字）と、一覧で見分けるための先頭の数文字（`kiji_` と 4〜8 文字。DB の CHECK 制約に合わせる）だけを残す（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] 管理画面と管理 API: API キーの発行・一覧・失効（`/api/api-keys`。失効は `DELETE` で、行は残して失効日時を入れる。[ADR 0015](docs/decisions/0015-admin-api.md)）。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）

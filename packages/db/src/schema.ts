@@ -266,3 +266,43 @@ export const mediaUsages = sqliteTable(
     index("media_usages_media_id_idx").on(table.mediaId),
   ],
 );
+
+/**
+ * 公開 API の API キー 1 つ（ADR 0011・0014・0016）。キーの値は発行したときに一度だけ見せ、DB にはハッシュだけを残す。
+ * 失効しても行は消さず、失効日時を入れる（ADR 0015）。MVP では 1 つのキーで全コレクションを読める（範囲と期限は Phase 2）。
+ */
+export const apiKeys = sqliteTable(
+  "api_keys",
+  {
+    // UUID v7（ADR 0014）。作ったときに振り、変えない
+    id: text("id").primaryKey(),
+    // 一覧で用途を見分けるための名前
+    name: text("name").notNull(),
+    // キーの SHA-256 を 16 進数の小文字で持つ。リクエストのキーをハッシュにして、この列で引く（ADR 0016）。
+    // キーそのものが推測できないほど長いので、遅いハッシュ（bcrypt など）や salt は使わない
+    keyHash: text("key_hash").notNull().unique(),
+    // キーの先頭の数文字（`kiji_` と 4〜8 文字）。値を見せられない一覧で、どのキーかを見分けるために持つ
+    keyPrefix: text("key_prefix").notNull(),
+    createdAt: text("created_at").notNull(),
+    // 失効した日時。NULL なら有効
+    revokedAt: text("revoked_at"),
+  },
+  (table) => [
+    check("api_keys_name_check", sql`${table.name} <> ''`),
+    check(
+      "api_keys_key_hash_check",
+      sql`length(${table.keyHash}) = 64 AND ${table.keyHash} NOT GLOB '*[^0-9a-f]*'`,
+    ),
+    // LIKE では `_` が任意の 1 文字になるので、先頭の 5 文字を直接比べる。
+    // 長さは `kiji_` と 4〜8 文字に限る。発行のバグでキー全体が入り、平文のキーが DB に残る（一覧で返る）のを防ぐ
+    check(
+      "api_keys_key_prefix_check",
+      sql`substr(${table.keyPrefix}, 1, 5) = 'kiji_' AND length(${table.keyPrefix}) BETWEEN 9 AND 13`,
+    ),
+    // 日時は形式を固定した ISO 8601 の文字列（ADR 0014）なので、文字列のまま比べられる
+    check(
+      "api_keys_revoked_at_check",
+      sql`${table.revokedAt} IS NULL OR ${table.revokedAt} >= ${table.createdAt}`,
+    ),
+  ],
+);
