@@ -62,6 +62,8 @@ api.<domain>    ────────────────────→ 
 - Workers では OpenNext を挟む必要があり、Payload の弱点（バンドルサイズ、更新時の破損）の原因そのもの
 - API は外部サイトからも呼ばれる本体なので、Route Handlers / Server Actions ではなく Hono で独立させる
 
+管理画面の中は、機能ごとの縦の切り口（`features/`）を中心に、`app`・`routes` → `features` → `@kiji/core`（ドメイン）・`data`（管理 API の呼び出し）→ `shared` の向きにだけ依存させる。`features` 同士は import しない。純粋な計算と副作用を分け、現在時刻は引数で受け取る（Functional Vertical Slice Architecture を参考にした。[ADR 0017](decisions/0017-frontend-structure.md)）
+
 管理画面は Vite + TanStack Router で作り、TanStack Start は使わない（[ADR 0008](decisions/0008-admin-ui-build.md)）。Start の強みは SSR や Server Functions などサーバー側の機能だが、管理画面には要らないため。Server Functions は公開 API に向かず、管理 API と公開 API が 2 系統になりやすい。API はすべて Hono に置く。
 
 ## 移植性（アダプタ方式）

@@ -171,7 +171,8 @@
   > 対応: [ADR 0016](docs/decisions/0016-public-api.md)（2026-12-24 に人間が会話で決定）。`media` をコレクション名の予約語にする。1 件はフィールドを一番上の階層に並べ（microCMS と同じ。システムの項目はフィールドの ID の予約語）、一覧は `{ contents, totalCount, offset, limit }`。API キーは `Authorization: Bearer` で受け取り、`kiji_` で始まるキーの SHA-256 を保存する。CORS は MVP では許可せず、Phase 2 で許可するオリジンの設定を足す。エラーは管理 API と同じ形、日時は UTC。画像は `immutable` でキャッシュさせる。Phase 1・2 のタスクに反映した
 - [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
 - [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
-- [ ] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
+- [x] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
+  > 対応: [ADR 0017](docs/decisions/0017-frontend-structure.md)（2026-12-24 に人間が会話で決定）。人間の指示で Functional Vertical Slice Architecture の記事を参考にし、`app`・`routes`（Application）→ `features`（機能ごと。互いに import しない）→ `@kiji/core`（Domain）・`data`（管理 API と queryOptions）→ `shared` の構成にした。依存のルールは oxlint の `no-restricted-imports` で守る。API の型は Hono の `hc` で共有する。純粋な計算と副作用を分け、現在時刻は引数で受け取る。UI 文言の i18n のライブラリは「多言語とタイムゾーン」で決め、それまでは機能ごとの `messages.ts` に日本語で集める。Phase 1 のタスクに反映した
 - [ ] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
 - [ ] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
 
@@ -236,6 +237,11 @@
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
 - [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
   > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
+- [ ] `src/` を `app/`・`routes/`・`features/`・`data/`・`shared/` に組み替える（今の `main.tsx`・`router.ts`・`query-client.ts` は `app/` に移す）。`@/` のエイリアスを設定する（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] 依存のルールを oxlint の `no-restricted-imports`（ディレクトリごとの overrides）で守る。`features` 同士の import、`features/xxx/index.ts` を通さない import、`@kiji/core/admin`・`@kiji/core/public` の import を禁止する。表しきれないものは `scripts/check-boundaries.sh` に足す（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] `admin-ui` の依存に `hono` を足し、`api-admin` の `AdminApp` の型（`import type`）から `hc` のクライアントを `shared/infrastructure` で作る（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] QueryClient の共通の処理で 401 を受けてページを読み込み直す。エラーの `code` から画面の文言への変換を `shared/lib` に 1 か所で持つ（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] UI 文言は、i18n のライブラリを決めるまで、機能ごとの `messages.ts` に日本語で集める（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
 - [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 
 ### 管理系の認証
