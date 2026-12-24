@@ -9,6 +9,7 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export type { Action, EditorRole } from "./domain/permissions";
 export { actions, can, editorRoles } from "./domain/permissions";
 export { noEditorAuth } from "./infrastructure/no-editor-auth";
