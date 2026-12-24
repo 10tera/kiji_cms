@@ -1,10 +1,10 @@
-// @kiji/core の公開 API。ここから re-export したものだけを、ほかのパッケージから使う。
+// @kiji/core の入口（ADR 0013）。ドメインのモデルとルール、アダプタの部品のインターフェースと、どの環境でも同じ実装。
+// ブラウザでも動くコードだけを置き、管理画面（admin-ui）はこの入口だけを使う。
+// サービスとリポジトリの束は、管理用は `@kiji/core/admin`（src/admin.ts）、公開用は `@kiji/core/public`（src/public.ts）から使う。
 export type {
-  Adapters,
   Auth,
   Clock,
   Editor,
-  PublicAdapters,
   ResponseCache,
   Storage,
   StoredObject,
@@ -17,7 +17,6 @@ export {
   isPlainDateText,
   parsePlainDate,
 } from "./domain/plain-date";
-export type { PublicRepositories, Repositories } from "./domain/repositories";
 export { createUuidV7 } from "./domain/uuid-v7";
 export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";

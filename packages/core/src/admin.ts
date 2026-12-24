@@ -1,0 +1,5 @@
+// @kiji/core/admin の入口（ADR 0013）。管理 API（api-admin）と admin-worker が使う。
+// 管理用のサービスと、それに渡すアダプタ・リポジトリの束を置く。サービスは機能を作るときにここへ足していく。
+// ドメインのモデルとルールは `@kiji/core` から使う。
+export type { Adapters } from "./domain/adapters";
+export type { Repositories } from "./domain/repositories";

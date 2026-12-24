@@ -1,4 +1,5 @@
-import type { PublicRepositories, Repositories } from "@kiji/core";
+import type { Repositories } from "@kiji/core/admin";
+import type { PublicRepositories } from "@kiji/core/public";
 import type { Database } from "./database";
 
 /**

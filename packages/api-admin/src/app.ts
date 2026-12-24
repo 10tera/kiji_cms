@@ -1,4 +1,5 @@
-import type { Adapters, Editor } from "@kiji/core";
+import type { Editor } from "@kiji/core";
+import type { Adapters } from "@kiji/core/admin";
 import { Hono } from "hono";
 
 export interface AdminEnv {

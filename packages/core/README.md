@@ -4,7 +4,11 @@ kiji のドメインロジック（スキーマ定義、コンテンツ操作、
 
 - Cloudflare 固有の API（`D1Database`、`env.DB` など）には触れない。アダプタのインターフェース越しに使う。`scripts/check-boundaries.sh` でチェックする
 - 以前の `backend/src` の層構造（domain / application / infrastructure / presentation）は、このパッケージと各 API パッケージに引き継ぐ。各層をどのパッケージに置くかは、中身を足すときに決める
-- 公開する API は `src/index.ts` から re-export し、`package.json` の `exports` に載せる
+- 入口は 3 つ（[ADR 0013](../../docs/decisions/0013-backend-structure.md)）。ほかのパッケージは、ここから re-export したものだけを使う
+  - `@kiji/core`（`src/index.ts`）: ドメインのモデルとルール、アダプタの部品のインターフェースと、どの環境でも同じ実装。ブラウザでも動くものだけを置き、管理画面はこの入口だけを使う
+  - `@kiji/core/admin`（`src/admin.ts`）: 管理用のサービスと、それに渡す `Adapters`・`Repositories`
+  - `@kiji/core/public`（`src/public.ts`）: 公開用の読み取りサービスと、それに渡す `PublicAdapters`・`PublicRepositories`
+  - `api-public` は `@kiji/core/public` だけを使い、使うドメインのものは `src/public.ts` から re-export する。`api-admin` には同じ縛りがなく、ドメインのものは `@kiji/core` から使う
 
 ## 中身
 

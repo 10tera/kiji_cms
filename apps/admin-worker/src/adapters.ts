@@ -4,7 +4,8 @@ import {
   createR2Storage,
   withLocalDevAuth,
 } from "@kiji/adapter-cloudflare";
-import { type Adapters, noOpResponseCache, systemClock } from "@kiji/core";
+import { noOpResponseCache, systemClock } from "@kiji/core";
+import type { Adapters } from "@kiji/core/admin";
 
 /** wrangler.jsonc のバインディングと vars、.dev.vars の値 */
 export interface Env {

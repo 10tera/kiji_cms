@@ -5,10 +5,10 @@ import {
 import {
   noEditorAuth,
   noOpResponseCache,
-  type PublicAdapters,
   readOnlyStorage,
   systemClock,
 } from "@kiji/core";
+import type { PublicAdapters } from "@kiji/core/public";
 
 /** wrangler.jsonc のバインディング */
 export interface Env {

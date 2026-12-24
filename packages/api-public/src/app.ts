@@ -1,4 +1,4 @@
-import type { PublicAdapters } from "@kiji/core";
+import type { PublicAdapters } from "@kiji/core/public";
 import { Hono } from "hono";
 
 export interface PublicEnv {

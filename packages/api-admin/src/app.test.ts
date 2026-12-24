@@ -1,4 +1,5 @@
-import type { Adapters, Auth, Editor } from "@kiji/core";
+import type { Auth, Editor } from "@kiji/core";
+import type { Adapters } from "@kiji/core/admin";
 import { describe, expect, it, vi } from "vitest";
 import { createAdminApp } from "./app";
 

@@ -1,4 +1,4 @@
-import type { PublicAdapters } from "@kiji/core";
+import type { PublicAdapters } from "@kiji/core/public";
 import { describe, expect, it } from "vitest";
 import { createPublicApp } from "./app";
 
