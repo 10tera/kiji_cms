@@ -13,7 +13,8 @@ const MIGRATIONS_FOLDER = fileURLToPath(
 export type TestDatabase = LibSQLDatabase<typeof schema>;
 
 /**
- * メモリ上の libSQL に `migrations/` の全マイグレーションを当てた DB を作る。呼ぶたびに空の別の DB になる。
+ * メモリ上の libSQL に `migrations/` の全マイグレーションを当てた DB を作る。呼ぶたびに別の DB になる。
+ * 行はマイグレーションで入るもの（設定の既定値）だけで、本番の D1 にマイグレーションを当てた直後と同じ状態から始まる。
  * 外部キーの制約を有効にする（D1 は既定で有効だが、SQLite は既定で無効なので、そろえないと D1 との挙動がずれる）。
  * テストが終わったら `close()` で閉じる。
  */

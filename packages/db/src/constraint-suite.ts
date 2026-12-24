@@ -20,6 +20,22 @@ export interface OpenedConstraintTestDatabase {
   close?: () => void;
 }
 
+/**
+ * マイグレーションで作るテーブルを、外部キーの子から順に並べたもの（ON DELETE RESTRICT に当たらずに消せる順）。
+ * `open` は行のない DB を返す約束なので、マイグレーションで入る行（設定の既定値など）は、呼ぶ側がこの順に消す。
+ * 全テーブルを含むことは、D1 のテスト（schema-constraints.workerd.test.ts）で sqlite_master と比べて確かめる
+ */
+export const TABLES_IN_DELETE_ORDER = [
+  "media_usages",
+  "content_locales",
+  "contents",
+  "media",
+  "api_keys",
+  "settings",
+  "collections",
+  "editors",
+] as const;
+
 const T1 = "2026-12-24T00:00:00.000Z";
 const T2 = "2026-12-25T00:00:00.000Z";
 const HASH = "a".repeat(64);

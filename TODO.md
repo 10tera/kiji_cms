@@ -232,7 +232,8 @@
 - [ ] `wrangler d1 create kiji-cms` で D1 を作成し、両 Worker の `wrangler.jsonc` に同じ `database_id` を設定する
 - [x] `pnpm db:generate` でマイグレーションファイルを生成する
   > 対応: 楽観ロックのトリガー（「DB 設計」）をマイグレーションに書くために前倒しした。`packages/db/migrations/0000_initial.sql` に MVP の 8 つのテーブルを生成した（D1 の作成と適用はしていない）。生成し直すたびに書き換わる `migrations/meta/` は oxfmt の対象から外した。以後スキーマを変えたら、差分のマイグレーションを足す
-- [ ] `settings` の既定値の行（`locales` = `["ja"]`・`defaultLocale` = `"ja"`・`timeZone` = `"Asia/Tokyo"`）を入れるマイグレーションを書く（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [x] `settings` の既定値の行（`locales` = `["ja"]`・`defaultLocale` = `"ja"`・`timeZone` = `"Asia/Tokyo"`）を入れるマイグレーションを書く（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  > 対応: `pnpm db:generate --custom --name seed_default_settings` で `packages/db/migrations/0002_seed_default_settings.sql` を作り、3 行を入れる SQL を書いた。`updated_at` は `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')` で、保存する日時の形（ミリ秒 3 桁・末尾 Z）にそろえた。`createTestDatabase()` の DB にはこの 3 行が入るようになったので、行が入っていて値と日時の形が正しいことを `testing.test.ts` で確かめ、D1 でも、このマイグレーションの SQL を実行し直して同じことを確かめる（当て済みのマイグレーションは飛ばされ、ほかのテストが行を消していることもあるため）。行のない DB を前提にする制約のテストでは、消すテーブルの一覧（`TABLES_IN_DELETE_ORDER`）を `constraint-suite.ts` にまとめ、libSQL でも D1 と同じく全テーブルの行を消すようにした
 - [ ] ローカル D1 にマイグレーションを適用する
   > メモ: ルートに wrangler の設定がなくなったので、`apps/admin-worker` で実行するか `--config apps/admin-worker/wrangler.jsonc` を付ける。ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできるので、admin-worker に適用しても public-worker には反映されない。両方で同じローカル D1 を使うには `--persist-to` などで保存先をそろえる
 - [ ] `wrangler types` で型を再生成する

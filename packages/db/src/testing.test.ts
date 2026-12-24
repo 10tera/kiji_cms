@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { collections, editors } from "./schema";
+import { collections, editors, settings } from "./schema";
 import { createTestDatabase, type TestDatabase } from "./testing";
 
 describe("createTestDatabase", () => {
@@ -43,7 +43,7 @@ describe("createTestDatabase", () => {
     expect(row?.foreign_keys).toBe(1);
   });
 
-  it("呼ぶたびに空の別の DB になる", async () => {
+  it("呼ぶたびに別の DB になる", async () => {
     const first = await createTestDatabase();
     const second = await createTestDatabase();
     try {
@@ -59,6 +59,22 @@ describe("createTestDatabase", () => {
     } finally {
       first.close();
       second.close();
+    }
+  });
+
+  it("マイグレーションで設定の既定値の行が入る（ADR 0018）", async () => {
+    const db = await open();
+    const rows = await db.select().from(settings).orderBy(settings.key);
+    expect(rows.map(({ key, value }) => [key, value])).toEqual([
+      ["defaultLocale", "ja"],
+      ["locales", ["ja"]],
+      ["timeZone", "Asia/Tokyo"],
+    ]);
+    // 更新日時は保存する日時の形（UTC・ミリ秒 3 桁・末尾 Z）でなければならない
+    for (const { updatedAt } of rows) {
+      expect(updatedAt).toMatch(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+      );
     }
   });
 
