@@ -5,5 +5,8 @@ declare namespace Cloudflare {
   interface Env {
     DB: D1Database;
     MEDIA: R2Bucket;
+    /** packages/db/migrations のマイグレーション。DB の制約のテストで applyD1Migrations に渡す */
+    // `cloudflare:test` の D1Migration と同じ形。このファイルを import のないグローバルな宣言のままにするため、形を直接書く
+    TEST_MIGRATIONS: { name: string; queries: string[] }[];
   }
 }

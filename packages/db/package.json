@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/schema.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./testing/constraints": "./src/constraint-suite.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

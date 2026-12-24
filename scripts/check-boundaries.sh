@@ -45,21 +45,32 @@ if [ -d packages/api-public ]; then
   fi
 fi
 
-# テスト用の DB（@kiji/db/testing）をテスト以外から import していないか（ADR 0019）
-# Node 専用の @libsql/client を使うので、Worker などの本番のコードに入ると、ビルドやデプロイのときに初めて壊れる
+# テスト用の DB と制約のテスト（@kiji/db/testing・@kiji/db/testing/constraints）をテスト以外から import していないか（ADR 0019）
+# Node 専用の @libsql/client や vitest を使うので、Worker などの本番のコードに入ると、ビルドやデプロイのときに初めて壊れる
 testing_dirs=()
 for d in packages apps; do
   [ -d "$d" ] && testing_dirs+=("$d")
 done
 if [ ${#testing_dirs[@]} -gt 0 ]; then
-  if hits=$(grep -rnE 'from ["'\'']@kiji/db/testing["'\'']' "${testing_dirs[@]}" \
+  if hits=$(grep -rnE 'from ["'\'']@kiji/db/testing(/[^"'\'']*)?["'\'']' "${testing_dirs[@]}" \
       --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
       --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null); then
-    ng "テスト以外のコードが @kiji/db/testing を import しています（テスト用の DB は *.test.ts からだけ使う）"
+    ng "テスト以外のコードが @kiji/db/testing を import しています（テスト用のものは *.test.ts からだけ使う）"
     echo "$hits"
     failed=1
   else
     ok "@kiji/db/testing はテストからだけ使われています"
+  fi
+
+  # cloudflare:test は @cloudflare/vitest-plugin がテストの実行中にだけ用意するモジュールで、本番の Worker では解決できない
+  if hits=$(grep -rnE 'from ["'\'']cloudflare:test["'\'']' "${testing_dirs[@]}" \
+      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
+      --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null); then
+    ng "テスト以外のコードが cloudflare:test を import しています（*.test.ts からだけ使う）"
+    echo "$hits"
+    failed=1
+  else
+    ok "cloudflare:test はテストからだけ使われています"
   fi
 fi
 

@@ -1,0 +1,608 @@
+// DB の制約（CHECK・一意・外部キー・トリガー）のテストの中身（ADR 0014・0019）。D1（workerd）と libSQL（Node）の
+// 両方で同じテストを流すために、DB を開く関数を受け取る形にしてある。呼ぶ側は次の 2 つ。
+// - libSQL: packages/db/src/constraints.test.ts
+// - D1: packages/adapter-cloudflare/src/schema-constraints.workerd.test.ts
+// 型の上では入れられない値（CHECK で弾くべき値）を入れるので、クエリビルダーではなく SQL の文字列で書く。
+import { sql } from "drizzle-orm";
+import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
+import { afterEach, describe, expect, it } from "vitest";
+import type * as schema from "./schema";
+
+export type ConstraintTestDatabase = BaseSQLiteDatabase<
+  "async",
+  unknown,
+  typeof schema
+>;
+
+/** 開いた DB。`close` は、使い終わったら閉じる必要がある DB（libSQL）だけが持つ */
+export interface OpenedConstraintTestDatabase {
+  db: ConstraintTestDatabase;
+  close?: () => void;
+}
+
+const T1 = "2026-12-24T00:00:00.000Z";
+const T2 = "2026-12-25T00:00:00.000Z";
+const HASH = "a".repeat(64);
+
+// 各テストで使う行の SQL。外部キーの親（editors・collections）から順に入れる
+const editor = (id = "e1", authId = "sub-1") =>
+  `INSERT INTO editors (id, auth_id, email, role, created_at) VALUES ('${id}', '${authId}', 'a@example.com', 'admin', '${T1}')`;
+const collection = (id = "c1", collectionName = "blogs", kind = "list") =>
+  `INSERT INTO collections (id, name, label, kind, fields, created_at, updated_at) VALUES ('${id}', '${collectionName}', 'ラベル', '${kind}', '[]', '${T1}', '${T1}')`;
+const content = (id = "a1", slug: string | null = "first") =>
+  `INSERT INTO contents (id, collection_id, slug, created_at, created_by) VALUES ('${id}', 'c1', ${slug === null ? "NULL" : `'${slug}'`}, '${T1}', 'e1')`;
+const contentLocale = (locale = "ja", contentId = "a1", updatedBy = "e1") =>
+  `INSERT INTO content_locales (content_id, locale, draft_data, updated_at, updated_by) VALUES ('${contentId}', '${locale}', '{}', '${T1}', '${updatedBy}')`;
+const media = (id = "m1", key = "k1.webp") =>
+  `INSERT INTO media (id, key, filename, content_type, size, width, height, created_at, created_by) VALUES ('${id}', '${key}', 'a.webp', 'image/webp', 100, 10, 20, '${T1}', 'e1')`;
+const mediaUsage = (contentId = "a1", mediaId = "m1") =>
+  `INSERT INTO media_usages (content_id, media_id) VALUES ('${contentId}', '${mediaId}')`;
+/** `values` は (key, filename, content_type, size, width, height) */
+const mediaWith = (values: string) =>
+  `INSERT INTO media (id, key, filename, content_type, size, width, height, created_at, created_by) VALUES ('m1', ${values}, '${T1}', 'e1')`;
+/** `values` は (name, key_hash, key_prefix, created_at, revoked_at) */
+const apiKey = (id: string, values: string) =>
+  `INSERT INTO api_keys (id, name, key_hash, key_prefix, created_at, revoked_at) VALUES ('${id}', ${values})`;
+
+/**
+ * 失敗するはずの操作を実行し、エラーのメッセージを返す（Drizzle が包んだ元のエラーのメッセージも含める）。
+ * テストでは `expect(await rejection(...)).toMatch(/CHECK constraint failed: .../)` のように、どの制約で弾かれたかまで確かめる
+ */
+async function rejection(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    return messagesOf(error).join("\n");
+  }
+  return "（エラーにならなかった）";
+}
+
+/** エラーと、その原因（`cause`）をたどったメッセージの一覧。Drizzle はドライバーのエラーを `cause` に包んで投げる */
+function messagesOf(error: unknown): string[] {
+  const messages: string[] = [];
+  let current: unknown = error;
+  while (current instanceof Error) {
+    messages.push(current.message);
+    current = current.cause;
+  }
+  return messages;
+}
+
+/**
+ * 全マイグレーションを当てた DB で、制約が効くことを確かめる。
+ * `open` はテストごとに呼ぶので、毎回まだ行のない DB を返す
+ */
+export function describeSchemaConstraints(
+  name: string,
+  open: () => Promise<OpenedConstraintTestDatabase>,
+): void {
+  describe(`DB の制約（${name}）`, () => {
+    let opened: OpenedConstraintTestDatabase | undefined;
+
+    afterEach(() => {
+      opened?.close?.();
+      opened = undefined;
+    });
+
+    /** DB を開き、SQL を実行する `run` と、行数を数える `count` を返す。`rows` の SQL を先に入れておく */
+    async function setup(...rows: string[]) {
+      opened = await open();
+      const { db } = opened;
+      const run = (query: string) => db.run(sql.raw(query));
+      const count = async (table: string) => {
+        const result = await db.all<{ n: number }>(
+          sql.raw(`SELECT count(*) AS n FROM ${table}`),
+        );
+        return result[0]?.n;
+      };
+      for (const row of rows) {
+        await run(row);
+      }
+      return { run, count };
+    }
+
+    /** 編集者・コレクション・記事・ロケールごとの中身が 1 つずつある DB */
+    const withContent = () =>
+      setup(editor(), collection(), content(), contentLocale());
+    /** さらに、記事がメディアを 1 つ使っている DB */
+    const withUsage = () =>
+      setup(
+        editor(),
+        collection(),
+        content(),
+        contentLocale(),
+        media(),
+        mediaUsage(),
+      );
+
+    describe("collections", () => {
+      it("正しい行は入る", async () => {
+        const { run, count } = await setup();
+        await run(collection("c1", "blogs", "list"));
+        await run(collection("c2", "about", "object"));
+        expect(await count("collections")).toBe(2);
+      });
+
+      it("kind は list と object に限る", async () => {
+        const { run } = await setup();
+        expect(
+          await rejection(run(collection("c1", "blogs", "other"))),
+        ).toMatch(/CHECK constraint failed: collections_kind_check/);
+      });
+
+      it.each([["{}"], ['"x"'], ["not json"]])(
+        "fields は JSON の配列に限る（%s を弾く）",
+        async (fields) => {
+          const { run } = await setup();
+          const query = `INSERT INTO collections (id, name, label, kind, fields, created_at, updated_at) VALUES ('c1', 'blogs', 'ラベル', 'list', '${fields}', '${T1}', '${T1}')`;
+          expect(await rejection(run(query))).toMatch(
+            /CHECK constraint failed: collections_fields_check/,
+          );
+        },
+      );
+
+      it("name は一意", async () => {
+        const { run } = await setup(collection("c1", "blogs"));
+        expect(await rejection(run(collection("c2", "blogs")))).toMatch(
+          /UNIQUE constraint failed: collections\.name/,
+        );
+      });
+    });
+
+    describe("contents", () => {
+      it("スラッグは空の文字列にならない", async () => {
+        const { run } = await setup(editor(), collection());
+        expect(await rejection(run(content("a1", "")))).toMatch(
+          /CHECK constraint failed: contents_slug_check/,
+        );
+      });
+
+      it("スラッグはコレクションの中で一意", async () => {
+        const { run } = await setup(
+          editor(),
+          collection(),
+          content("a1", "same"),
+        );
+        expect(await rejection(run(content("a2", "same")))).toMatch(
+          /UNIQUE constraint failed: contents\.collection_id, contents\.slug/,
+        );
+      });
+
+      it("スラッグのない行はコレクションごとに 1 つだけ", async () => {
+        const { run } = await setup(
+          editor(),
+          collection(),
+          content("a1", null),
+        );
+        expect(await rejection(run(content("a2", null)))).toMatch(
+          /UNIQUE constraint failed: contents\.collection_id(?!,)/,
+        );
+      });
+
+      it("collection_id はあるコレクションを指す", async () => {
+        const { run } = await setup(editor());
+        expect(await rejection(run(content()))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+      });
+
+      it("コレクションを消すと、記事とロケールごとの中身も消える", async () => {
+        const { run, count } = await withContent();
+        await run("DELETE FROM collections WHERE id = 'c1'");
+        expect(await count("contents")).toBe(0);
+        expect(await count("content_locales")).toBe(0);
+      });
+    });
+
+    describe("content_locales", () => {
+      it("content_id と locale の組は一意", async () => {
+        const { run } = await withContent();
+        expect(await rejection(run(contentLocale("ja")))).toMatch(
+          /UNIQUE constraint failed: content_locales\.content_id, content_locales\.locale/,
+        );
+      });
+
+      it("locale は空の文字列にならない", async () => {
+        const { run } = await withContent();
+        expect(await rejection(run(contentLocale("")))).toMatch(
+          /CHECK constraint failed: content_locales_locale_check/,
+        );
+      });
+
+      it("下書きと公開中の中身のどちらかは必要", async () => {
+        const { run } = await withContent();
+        const query = `INSERT INTO content_locales (content_id, locale, updated_at, updated_by) VALUES ('a1', 'en', '${T1}', 'e1')`;
+        expect(await rejection(run(query))).toMatch(
+          /CHECK constraint failed: content_locales_data_presence_check/,
+        );
+      });
+
+      it.each([["[]"], ["not json"]])(
+        "draft_data は JSON のオブジェクトに限る（%s を弾く）",
+        async (value) => {
+          const { run } = await withContent();
+          const query = `INSERT INTO content_locales (content_id, locale, draft_data, updated_at, updated_by) VALUES ('a1', 'en', '${value}', '${T1}', 'e1')`;
+          expect(await rejection(run(query))).toMatch(
+            /CHECK constraint failed: content_locales_draft_data_check/,
+          );
+        },
+      );
+
+      it.each([['"x"'], ["[]"], ["not json"]])(
+        "published_data は JSON のオブジェクトに限る（%s を弾く）",
+        async (value) => {
+          const { run } = await withContent();
+          const query = `INSERT INTO content_locales (content_id, locale, published_data, updated_at, updated_by, published_at, revised_at) VALUES ('a1', 'en', '${value}', '${T1}', 'e1', '${T1}', '${T1}')`;
+          expect(await rejection(run(query))).toMatch(
+            /CHECK constraint failed: content_locales_published_data_check/,
+          );
+        },
+      );
+
+      it.each([
+        ["どちらもない", "NULL, NULL"],
+        ["公開日時だけある", `'${T1}', NULL`],
+        ["改訂日時だけある", `NULL, '${T1}'`],
+      ])(
+        "公開中なら公開日時と改訂日時がある（%s 行を弾く）",
+        async (_, dates) => {
+          const { run } = await withContent();
+          const query = `INSERT INTO content_locales (content_id, locale, published_data, updated_at, updated_by, published_at, revised_at) VALUES ('a1', 'en', '{}', '${T1}', 'e1', ${dates})`;
+          expect(await rejection(run(query))).toMatch(
+            /CHECK constraint failed: content_locales_published_dates_check/,
+          );
+        },
+      );
+
+      it("content_id はある記事を指し、記事を消すと消える", async () => {
+        const { run, count } = await withContent();
+        expect(await rejection(run(contentLocale("ja", "zz")))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+        await run("DELETE FROM contents WHERE id = 'a1'");
+        expect(await count("content_locales")).toBe(0);
+      });
+    });
+
+    describe("楽観ロックのトリガー", () => {
+      it("content_locales は版を 1 つ進めた更新だけを通す", async () => {
+        const { run } = await withContent();
+        const update = (set: string) =>
+          run(
+            `UPDATE content_locales SET ${set} WHERE content_id = 'a1' AND locale = 'ja'`,
+          );
+        await update(`draft_data = '{"t":1}', version = 2`);
+        // 版が古い（ほかの保存で 2 に進んだあとに、1 を読んだ人が 2 を書く）
+        expect(await rejection(update("version = 2"))).toMatch(
+          /version_conflict/,
+        );
+        // 版を進め忘れた
+        expect(await rejection(update(`draft_data = '{"t":2}'`))).toMatch(
+          /version_conflict/,
+        );
+        // 2 つ進めた
+        expect(await rejection(update("version = 4"))).toMatch(
+          /version_conflict/,
+        );
+      });
+
+      it("collections は版を 1 つ進めた更新だけを通す", async () => {
+        const { run } = await setup(collection());
+        const update = (set: string) =>
+          run(`UPDATE collections SET ${set} WHERE id = 'c1'`);
+        await update("label = 'ブログ', version = 2");
+        expect(await rejection(update("version = 2"))).toMatch(
+          /version_conflict/,
+        );
+        expect(await rejection(update("label = 'x'"))).toMatch(
+          /version_conflict/,
+        );
+        expect(await rejection(update("version = 4"))).toMatch(
+          /version_conflict/,
+        );
+      });
+    });
+
+    describe("settings", () => {
+      it("既定値の形の行は入る", async () => {
+        const { run, count } = await setup();
+        await run(
+          `INSERT INTO settings (key, value, updated_at) VALUES ('locales', '["ja"]', '${T1}'), ('defaultLocale', '"ja"', '${T1}'), ('timeZone', '"Asia/Tokyo"', '${T1}')`,
+        );
+        expect(await count("settings")).toBe(3);
+      });
+
+      it.each([
+        [
+          "キーの重複",
+          "('k', '1', 'x'), ('k', '2', 'x')",
+          /UNIQUE constraint failed: settings\.key/,
+        ],
+        [
+          "空のキー",
+          "('', '1', 'x')",
+          /CHECK constraint failed: settings_key_check/,
+        ],
+        [
+          "JSON でない値",
+          "('k', 'Asia/Tokyo', 'x')",
+          /CHECK constraint failed: settings_value_check/,
+        ],
+        [
+          "JSON の null",
+          "('k', 'null', 'x')",
+          /CHECK constraint failed: settings_value_check/,
+        ],
+      ])("%s を弾く", async (_, values, pattern) => {
+        const { run } = await setup();
+        const query = `INSERT INTO settings (key, value, updated_at) VALUES ${values}`;
+        expect(await rejection(run(query))).toMatch(pattern);
+      });
+    });
+
+    describe("media", () => {
+      it("key は一意", async () => {
+        const { run } = await setup(editor(), media("m1", "same"));
+        expect(await rejection(run(media("m2", "same")))).toMatch(
+          /UNIQUE constraint failed: media\.key/,
+        );
+      });
+
+      it.each([
+        ["空の key", "'', 'a', 'image/png', 1, 1, 1", "media_key_check"],
+        [
+          "空のファイル名",
+          "'k', '', 'image/png', 1, 1, 1",
+          "media_filename_check",
+        ],
+        ["空の種類", "'k', 'a', '', 1, 1, 1", "media_content_type_check"],
+        ["サイズが 0", "'k', 'a', 'image/png', 0, 1, 1", "media_size_check"],
+        [
+          "サイズが文字列",
+          "'k', 'a', 'image/png', 'abc', 1, 1",
+          "media_size_check",
+        ],
+        [
+          "サイズが小数",
+          "'k', 'a', 'image/png', 1.5, 1, 1",
+          "media_size_check",
+        ],
+        ["幅が 0", "'k', 'a', 'image/png', 1, 0, 1", "media_dimensions_check"],
+        [
+          "幅が文字列",
+          "'k', 'a', 'image/png', 1, 'abc', 1",
+          "media_dimensions_check",
+        ],
+        [
+          "幅が小数",
+          "'k', 'a', 'image/png', 1, 1.5, 1",
+          "media_dimensions_check",
+        ],
+        [
+          "高さが 0",
+          "'k', 'a', 'image/png', 1, 1, 0",
+          "media_dimensions_check",
+        ],
+        [
+          "高さが文字列",
+          "'k', 'a', 'image/png', 1, 1, 'abc'",
+          "media_dimensions_check",
+        ],
+        [
+          "高さが小数",
+          "'k', 'a', 'image/png', 1, 1, 2.5",
+          "media_dimensions_check",
+        ],
+      ])("%s を弾く", async (_, values, check) => {
+        const { run } = await setup(editor());
+        expect(await rejection(run(mediaWith(values)))).toMatch(
+          new RegExp(`CHECK constraint failed: ${check}`),
+        );
+      });
+    });
+
+    describe("media_usages", () => {
+      it("組は一意", async () => {
+        const { run } = await withUsage();
+        expect(await rejection(run(mediaUsage("a1", "m1")))).toMatch(
+          /UNIQUE constraint failed: media_usages\.content_id, media_usages\.media_id/,
+        );
+      });
+
+      it("ない記事やメディアは指せない", async () => {
+        const { run } = await withUsage();
+        expect(await rejection(run(mediaUsage("zz", "m1")))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+        expect(await rejection(run(mediaUsage("a1", "zz")))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+      });
+
+      it("使われているメディアは消せず、記事を消すと組が消えて消せるようになる", async () => {
+        const { run, count } = await withUsage();
+        expect(
+          await rejection(run("DELETE FROM media WHERE id = 'm1'")),
+        ).toMatch(/FOREIGN KEY constraint failed/);
+        await run("DELETE FROM contents WHERE id = 'a1'");
+        expect(await count("media_usages")).toBe(0);
+        await run("DELETE FROM media WHERE id = 'm1'");
+        expect(await count("media")).toBe(0);
+      });
+
+      it("コレクションを消すと、記事を通して組も消える", async () => {
+        const { run, count } = await withUsage();
+        await run("DELETE FROM collections WHERE id = 'c1'");
+        expect(await count("media_usages")).toBe(0);
+      });
+    });
+
+    describe("editors", () => {
+      it("auth_id は一意（メールアドレスは重なってよい）", async () => {
+        const { run, count } = await setup(
+          editor("e1", "sub-1"),
+          editor("e2", "sub-2"),
+        );
+        expect(await count("editors")).toBe(2);
+        expect(await rejection(run(editor("e3", "sub-1")))).toMatch(
+          /UNIQUE constraint failed: editors\.auth_id/,
+        );
+      });
+
+      it.each([
+        [
+          "空の auth_id",
+          "'', 'a@example.com', 'admin'",
+          "editors_auth_id_check",
+        ],
+        ["空のメールアドレス", "'s', '', 'admin'", "editors_email_check"],
+        [
+          "決まっていない役割",
+          "'s', 'a@example.com', 'owner'",
+          "editors_role_check",
+        ],
+      ])("%s を弾く", async (_, values, check) => {
+        const { run } = await setup();
+        const query = `INSERT INTO editors (id, auth_id, email, role, created_at) VALUES ('e1', ${values}, '${T1}')`;
+        expect(await rejection(run(query))).toMatch(
+          new RegExp(`CHECK constraint failed: ${check}`),
+        );
+      });
+
+      it("作成者・更新者の列はある編集者を指す", async () => {
+        const { run } = await setup(collection());
+        expect(await rejection(run(content()))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+        expect(await rejection(run(media()))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+        await run(editor());
+        await run(content());
+        expect(await rejection(run(contentLocale("ja", "a1", "zz")))).toMatch(
+          /FOREIGN KEY constraint failed/,
+        );
+      });
+
+      // 列ごとに、その列からだけ参照される編集者を作る。1 人が複数の列から参照されていると、
+      // どれか 1 列が RESTRICT でなくなっても、残りの列のおかげでテストが通ってしまうため
+      it.each([
+        [
+          "contents.created_by",
+          [editor("e1"), editor("e2", "sub-2"), collection(), content()],
+          "e1",
+        ],
+        [
+          "content_locales.updated_by",
+          [
+            editor("e1"),
+            editor("e2", "sub-2"),
+            collection(),
+            content(),
+            contentLocale("ja", "a1", "e2"),
+          ],
+          "e2",
+        ],
+        ["media.created_by", [editor("e1"), media()], "e1"],
+      ])("%s から参照されている編集者は消せない", async (_, rows, editorId) => {
+        const { run, count } = await setup(...rows);
+        const before = await count("editors");
+        expect(
+          await rejection(run(`DELETE FROM editors WHERE id = '${editorId}'`)),
+        ).toMatch(/FOREIGN KEY constraint failed/);
+        expect(await count("editors")).toBe(before);
+      });
+    });
+
+    describe("api_keys", () => {
+      it("正しい行は入る（失効日時は作成日時と同じか後）", async () => {
+        const { run, count } = await setup();
+        await run(
+          apiKey("k1", `'サイト', '${HASH}', 'kiji_ab12', '${T1}', NULL`),
+        );
+        await run(
+          apiKey(
+            "k2",
+            `'サイト', '${"b".repeat(64)}', 'kiji_abcdefgh', '${T1}', '${T1}'`,
+          ),
+        );
+        await run(
+          apiKey(
+            "k3",
+            `'サイト', '${"c".repeat(64)}', 'kiji_ab12', '${T1}', '${T2}'`,
+          ),
+        );
+        expect(await count("api_keys")).toBe(3);
+      });
+
+      it("key_hash は一意", async () => {
+        const { run } = await setup(
+          apiKey("k1", `'a', '${HASH}', 'kiji_ab12', '${T1}', NULL`),
+        );
+        expect(
+          await rejection(
+            run(apiKey("k2", `'b', '${HASH}', 'kiji_cd34', '${T1}', NULL`)),
+          ),
+        ).toMatch(/UNIQUE constraint failed: api_keys\.key_hash/);
+      });
+
+      it.each([
+        [
+          "63 文字のハッシュ",
+          `'a', '${"a".repeat(63)}', 'kiji_ab12', '${T1}', NULL`,
+          "api_keys_key_hash_check",
+        ],
+        [
+          "65 文字のハッシュ",
+          `'a', '${"a".repeat(65)}', 'kiji_ab12', '${T1}', NULL`,
+          "api_keys_key_hash_check",
+        ],
+        [
+          "大文字を含むハッシュ",
+          `'a', '${"A".repeat(64)}', 'kiji_ab12', '${T1}', NULL`,
+          "api_keys_key_hash_check",
+        ],
+        [
+          "16 進数でないハッシュ",
+          `'a', '${"g".repeat(64)}', 'kiji_ab12', '${T1}', NULL`,
+          "api_keys_key_hash_check",
+        ],
+        [
+          "kiji_ だけの先頭",
+          `'a', '${HASH}', 'kiji_', '${T1}', NULL`,
+          "api_keys_key_prefix_check",
+        ],
+        [
+          "短すぎる先頭",
+          `'a', '${HASH}', 'kiji_abc', '${T1}', NULL`,
+          "api_keys_key_prefix_check",
+        ],
+        [
+          "長すぎる先頭",
+          `'a', '${HASH}', 'kiji_abcdefghi', '${T1}', NULL`,
+          "api_keys_key_prefix_check",
+        ],
+        [
+          "kiji_ で始まらない先頭",
+          `'a', '${HASH}', 'kijiXab12', '${T1}', NULL`,
+          "api_keys_key_prefix_check",
+        ],
+        [
+          "空の名前",
+          `'', '${HASH}', 'kiji_ab12', '${T1}', NULL`,
+          "api_keys_name_check",
+        ],
+        [
+          "作成日時より前の失効日時",
+          `'a', '${HASH}', 'kiji_ab12', '${T2}', '${T1}'`,
+          "api_keys_revoked_at_check",
+        ],
+      ])("%s を弾く", async (_, values, check) => {
+        const { run } = await setup();
+        expect(await rejection(run(apiKey("k1", values)))).toMatch(
+          new RegExp(`CHECK constraint failed: ${check}`),
+        );
+      });
+    });
+  });
+}

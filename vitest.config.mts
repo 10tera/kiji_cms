@@ -1,7 +1,7 @@
 // ルートの package.json は "type": "module" ではないので、
 // ESM 専用の @cloudflare/vitest-plugin を読み込めるように .mts にしている
 
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 // Workers ランタイム（workerd）上で動かすテストのファイル名。Node 上のテストとはファイル名で分ける
@@ -26,6 +26,10 @@ function workerdProject(app: string, bindings: Record<string, string> = {}) {
   };
 }
 
+// DB の制約のテストを D1 でも流すために、本番と同じマイグレーションを Node の側で読み、workerd のテストに渡す（ADR 0019）。
+// テストの側で applyD1Migrations(env.DB, env.TEST_MIGRATIONS) を呼んで当てる
+const migrations = await readD1Migrations("./packages/db/migrations");
+
 /**
  * packages/adapter-cloudflare を workerd で動かすプロジェクト。wrangler.jsonc を持たないパッケージなので、
  * バインディングと compatibility_date を Miniflare のオプションで渡す（apps/* の wrangler.jsonc とそろえる）
@@ -38,6 +42,7 @@ const adapterCloudflareProject = {
         compatibilityDate: "2026-12-01",
         d1Databases: ["DB"],
         r2Buckets: ["MEDIA"],
+        bindings: { TEST_MIGRATIONS: migrations },
       },
     }),
   ],
