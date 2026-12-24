@@ -157,7 +157,8 @@
 
 - [x] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
   > 対応: [ADR 0010](docs/decisions/0010-overview.md)（2026-12-24 に人間が会話で決定）。コレクションはリスト形式とオブジェクト形式の両方、コンテンツの ID は内部の UUID（変えない）と公開 API で使うスラッグ（変えられる）の 2 層、MVP にメディア一覧の画面を入れる、画像は public-worker の `/v1/media/:key` から API キーなしで配信する。Phase 1 のタスクに反映した
-- [ ] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
+- [x] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
+  > 対応: [ADR 0011](docs/decisions/0011-domain-model.md)（2026-12-24 に人間が会話で決定）。公開中の中身と下書きの中身を別に持つ。必須は公開するときに確かめ、公開中の記事と食い違うスキーマの変更は保存するときに拒否する（必須のフィールドを足すときは既定値を決める）。コレクションの名前は変えられるが、フィールドの ID・種類とコレクションの形式は変えられない。フィールドの種類は 7 つ。画像の alt は画像のフィールドに保存する。編集者は Access を通った人を自動で登録する。日時は作成・更新・公開（初回）・改訂（最終）の 4 つ。Phase 1・2 のタスクに反映した
 - [ ] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか（2026-12-24 に人間が希望を表明。architecture.md では今は「正式サポートは Cloudflare のみ」）。DB の方針がバックエンドの構成と DB 設計に効くので、その 2 つより先に話す
   > 話して出てきた案（複合案）: 選ぶものを 3 段に分ける。(1) ランタイム: Workers 版（`apps/admin-worker`・`apps/public-worker`）か、それ以外すべてを受け持つ `apps/node-server` か（どちらのアプリを使うかで選ぶ。1 つのアプリで全部を切り替えないのは、Workers のバンドルに Node 用のアダプタが入ってしまうのと、起動のしかたが違うため）。`node-server` は常駐するサーバー（ECS・App Runner・Cloud Run・VM・Docker）と Lambda（Hono の `handle()`）の両方の入口を持つ。(2) 部品: DB・ストレージ・認証を `node-server` の環境変数で選ぶ（起動時に Valibot で検証する）。例: DB は SQLite のファイル／libSQL（Turso か自分で立てた `sqld`）、ストレージは S3／Cloud Storage（S3 互換の API）／R2／ローカルのディスク、認証は組み込み／ALB の OIDC／IAP／Cloudflare Access（どれもプロキシが JWT をヘッダーに付ける）。(3) 配置: 管理画面を API と一緒に返すか、CDN とオブジェクトストレージ（S3 と CloudFront、Cloud Storage と Cloud CDN）に分けるか。環境ごとの設定とデプロイの雛形は `deploy/aws`・`deploy/gcp`・`deploy/docker` に置く
   > 前提にしたいこと: 管理画面と API は同じオリジン（`admin.<domain>`）にそろえる。分けて置くときも CDN のパスの振り分け（`/api/*` を API に回す）で同じドメインにする。管理画面のコードを環境ごとに変えずに済み、CORS も要らず、Access・IAP・ALB の OIDC のようなドメイン単位の認証がそのまま使える
@@ -185,12 +186,14 @@
 
 - [ ] `collections`: コレクション定義。フィールド定義は JSON で持つ（スキーマ変更に DB マイグレーションを要しない）。リスト形式かオブジェクト形式かの種別を持つ（[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `contents`: コンテンツ本体を JSON カラムで持つ（EAV 形式の `content_values` は採用しない）
-  - [ ] `status`（draft / published / scheduled）、`publish_at`、`published_at`
+  - [ ] 公開中の中身と下書きの中身を別に持つ（[ADR 0011](docs/decisions/0011-domain-model.md)）。状態は下書き・公開中・公開中（下書きあり）。予約（`publish_at`）は Phase 2
+  - [ ] 作成日時・更新日時・公開日時（初回の公開）・改訂日時（最後の公開）と、作成者・更新者
   - [ ] `version`（楽観ロック用）
   - [ ] 内部の ID（UUID。変えない）と、スラッグ（コレクションの中で重ならない。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
   - [ ] フィルタ・ソート用の生成カラム + インデックスの仕組み
-- [ ] `api_keys`: ハッシュで保存し、失効できるようにする
-- [ ] `media`: R2 オブジェクトのメタデータ。どのコンテンツで使われているかを引けるようにする（使われているメディアは削除できない。[ADR 0010](docs/decisions/0010-overview.md)）
+- [ ] `api_keys`: 名前を持ち、ハッシュで保存し、失効できるようにする（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] `media`: R2 オブジェクトのメタデータ（元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ）。どのコンテンツで使われているかを、下書きの中身も含めて引けるようにする（使われているメディアは削除できない。[ADR 0010](docs/decisions/0010-overview.md)、[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] `webhooks`: 送信先と発火するイベント
 - [ ] 日時はすべて UTC で保存する（保存形式（ISO 8601 の文字列か UNIX 時刻か）は DB 設計の ADR で決める）
 - [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応の ADR と合わせて決める）
@@ -220,6 +223,7 @@
 - [ ] Cloudflare Access で `admin.<domain>` 全体を保護する
 - [ ] admin-worker で `workers_dev: false`、`preview_urls: false` を設定する
 - [ ] Worker 側で `Cf-Access-Jwt-Assertion` を検証する（`Auth` アダプタ経由）
+- [ ] 初めてアクセスした編集者を `editors` に登録する（[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### スキーマ管理
 
@@ -228,27 +232,36 @@
   > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
-- [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）
+- [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）。形式は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] コレクションの URL に使う名前は変えられる。変えると古い URL が 404 になることを画面で警告する（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 公開中の記事と食い違うスキーマの変更を、保存するときに拒否する。必須のフィールドを足すときは既定値を求める。既存のフィールドを必須にする・条件を厳しくするときは、満たさない公開中の記事の一覧を返す（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
+- [ ] コレクションの削除は中身ごと行い、確認のときにコレクションの名前を入力させる（[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### コンテンツ管理
 
 - [ ] コンテンツ CRUD API（楽観ロック付き）
+- [ ] 下書きの保存・公開・非公開。公開中のものを編集して保存すると下書きに入り、公開したときにサイトに出る。非公開にすると下書きに戻る（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 必須は公開するときだけ確かめる。型のチェックは下書きの保存でも行う（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] コンテンツは完全に削除する（確認のダイアログを出す。ゴミ箱は Phase 2）。削除した記事が使っていたメディアは「使われていない」扱いになる（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] コレクションのスキーマから Valibot のバリデータを動的に組み立てる（API と管理画面のフォームで同じものを使う）
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
-- [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲）
-  - [ ] テキスト
-  - [ ] 数値
-  - [ ] 日付
-  - [ ] セレクトボックス
-  - [ ] チェックボックス
-  - [ ] 画像アップロード（`Storage` 経由）
+- [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
+  - [ ] テキスト（最大文字数）
+  - [ ] テキストエリア（最大文字数）
+  - [ ] 数値（最小・最大、整数だけにするか）
+  - [ ] 日時（日付だけにするか）
+  - [ ] セレクト（選択肢から 1 つ）
+  - [ ] 真偽値（既定値）
+  - [ ] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
     > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。リクエストの body を `Storage.put` に渡す前に長さが分かるか確かめ、Content-Length がないときの扱い（拒否する、ArrayBuffer に読み込む、など）を決める。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
 ### メディア（[ADR 0010](docs/decisions/0010-overview.md)）
 
 - [ ] メディアのアップロード・一覧・削除の API（R2 のキーは推測できないランダムな名前にする）
+- [ ] アップロードは画像だけ（JPEG・PNG・WebP・GIF・AVIF）。SVG は受け付けない。1 ファイルの上限は 10 MB（あとで設定で変えられるようにする。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 使われているメディアは削除できないようにし、どこで使われているかを返す
 - [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
 - [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
@@ -257,8 +270,11 @@
 ### 公開 API
 
 - [ ] API キー認証ミドルウェア
+- [ ] 管理画面と管理 API: API キーの発行・一覧・失効。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
-- [ ] `published` のコンテンツだけを返す
+- [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
+- [ ] 今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 画像のフィールドは `{ url, alt, width, height }` の形で返す。作成日時・更新日時・公開日時・改訂日時も返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] ページネーション（件数の上限を必ず設ける）
 
 ### デプロイ
@@ -272,7 +288,8 @@
 
 ### ステータス管理・予約公開
 
-- [ ] 下書き / 公開 / 予約公開の状態遷移
+- [ ] 予約公開の状態を足す（下書き・公開中・公開中（下書きあり）は Phase 1。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 公開日時を編集者が手で直せるようにするかを決める（過去の記事を移すときに要る。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] **予約公開は Cron なしで成立させる**: `status = 'scheduled' AND publish_at <= now` を公開済みとして扱うクエリ条件を `core` に置く
 - [ ] Cron Triggers は「予約時刻を迎えたときに Webhook を送り、キャッシュを削除する」補助としてだけ使う
 
@@ -329,11 +346,14 @@
 
 - [ ] 保存ごとに `content_histories` にスナップショットを記録する
 - [ ] 管理画面: 変更履歴の一覧・差分表示・過去バージョンへのロールバック
+- [ ] 削除したコンテンツのゴミ箱を作るかを決める（MVP では完全に削除する。[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### 開発者体験
 
 - [ ] スキーマから TypeScript の型を生成する CLI
 - [ ] 公開 API の型付きクライアント SDK（`@kiji/client`）
+- [ ] API キーの範囲（コレクションごと）と有効期限（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] フィールドの ID を後から変えられるようにするかを、要望を見て決める（MVP では変えられない。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 2）
 - [ ] OpenAPI ドキュメントの出力（`hono-openapi` + Valibot。Standard Schema 経由）
 
 ---

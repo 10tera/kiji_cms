@@ -41,5 +41,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0008](0008-admin-ui-build.md) | 管理画面を Vite + TanStack Router で作るか、TanStack Start の SPA モードで作るか | 承認 |
 | [0009](0009-access-jwt-verification.md) | Cloudflare Access の JWT の検証方法 | 承認 |
 | [0010](0010-overview.md) | 全体像（役割・MVP の流れ・画面と API の一覧） | 承認 |
+| [0011](0011-domain-model.md) | ドメインモデル（コレクション・フィールド・コンテンツ・メディア・API キー・編集者） | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。
