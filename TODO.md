@@ -190,7 +190,8 @@
 
 ### DB 設計（[ADR 0014](docs/decisions/0014-db-design.md)）
 
-- [ ] `collections`: `id`・`name`（URL に使う名前。一意）・`label`（表示名）・`kind`（リストかオブジェクトか）・`fields`（フィールド定義の JSON。スキーマ変更に DB マイグレーションを要しない）・`version`・作成・更新日時（[ADR 0010](docs/decisions/0010-overview.md)）
+- [x] `collections`: `id`・`name`（URL に使う名前。一意）・`label`（表示名）・`kind`（リストかオブジェクトか）・`fields`（フィールド定義の JSON。スキーマ変更に DB マイグレーションを要しない）・`version`・作成・更新日時（[ADR 0010](docs/decisions/0010-overview.md)）
+  > 対応: `packages/db/src/schema.ts` に定義した。`kind` は `list`・`object` に限り（値は `collectionKinds` から組み立てる）、`fields` は JSON の配列に限る（どちらも CHECK 制約）。`fields` の中身の型は core/domain が持ち、リポジトリが読むときに検証するので、ここでは `unknown` の JSON にした（ADR 0013）。楽観ロックのトリガーとマイグレーションの生成は、それぞれのタスクで行う
 - [ ] `contents`: ロケールで共通のもの（`id`・`collection_id`・`slug`・作成日時・作成者。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   - [ ] 内部の ID（UUID v7。変えない）と、スラッグ（`collection_id` と `slug` の組で一意。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
   - [ ] オブジェクト形式のコレクションには、スラッグのない行が 1 つだけ入るようにする（`slug IS NULL` の部分インデックス）
@@ -207,7 +208,7 @@
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
 - [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
-- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意も含める）
 - [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
