@@ -162,3 +162,43 @@ export const settings = sqliteTable(
     ),
   ],
 );
+
+/**
+ * メディア（画像 1 枚）のメタデータ（ADR 0011・0014）。ファイルの中身は R2 などのストレージに `key` で置く。
+ * alt は同じ画像でも使う場所ごとに違うので、ここではなく画像のフィールドに持つ（ADR 0011）。
+ *
+ * 受け付ける種類（JPEG・PNG・WebP・GIF・AVIF）とサイズの上限（10 MB）は、あとで設定で変えられるようにするので、
+ * DB では縛らずアプリで確かめる。DB では、どの設定でもありえない値（空の文字列、整数でない値、0 以下の数）だけを弾く。
+ * SQLite は INTEGER の列にも文字列や小数を入れられ、文字列は数との比較で常に大きいとされるので、`typeof` で型も確かめる。
+ */
+export const media = sqliteTable(
+  "media",
+  {
+    // UUID v7（ADR 0014）。作ったときに振り、変えない。使用箇所（`media_usages`）はこの ID でつなぐ
+    id: text("id").primaryKey(),
+    // 公開 API の URL（`/v1/media/:key`）に出るので、推測できないランダムな名前にする（ADR 0016）
+    key: text("key").notNull().unique(),
+    filename: text("filename").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    // 公開 API が画像のフィールドを `{ url, alt, width, height }` で返すので必須（ADR 0011）
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    createdAt: text("created_at").notNull(),
+    // `editors` への外部キーは、`editors` を足すときに張る
+    createdBy: text("created_by").notNull(),
+  },
+  (table) => [
+    check("media_key_check", sql`${table.key} <> ''`),
+    check("media_filename_check", sql`${table.filename} <> ''`),
+    check("media_content_type_check", sql`${table.contentType} <> ''`),
+    check(
+      "media_size_check",
+      sql`typeof(${table.size}) = 'integer' AND ${table.size} > 0`,
+    ),
+    check(
+      "media_dimensions_check",
+      sql`typeof(${table.width}) = 'integer' AND ${table.width} > 0 AND typeof(${table.height}) = 'integer' AND ${table.height} > 0`,
+    ),
+  ],
+);
