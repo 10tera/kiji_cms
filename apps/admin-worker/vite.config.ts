@@ -30,8 +30,11 @@ export default mergeConfig(adminUiConfig, {
     devOnly,
     cloudflare({
       configPath: resolve(import.meta.dirname, "wrangler.jsonc"),
-      // ローカルの D1・R2 のデータは wrangler dev と同じ場所に置く
-      persistState: { path: resolve(import.meta.dirname, ".wrangler/state") },
+      // ローカルの D1・R2 のデータは、リポジトリのルートの .wrangler/state に置き、public-worker の wrangler dev と
+      // 共有する（管理画面で作った記事を公開 API で読めるように）。`pnpm db:migrate:local` もここに当てる
+      persistState: {
+        path: resolve(import.meta.dirname, "../../.wrangler/state"),
+      },
     }),
   ],
 });

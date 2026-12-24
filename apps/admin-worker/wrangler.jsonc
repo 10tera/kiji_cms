@@ -25,7 +25,8 @@
       "binding": "DB",
       "database_name": "kiji-cms",
       // `wrangler d1 create kiji-cms` で作ったあとに置き換える（TODO.md Phase 1「マイグレーション」）。
-      // ローカル（wrangler dev）では使われない
+      // ローカルでも、保存するファイル（.wrangler/state の中）がこの値で決まる。admin-worker と public-worker で
+      // ローカルの D1 を共有するために、両方を同じ値に置き換え、置き換えたら `pnpm db:migrate:local` をやり直す
       "database_id": "placeholder",
       "migrations_dir": "../../packages/db/migrations",
     },

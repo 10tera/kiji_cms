@@ -234,8 +234,8 @@
   > 対応: 楽観ロックのトリガー（「DB 設計」）をマイグレーションに書くために前倒しした。`packages/db/migrations/0000_initial.sql` に MVP の 8 つのテーブルを生成した（D1 の作成と適用はしていない）。生成し直すたびに書き換わる `migrations/meta/` は oxfmt の対象から外した。以後スキーマを変えたら、差分のマイグレーションを足す
 - [x] `settings` の既定値の行（`locales` = `["ja"]`・`defaultLocale` = `"ja"`・`timeZone` = `"Asia/Tokyo"`）を入れるマイグレーションを書く（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   > 対応: `pnpm db:generate --custom --name seed_default_settings` で `packages/db/migrations/0002_seed_default_settings.sql` を作り、3 行を入れる SQL を書いた。`updated_at` は `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')` で、保存する日時の形（ミリ秒 3 桁・末尾 Z）にそろえた。`createTestDatabase()` の DB にはこの 3 行が入るようになったので、行が入っていて値と日時の形が正しいことを `testing.test.ts` で確かめ、D1 でも、このマイグレーションの SQL を実行し直して同じことを確かめる（当て済みのマイグレーションは飛ばされ、ほかのテストが行を消していることもあるため）。行のない DB を前提にする制約のテストでは、消すテーブルの一覧（`TABLES_IN_DELETE_ORDER`）を `constraint-suite.ts` にまとめ、libSQL でも D1 と同じく全テーブルの行を消すようにした
-- [ ] ローカル D1 にマイグレーションを適用する
-  > メモ: ルートに wrangler の設定がなくなったので、`apps/admin-worker` で実行するか `--config apps/admin-worker/wrangler.jsonc` を付ける。ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできるので、admin-worker に適用しても public-worker には反映されない。両方で同じローカル D1 を使うには `--persist-to` などで保存先をそろえる
+- [x] ローカル D1 にマイグレーションを適用する
+  > 対応: ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできていたので、保存先を、リポジトリのルートの `.wrangler/state` にそろえた（admin-worker の `vite.config.ts` の `persistState`、`dev:wrangler` と public-worker の `dev` の `--persist-to`）。当てるコマンドとして `pnpm db:migrate:local`（admin-worker の設定で `wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state`）を足し、README に書いた。実行して 3 つのマイグレーションが当たり、public-worker の設定から `wrangler d1 execute --local` で設定の既定値の 3 行を読めること、2 回目は「当てるものがない」になることを確かめた。前の保存先（`apps/admin-worker/.wrangler/state`）は使われなくなった（Git の対象外なので差分には出ない）。wrangler のコマンドを手で打つときに `--persist-to` が要ることを README に書き、ローカルの D1 のファイルが `database_id` で決まることを両方の `wrangler.jsonc` のコメントに書いた。2 つの開発サーバーを同時に動かしたときに、片方の書き込みをもう片方が読めるかは、D1 を読むエンドポイントがまだないので確かめていない（下の「公開 API」に確かめるタスクを足した）
 - [ ] `wrangler types` で型を再生成する
   > メモ: `apps/*` は今のところ `@cloudflare/workers-types` と手書きの `Env` を使っている（ルートの `cf:types` は外した）。`wrangler types` の生成に切り替えるか、このタスクを消すかを、着手するときに見直す
 
@@ -347,6 +347,7 @@
 - [ ] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] `pnpm dev:admin` と `pnpm dev:public` を同時に動かし、管理画面で公開した記事を、動かしたままの public-worker から読めることを確かめる（2 つの workerd のプロセスが `.wrangler/state` の同じ D1 のファイルを開く。読めない・古い値が返るなら、`@cloudflare/vite-plugin` の `auxiliaryWorkers` などで 2 つの Worker を 1 つのプロセスで動かす形に切り替える）
 
 ### デプロイ
 
