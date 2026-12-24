@@ -173,7 +173,8 @@
 - [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
 - [x] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
   > 対応: [ADR 0017](docs/decisions/0017-frontend-structure.md)（2026-12-24 に人間が会話で決定）。人間の指示で Functional Vertical Slice Architecture の記事を参考にし、`app`・`routes`（Application）→ `features`（機能ごと。互いに import しない）→ `@kiji/core`（Domain）・`data`（管理 API と queryOptions）→ `shared` の構成にした。依存のルールは oxlint の `no-restricted-imports` で守る。API の型は Hono の `hc` で共有する。純粋な計算と副作用を分け、現在時刻は引数で受け取る。UI 文言の i18n のライブラリは「多言語とタイムゾーン」で決め、それまでは機能ごとの `messages.ts` に日本語で集める。Phase 1 のタスクに反映した
-- [ ] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
+- [x] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
+  > 対応: [ADR 0018](docs/decisions/0018-i18n-and-timezone.md)（2026-12-24 に人間が会話で決定）。中身はロケールごとに持ち（下書き・公開中・`version`・公開日時）、ID とスラッグはロケールで共通。最初から `content_locales` に中身を持ち、MVP は既定のロケールの 1 行だけを使う（ADR 0014 の一部を置き換え）。公開 API は `?locale=` で指定し、翻訳がなければフォールバックしない。ロケールとタイムゾーンは `settings` テーブルに持つ。人間の指示でフィールドの種類を「日付」（`PlainDate` の文字列）と「日時」（UTC）に分けた（ADR 0011 の一部を置き換え）。UI 文言は機能ごとの `messages.ts` による自作の小さな仕組み。Phase 1・2 のタスクに反映した
 - [ ] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
 
 ---
@@ -187,21 +188,23 @@
 ### DB 設計（[ADR 0014](docs/decisions/0014-db-design.md)）
 
 - [ ] `collections`: `id`・`name`（URL に使う名前。一意）・`label`（表示名）・`kind`（リストかオブジェクトか）・`fields`（フィールド定義の JSON。スキーマ変更に DB マイグレーションを要しない）・`version`・作成・更新日時（[ADR 0010](docs/decisions/0010-overview.md)）
-- [ ] `contents`: コンテンツ本体を JSON カラムで持つ（EAV 形式の `content_values` は採用しない）
-  - [ ] `draft_data` と `published_data` の 2 つの JSON の列。状態（下書き・公開中・公開中（下書きあり））は列の有無で決め、状態の列は持たない（[ADR 0011](docs/decisions/0011-domain-model.md)）。予約（`publish_at`）は Phase 2
-  - [ ] 作成日時・更新日時・公開日時（初回の公開）・改訂日時（最後の公開）と、作成者・更新者
-  - [ ] `version`（楽観ロック用の連番）
+- [ ] `contents`: ロケールで共通のもの（`id`・`collection_id`・`slug`・作成日時・作成者。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   - [ ] 内部の ID（UUID v7。変えない）と、スラッグ（`collection_id` と `slug` の組で一意。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
   - [ ] オブジェクト形式のコレクションには、スラッグのない行が 1 つだけ入るようにする（`slug IS NULL` の部分インデックス）
+- [ ] `content_locales`: ロケールごとの中身を JSON カラムで持つ（EAV 形式の `content_values` は採用しない。`content_id` と `locale` の組で一意。MVP は既定のロケールの 1 行だけを使う。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  - [ ] `draft_data` と `published_data` の 2 つの JSON の列。状態（下書き・公開中・公開中（下書きあり））は列の有無で決め、状態の列は持たない（[ADR 0011](docs/decisions/0011-domain-model.md)）。予約（`publish_at`）は Phase 2
+  - [ ] 更新日時・公開日時（初回の公開）・改訂日時（最後の公開）と、更新者
+  - [ ] `version`（楽観ロック用の連番）
+- [ ] `settings`: CMS 全体の設定をキーと値（JSON）で持つ（`locales`・`defaultLocale`・`timeZone`。MVP の時点で既定値 `["ja"]`・`ja`・`Asia/Tokyo` の行を作る。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `media`: R2 オブジェクトのメタデータ（`key`（ランダム）・元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
 - [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] 楽観ロックのトリガー: `contents`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
+- [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
 - [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
 - [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする
-- [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応のテーマで決める）
+- [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
 ### マイグレーション
@@ -280,7 +283,8 @@
   - [ ] テキスト（最大文字数）
   - [ ] テキストエリア（最大文字数）
   - [ ] 数値（最小・最大、整数だけにするか）
-  - [ ] 日時（日付だけにするか）
+  - [ ] 日付（`PlainDate`。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  - [ ] 日時（UTC で保存し、表示と入力は CMS のタイムゾーン）
   - [ ] セレクト（選択肢から 1 つ）
   - [ ] 真偽値（既定値）
   - [ ] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
@@ -329,19 +333,21 @@
 
 ### タイムゾーン（人間が決定済み: 2026-12-22。CMS 全体で 1 つ持つ）
 
-- [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。設定の保存先（設定テーブルなど）は ADR で提案する
+- [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。`settings` テーブルに保存する（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。管理画面で変えられるようにする
 - [ ] 管理画面の日時を、設定したタイムゾーンで表示する
-- [ ] 予約公開の日時と日付フィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）
+- [ ] 予約公開の日時と「日時」のフィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）。「日付」のフィールドは変換しない（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [x] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
   > 対応: UTC の ISO 8601 で返す（[ADR 0016](docs/decisions/0016-public-api.md)）。サイトの側で表示用に変換する
 - [ ] タイムゾーンの設定を変えても、保存済みの日時（UTC）は変わらず、表示だけが変わることをテストする
 
 ### 多言語対応（人間が決定済み: 2026-12-22。コンテンツと管理画面の両方）
 
-- [ ] 多言語コンテンツの設計を ADR で提案する（`contents` にロケールの列を持つか、翻訳を別の行・テーブルにするか。フィールドごとに翻訳の対象にするかを選べるか。使えるロケールと既定のロケールの設定）
-- [ ] 公開 API でロケールを指定して取得できるようにする（指定がないときや翻訳がないときのフォールバックも、上の ADR で決める）
-- [ ] 管理画面: ロケールを切り替えて入稿する UI
-- [ ] 管理画面の UI 文言を i18n 化する（ライブラリの選定は ADR で提案する。既定は日本語で、まず英語を足す）
+- [x] 多言語コンテンツの設計を ADR で提案する（`contents` にロケールの列を持つか、翻訳を別の行・テーブルにするか。フィールドごとに翻訳の対象にするかを選べるか。使えるロケールと既定のロケールの設定）
+  > 対応: [ADR 0018](docs/decisions/0018-i18n-and-timezone.md)。中身は `content_locales` にロケールごとに持つ。フィールドごとに翻訳する・しないは分けない。ロケールの一覧と既定のロケールは `settings` に持つ
+- [ ] 使えるロケールの一覧と既定のロケールを、管理画面で設定できるようにする（中身のあるロケールは外せない。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 公開 API でロケールを指定して取得できるようにする（`?locale=`。指定がなければ既定のロケール。翻訳がなければフォールバックせず、1 件は 404、一覧には含めない。レスポンスに `locale` を含める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 管理画面: ロケールを切り替えて入稿する UI（新しいロケールの中身は、既定のロケールの中身をコピーして始める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 管理画面の UI 文言を i18n 化する（ライブラリは使わず、機能ごとの `messages.ts` に `{ ja, en }` を書き、英語のキーがそろっているかを型でチェックする自作の仕組み。既定は日本語で、まず英語を足す。UI の言語は編集者ごとに選べ、localStorage に保存する。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 管理画面の日付・数値の表示を UI の言語に合わせる（`Intl` を使う）
 
 ### 公開 API のスケール対策
@@ -353,7 +359,7 @@
 - [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（上で決めた方法で）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
-- [ ] 公開 API の CORS: 管理画面で許可するオリジンを設定でき、そこからだけ許可する（MVP では許可しない。設定の保存先も決める。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] 公開 API の CORS: 管理画面で許可するオリジンを設定でき、そこからだけ許可する（MVP では許可しない。設定は `settings` に置く。[ADR 0016](docs/decisions/0016-public-api.md)、[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 返すフィールドを選ぶ機能（`fields`）（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）。フィールドは管理画面で自由に作るので、生成カラムを足すには実行中にテーブルの定義を変えることになる。その扱いを ADR で決める（MVP の並べ替えは日時だけ。[ADR 0014](docs/decisions/0014-db-design.md)）
 

@@ -41,12 +41,13 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0008](0008-admin-ui-build.md) | 管理画面を Vite + TanStack Router で作るか、TanStack Start の SPA モードで作るか | 承認 |
 | [0009](0009-access-jwt-verification.md) | Cloudflare Access の JWT の検証方法 | 承認 |
 | [0010](0010-overview.md) | 全体像（役割・MVP の流れ・画面と API の一覧） | 承認 |
-| [0011](0011-domain-model.md) | ドメインモデル（コレクション・フィールド・コンテンツ・メディア・API キー・編集者） | 承認 |
+| [0011](0011-domain-model.md) | ドメインモデル（コレクション・フィールド・コンテンツ・メディア・API キー・編集者）（日時のフィールドの種類は 0018 で置き換え） | 承認 |
 | [0012](0012-portability.md) | 移植性（Cloudflare・AWS・Google Cloud・Docker） | 承認 |
 | [0013](0013-backend-structure.md) | バックエンドの構成（層・リポジトリ・エラー・API の分担） | 承認 |
-| [0014](0014-db-design.md) | DB 設計（テーブル・日時・ID・下書きと公開中の中身・楽観ロック） | 承認 |
+| [0014](0014-db-design.md) | DB 設計（テーブル・日時・ID・下書きと公開中の中身・楽観ロック）（中身の持ち方は 0018 で置き換え） | 承認 |
 | [0015](0015-admin-api.md) | 管理 API の設計（エンドポイント・スラッグ・公開・アップロード・エラー） | 承認 |
 | [0016](0016-public-api.md) | 公開 API の設計（予約語・レスポンス・ページ分け・API キー・CORS） | 承認 |
 | [0017](0017-frontend-structure.md) | フロントエンド（管理画面）の構成 | 承認 |
+| [0018](0018-i18n-and-timezone.md) | 多言語とタイムゾーン（ロケールの持ち方・設定・日付のフィールド・UI 文言） | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。
