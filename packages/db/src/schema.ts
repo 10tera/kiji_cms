@@ -49,6 +49,38 @@ export const collections = sqliteTable(
   ],
 );
 
+/** 編集者の役割（ADR 0020）。使い分けは Phase 3 で始め、MVP では全員が `admin` */
+export const editorRoles = ["admin", "editor", "viewer"] as const;
+
+/**
+ * 編集者 1 人（ADR 0011・0014）。認証（Cloudflare Access など前段のプロキシ）を通った人を、初めてアクセスしたときに登録する。
+ * 誰が入れるかは認証の側で決めるので、ここでは「作成者」「更新者」の表示と役割のために記録する。
+ * 作成者・更新者の列から参照されるので消さない。止めるときは Phase 3 の「無効にする」操作で行う（ADR 0020）。
+ */
+export const editors = sqliteTable(
+  "editors",
+  {
+    // UUID v7（ADR 0014）。作成者・更新者の列はこの ID でつなぐ
+    id: text("id").primaryKey(),
+    // 認証基盤での ID（Access の JWT の `sub`）。Access 以外のプロキシの JWT も使えるように、名前を Access に寄せない（ADR 0012）。
+    // メールアドレスは変わりうるので、編集者を見分けるのはこちら
+    authId: text("auth_id").notNull().unique(),
+    email: text("email").notNull(),
+    // Phase 3 で役割を使い始めたあとに来た人は `editor` から始めるので、既定値は DB に持たず、登録するサービスが決める（ADR 0020）
+    role: text("role", { enum: editorRoles }).notNull(),
+    // 初めてアクセスした日時
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    check("editors_auth_id_check", sql`${table.authId} <> ''`),
+    check("editors_email_check", sql`${table.email} <> ''`),
+    check(
+      "editors_role_check",
+      sql`${table.role} IN (${sql.raw(editorRoles.map((role) => `'${role}'`).join(", "))})`,
+    ),
+  ],
+);
+
 /**
  * コンテンツ 1 件のうち、ロケールで共通のもの（ADR 0018）。中身（下書き・公開中）は content_locales に持つ。
  */
@@ -64,8 +96,10 @@ export const contents = sqliteTable(
     // 公開 API で引くためのスラッグ。あとから変えられる（ADR 0010）。オブジェクト形式は NULL
     slug: text("slug"),
     createdAt: text("created_at").notNull(),
-    // 作成した編集者の ID。editors テーブルを足すときに外部キーにする
-    createdBy: text("created_by").notNull(),
+    // 作成した編集者の ID。編集者は消さないので、参照されている編集者の削除は拒む
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => editors.id, { onDelete: "restrict" }),
   },
   (table) => [
     // 空の文字列は NULL と違って下の部分インデックスに掛からず、「スラッグのない行は 1 つだけ」をすり抜けるので弾く。
@@ -112,8 +146,10 @@ export const contentLocales = sqliteTable(
     publishedAt: text("published_at"),
     // 最後に公開した日時（「最終更新日」）
     revisedAt: text("revised_at"),
-    // 最後に保存した編集者の ID。editors テーブルを足すときに外部キーにする
-    updatedBy: text("updated_by").notNull(),
+    // 最後に保存した編集者の ID
+    updatedBy: text("updated_by")
+      .notNull()
+      .references(() => editors.id, { onDelete: "restrict" }),
   },
   (table) => [
     primaryKey({ columns: [table.contentId, table.locale] }),
@@ -186,8 +222,10 @@ export const media = sqliteTable(
     width: integer("width").notNull(),
     height: integer("height").notNull(),
     createdAt: text("created_at").notNull(),
-    // `editors` への外部キーは、`editors` を足すときに張る
-    createdBy: text("created_by").notNull(),
+    // アップロードした編集者の ID
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => editors.id, { onDelete: "restrict" }),
   },
   (table) => [
     check("media_key_check", sql`${table.key} <> ''`),
