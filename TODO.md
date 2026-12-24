@@ -192,9 +192,10 @@
 
 - [x] `collections`: `id`・`name`（URL に使う名前。一意）・`label`（表示名）・`kind`（リストかオブジェクトか）・`fields`（フィールド定義の JSON。スキーマ変更に DB マイグレーションを要しない）・`version`・作成・更新日時（[ADR 0010](docs/decisions/0010-overview.md)）
   > 対応: `packages/db/src/schema.ts` に定義した。`kind` は `list`・`object` に限り（値は `collectionKinds` から組み立てる）、`fields` は JSON の配列に限る（どちらも CHECK 制約）。`fields` の中身の型は core/domain が持ち、リポジトリが読むときに検証するので、ここでは `unknown` の JSON にした（ADR 0013）。楽観ロックのトリガーとマイグレーションの生成は、それぞれのタスクで行う
-- [ ] `contents`: ロケールで共通のもの（`id`・`collection_id`・`slug`・作成日時・作成者。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
-  - [ ] 内部の ID（UUID v7。変えない）と、スラッグ（`collection_id` と `slug` の組で一意。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
-  - [ ] オブジェクト形式のコレクションには、スラッグのない行が 1 つだけ入るようにする（`slug IS NULL` の部分インデックス）
+- [x] `contents`: ロケールで共通のもの（`id`・`collection_id`・`slug`・作成日時・作成者。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  - [x] 内部の ID（UUID v7。変えない）と、スラッグ（`collection_id` と `slug` の組で一意。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
+  - [x] オブジェクト形式のコレクションには、スラッグのない行が 1 つだけ入るようにする（`slug IS NULL` の部分インデックス）
+  > 対応: `packages/db/src/schema.ts` に定義した。`collection_id` は `collections` への外部キー（`ON DELETE CASCADE`。コレクションは中身ごと削除する）。スラッグは空の文字列を CHECK 制約で弾き（使える文字は Valibot で縛る）、`collection_id` と `slug` の組で一意にし、`slug IS NULL` の部分インデックスで、スラッグのない行をコレクションごとに 1 つに限った。リスト形式の記事に必ずスラッグがあることは、コレクションの形式を見ないと決まらないので、アプリ（サービス）で守る。`created_by` の外部キーは `editors` を足すときに張る。一覧の並べ替え用のインデックスは、検索を書くときに決める
 - [ ] `content_locales`: ロケールごとの中身を JSON カラムで持つ（EAV 形式の `content_values` は採用しない。`content_id` と `locale` の組で一意。MVP は既定のロケールの 1 行だけを使う。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   - [ ] `draft_data` と `published_data` の 2 つの JSON の列。状態（下書き・公開中・公開中（下書きあり））は列の有無で決め、状態の列は持たない（[ADR 0011](docs/decisions/0011-domain-model.md)）。予約（`publish_at`）は Phase 2
   - [ ] 更新日時・公開日時（初回の公開）・改訂日時（最後の公開）と、更新者
@@ -202,13 +203,13 @@
 - [ ] `settings`: CMS 全体の設定をキーと値（JSON）で持つ（`locales`・`defaultLocale`・`timeZone`。MVP の時点で既定値 `["ja"]`・`ja`・`Asia/Tokyo` の行を作る。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `media`: R2 オブジェクトのメタデータ（`key`（ランダム）・元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
-- [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`contents.created_by` などの作成者・更新者の列を、`editors` への外部キーにする。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置き、サービスは操作の最初に必ず呼ぶ（MVP では常に許可）。書き忘れがないかを API のテストで確かめる。`GET /api/me` は役割とできる操作の一覧を返す（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
 - [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
-- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意も含める）
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE` も含める）
 - [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
