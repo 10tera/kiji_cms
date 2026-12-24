@@ -155,22 +155,30 @@
 - `pnpm next-task` でこの節のタスクが出たら、実装に進まずに、人間に会話を始めるかを確かめる
 - 順番は目安。話しながら入れ替えたり、テーマを足したりしてよい
 
-- [ ] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
-- [ ] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
-- [ ] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか（2026-12-24 に人間が希望を表明。architecture.md では今は「正式サポートは Cloudflare のみ」）。DB の方針がバックエンドの構成と DB 設計に効くので、その 2 つより先に話す
-  > 話して出てきた案（複合案）: 選ぶものを 3 段に分ける。(1) ランタイム: Workers 版（`apps/admin-worker`・`apps/public-worker`）か、それ以外すべてを受け持つ `apps/node-server` か（どちらのアプリを使うかで選ぶ。1 つのアプリで全部を切り替えないのは、Workers のバンドルに Node 用のアダプタが入ってしまうのと、起動のしかたが違うため）。`node-server` は常駐するサーバー（ECS・App Runner・Cloud Run・VM・Docker）と Lambda（Hono の `handle()`）の両方の入口を持つ。(2) 部品: DB・ストレージ・認証を `node-server` の環境変数で選ぶ（起動時に Valibot で検証する）。例: DB は SQLite のファイル／libSQL（Turso か自分で立てた `sqld`）、ストレージは S3／Cloud Storage（S3 互換の API）／R2／ローカルのディスク、認証は組み込み／ALB の OIDC／IAP／Cloudflare Access（どれもプロキシが JWT をヘッダーに付ける）。(3) 配置: 管理画面を API と一緒に返すか、CDN とオブジェクトストレージ（S3 と CloudFront、Cloud Storage と Cloud CDN）に分けるか。環境ごとの設定とデプロイの雛形は `deploy/aws`・`deploy/gcp`・`deploy/docker` に置く
-  > 前提にしたいこと: 管理画面と API は同じオリジン（`admin.<domain>`）にそろえる。分けて置くときも CDN のパスの振り分け（`/api/*` を API に回す）で同じドメインにする。管理画面のコードを環境ごとに変えずに済み、CORS も要らず、Access・IAP・ALB の OIDC のようなドメイン単位の認証がそのまま使える
-  > 論点: AWS にも Google Cloud にも SQLite のマネージドな DB はない（VM に SQLite のファイルか `sqld` を置くか、Turso を使う）。SQLite 系のままにするか、PostgreSQL（RDS・Aurora・Cloud SQL）にも対応するか。PostgreSQL にも対応するなら、スキーマとマイグレーションが方言ごとに 2 系統になり、`Database` に Drizzle の SQLite 型をそのまま渡している形（ADR 0007）を、方言に依存しないリポジトリのインターフェースに変える必要がある。PostgreSQL に統一する案（Cloudflare では Hyperdrive 経由）は、D1 の無料枠で動く手軽さを失う
-  > 作る時期: `node-server` などの実装は Phase 4 のまま。最初は組み合わせを 1 つ（Docker・SQLite のファイル・ローカルのディスク・組み込みの認証など）に絞る。インターフェースに Cloudflare 前提が入り込んでいないかは、テスト用に libSQL のアダプタを早めに作って確かめるかも、ここで決める
-- [ ] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
-- [ ] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
-- [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
-- [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
-- [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
-- [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
-- [ ] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
-- [ ] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
-- [ ] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
+- [x] 全体像: 誰が何をするか（編集者・開発者・閲覧者）、MVP で通す流れ、画面と API の一覧のたたき台
+  > 対応: [ADR 0010](docs/decisions/0010-overview.md)（2026-12-24 に人間が会話で決定）。コレクションはリスト形式とオブジェクト形式の両方、コンテンツの ID は内部の UUID（変えない）と公開 API で使うスラッグ（変えられる）の 2 層、MVP にメディア一覧の画面を入れる、画像は public-worker の `/v1/media/:key` から API キーなしで配信する。Phase 1 のタスクに反映した
+- [x] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
+  > 対応: [ADR 0011](docs/decisions/0011-domain-model.md)（2026-12-24 に人間が会話で決定）。公開中の中身と下書きの中身を別に持つ。必須は公開するときに確かめ、公開中の記事と食い違うスキーマの変更は保存するときに拒否する（必須のフィールドを足すときは既定値を決める）。コレクションの名前は変えられるが、フィールドの ID・種類とコレクションの形式は変えられない。フィールドの種類は 7 つ。画像の alt は画像のフィールドに保存する。編集者は Access を通った人を自動で登録する。日時は作成・更新・公開（初回）・改訂（最終）の 4 つ。Phase 1・2 のタスクに反映した
+- [x] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか
+  > 対応: [ADR 0012](docs/decisions/0012-portability.md)（2026-12-24 に人間が会話で決定）。Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする（作る時期は Phase 4 のまま）。DB は SQLite 系だけ（PostgreSQL は外部サービスを含めて対象にしない）で、AWS・Google Cloud の中に `sqld` を立てる構成と Turso に対応する。サービスはリポジトリのインターフェースだけを使い、Drizzle は infrastructure 層に閉じ込める。ランタイムは Workers 版と `apps/node-server`（常駐と Lambda）の 2 つ。認証はプロキシ（Access・IAP・ALB の OIDC）の JWT を基本にし、組み込み認証はあとで足す。Phase 1 でテスト用の libSQL アダプタを作る。Phase 1・4 のタスクに反映した
+- [x] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース（domain に置き、Drizzle は infrastructure 層に閉じ込める。[ADR 0012](docs/decisions/0012-portability.md)）、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
+  > 対応: [ADR 0013](docs/decisions/0013-backend-structure.md)（2026-12-24 に人間が会話で決定）。リポジトリの Drizzle による実装は `packages/db` に置き、`core` は Drizzle に依存しない。`Adapters` の `database` を `repositories` に置き換える（ADR 0007 の一部を置き換え）。リポジトリは集約ごとに作り、保存の中で `batch` を使う。楽観ロックに失敗したら `batch` 全体が何も変えないことをテストで保証する。予想できる失敗は戻り値、障害は例外。`core/domain` はブラウザでも動かし、管理画面とバリデータを共有する。`core` の入口を `@kiji/core`・`/admin`・`/public` に分け、`api-public` は `/public` だけを使う。Phase 1 のタスクに反映した
+- [x] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
+  > 対応: [ADR 0014](docs/decisions/0014-db-design.md)（2026-12-24 に人間が会話で決定）。テーブルは `collections`・`contents`・`media`・`media_usages`・`editors`・`api_keys`。日時は ISO 8601 の文字列（ミリ秒 3 桁・末尾 Z に固定）、ID は UUID v7。`contents` は `draft_data` と `published_data` の 2 つの JSON の列を持ち、状態はその有無で決まる。`media_usages` の外部キーで使用中の画像の削除を DB が禁止する。楽観ロックは連番の `version` と、食い違ったらエラーにするトリガーで行い、`batch` 全体を取り消す。生成カラムは Phase 2、多言語は別のテーマで決める。Phase 1 のタスクに反映した
+- [x] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
+  > 対応: [ADR 0015](docs/decisions/0015-admin-api.md)（2026-12-24 に人間が会話で決定）。REST と JSON で、コレクションの下にコンテンツを置く形。スラッグの変更は下書きとは別の操作ですぐ反映する。公開のリクエストに中身を含めて「保存して公開」を 1 回で行う。画像は 1 枚につき 1 回、本文にそのまま入れて Worker を通して送る（署名付き URL は大きなファイルを扱うときに見直す）。エラーは `{ error: { code, message, details } }` で、画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直す。Phase 1 のタスクに反映した
+- [x] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
+  > 対応: [ADR 0016](docs/decisions/0016-public-api.md)（2026-12-24 に人間が会話で決定）。`media` をコレクション名の予約語にする。1 件はフィールドを一番上の階層に並べ（microCMS と同じ。システムの項目はフィールドの ID の予約語）、一覧は `{ contents, totalCount, offset, limit }`。API キーは `Authorization: Bearer` で受け取り、`kiji_` で始まるキーの SHA-256 を保存する。CORS は MVP では許可せず、Phase 2 で許可するオリジンの設定を足す。エラーは管理 API と同じ形、日時は UTC。画像は `immutable` でキャッシュさせる。Phase 1・2 のタスクに反映した
+- [x] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
+  > 対応: [ADR 0020](docs/decisions/0020-permissions.md)（2026-12-24 に人間が会話で決定）。決まった役割（管理者・編集者・閲覧者）にし、使い分けは Phase 3。MVP では `editors.role`（全員が管理者）と、サービスが必ず呼ぶ判定の関数 `can()` を用意しておく。役割を使い始めたら、すでにいる人は管理者のまま、新しく来た人は編集者から始まる。`GET /api/me` で役割とできる操作を返す。Phase 1・3 のタスクに反映した
+- [x] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
+  > 対応: [ADR 0021](docs/decisions/0021-rich-text.md)（2026-12-24 に人間が会話で決定）。エディタは Tiptap、保存は Tiptap（ProseMirror）の JSON。公開 API は HTML の文字列を既定で返し、`?richText=json` で JSON を返す。HTML はリクエストのたびに `core/domain` の自作の純粋な関数で作る。使える要素は決まった一覧に限り、画像はメディアの ID と alt を持って `media_usages` で追う。Markdown のフィールドはあとで足す候補。Phase 2 のタスクに反映した
+- [x] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
+  > 対応: [ADR 0017](docs/decisions/0017-frontend-structure.md)（2026-12-24 に人間が会話で決定）。人間の指示で Functional Vertical Slice Architecture の記事を参考にし、`app`・`routes`（Application）→ `features`（機能ごと。互いに import しない）→ `@kiji/core`（Domain）・`data`（管理 API と queryOptions）→ `shared` の構成にした。依存のルールは oxlint の `no-restricted-imports` で守る。API の型は Hono の `hc` で共有する。純粋な計算と副作用を分け、現在時刻は引数で受け取る。UI 文言の i18n のライブラリは「多言語とタイムゾーン」で決め、それまでは機能ごとの `messages.ts` に日本語で集める。Phase 1 のタスクに反映した
+- [x] 多言語コンテンツとタイムゾーン: 実装は Phase 2 だが、DB と API の形に効くので、方向性だけ先に決める
+  > 対応: [ADR 0018](docs/decisions/0018-i18n-and-timezone.md)（2026-12-24 に人間が会話で決定）。中身はロケールごとに持ち（下書き・公開中・`version`・公開日時）、ID とスラッグはロケールで共通。最初から `content_locales` に中身を持ち、MVP は既定のロケールの 1 行だけを使う（ADR 0014 の一部を置き換え）。公開 API は `?locale=` で指定し、翻訳がなければフォールバックしない。ロケールとタイムゾーンは `settings` テーブルに持つ。人間の指示でフィールドの種類を「日付」（`PlainDate` の文字列）と「日時」（UTC）に分けた（ADR 0011 の一部を置き換え）。UI 文言は機能ごとの `messages.ts` による自作の小さな仕組み。Phase 1・2 のタスクに反映した
+- [x] テストの方針: 単体・API・Workers 上・E2E のそれぞれで何を確かめるか
+  > 対応: [ADR 0019](docs/decisions/0019-testing-strategy.md)（2026-12-24 に人間が会話で決定）。`core/domain` は単体テスト、`db` のリポジトリは同じテストを D1 と libSQL の両方で流す。サービスは単体ではテストせず、API のリクエスト単位のテストで本物のリポジトリ（libSQL のメモリ上の DB）を通して確かめる。管理画面のコンポーネントはストーリーを Storybook の Vitest 連携でテストにする。ブラウザを使うテスト（`pnpm test:ui`・`pnpm test:e2e`）は `verify` に入れず CI の別のジョブで流す。カバレッジの数値の目標は設けない。Phase 1 のタスクに反映した
 
 ---
 
@@ -180,18 +188,28 @@
 
 上の「設計フェーズ」で決めたことに沿って実装する。設計フェーズが終わるまで、この Phase の実装には入らない。
 
-### DB 設計
+### DB 設計（[ADR 0014](docs/decisions/0014-db-design.md)）
 
-- [ ] `collections`: コレクション定義。フィールド定義は JSON で持つ（スキーマ変更に DB マイグレーションを要しない）
-- [ ] `contents`: コンテンツ本体を JSON カラムで持つ（EAV 形式の `content_values` は採用しない）
-  - [ ] `status`（draft / published / scheduled）、`publish_at`、`published_at`
-  - [ ] `version`（楽観ロック用）
-  - [ ] フィルタ・ソート用の生成カラム + インデックスの仕組み
-- [ ] `api_keys`: ハッシュで保存し、失効できるようにする
-- [ ] `media`: R2 オブジェクトのメタデータ
-- [ ] `webhooks`: 送信先と発火するイベント
-- [ ] 日時はすべて UTC で保存する（保存形式（ISO 8601 の文字列か UNIX 時刻か）は DB 設計の ADR で決める）
-- [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応の ADR と合わせて決める）
+- [ ] `collections`: `id`・`name`（URL に使う名前。一意）・`label`（表示名）・`kind`（リストかオブジェクトか）・`fields`（フィールド定義の JSON。スキーマ変更に DB マイグレーションを要しない）・`version`・作成・更新日時（[ADR 0010](docs/decisions/0010-overview.md)）
+- [ ] `contents`: ロケールで共通のもの（`id`・`collection_id`・`slug`・作成日時・作成者。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  - [ ] 内部の ID（UUID v7。変えない）と、スラッグ（`collection_id` と `slug` の組で一意。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
+  - [ ] オブジェクト形式のコレクションには、スラッグのない行が 1 つだけ入るようにする（`slug IS NULL` の部分インデックス）
+- [ ] `content_locales`: ロケールごとの中身を JSON カラムで持つ（EAV 形式の `content_values` は採用しない。`content_id` と `locale` の組で一意。MVP は既定のロケールの 1 行だけを使う。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  - [ ] `draft_data` と `published_data` の 2 つの JSON の列。状態（下書き・公開中・公開中（下書きあり））は列の有無で決め、状態の列は持たない（[ADR 0011](docs/decisions/0011-domain-model.md)）。予約（`publish_at`）は Phase 2
+  - [ ] 更新日時・公開日時（初回の公開）・改訂日時（最後の公開）と、更新者
+  - [ ] `version`（楽観ロック用の連番）
+- [ ] `settings`: CMS 全体の設定をキーと値（JSON）で持つ（`locales`・`defaultLocale`・`timeZone`。MVP の時点で既定値 `["ja"]`・`ja`・`Asia/Tokyo` の行を作る。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] `media`: R2 オブジェクトのメタデータ（`key`（ランダム）・元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
+- [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）。`role` の列を持ち、MVP では全員が管理者（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 「この編集者はこの操作をしてよいか」を判定する純粋な関数（`can(editor, action)`）を `core/domain` に置き、サービスは操作の最初に必ず呼ぶ（MVP では常に許可）。書き忘れがないかを API のテストで確かめる。`GET /api/me` は役割とできる操作の一覧を返す（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
+- [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
+- [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする
+- [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
 ### マイグレーション
 
@@ -202,6 +220,23 @@
 - [ ] `wrangler types` で型を再生成する
   > メモ: `apps/*` は今のところ `@cloudflare/workers-types` と手書きの `Env` を使っている（ルートの `cf:types` は外した）。`wrangler types` の生成に切り替えるか、このタスクを消すかを、着手するときに見直す
 
+### バックエンドの基盤（[ADR 0013](docs/decisions/0013-backend-structure.md)）
+
+- [ ] リポジトリの Drizzle による実装を `packages/db` に置く形にし、`core` の依存から `drizzle-orm` と `@kiji/db` を外す
+- [ ] `Adapters` の `database` を `repositories`（リポジトリの束）に置き換える。D1 から Drizzle を作り、`db` の関数でリポジトリの束にするところまでを Worker の入口（`adapter-cloudflare`）で組み立てる
+- [ ] 公開用のリポジトリは読み取りのメソッドだけを持つインターフェースにし、public-worker にはそれだけを渡す
+- [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
+- [ ] `scripts/check-boundaries.sh` を、`api-public` は `@kiji/core/public` だけ、`admin-ui` は `@kiji/core` だけを import できるかを確かめる形に変える（名前のパターンで書き込み系を探す今のチェックを置き換える）
+- [ ] 予想できる失敗を返す戻り値の型（`{ ok: true, value } | { ok: false, error }`）を `core` に定義する。ルートで HTTP のステータスとエラーの本文（`{ error: { code, message, details } }`。[ADR 0015](docs/decisions/0015-admin-api.md)）に変える共通の処理を `api-admin`・`api-public` に置く
+- [ ] 楽観ロックに失敗したとき、トリガーのエラーで `batch` 全体が取り消され、何も変わらないことを確かめるテストを書く（D1 と libSQL の両方で。[ADR 0014](docs/decisions/0014-db-design.md)）
+
+### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
+
+- [ ] `@libsql/client` を catalog に足し、メモリ上の libSQL で `db` のリポジトリを動かせるようにする（テスト用）
+- [ ] リポジトリのテストを、D1（workerd）と libSQL の両方で同じように流せるようにする（D1 と libSQL の挙動の差をここで見つける）
+- [ ] `db` パッケージに `@kiji/db/testing` の入口を作り、libSQL のメモリ上の DB にマイグレーションを当ててリポジトリの束を返す処理を置く（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [ ] `api-admin`・`api-public` のリクエスト単位のテスト（`app.request()`）の土台を作る。リポジトリは `@kiji/db/testing`、ストレージはメモリ上の実装、時刻は固定の `Clock`、認証は決まった編集者を返すもの。サービスはこのテストで確かめる（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
 - [ ] Tailwind CSS v4 を導入する
@@ -209,8 +244,15 @@
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
+- [ ] `@storybook/addon-vitest` と Vitest のブラウザで動かす仕組み（Playwright）を入れ、`pnpm test:ui` でストーリーをテストとして流す（アクセシビリティのチェックを含む）。`verify` には入れず、CI の別のジョブで流す（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [ ] 管理画面のコンポーネントには、隣にストーリーを置く（表示と操作のテストを兼ねる。[ADR 0019](docs/decisions/0019-testing-strategy.md)）
 - [ ] `temporal-polyfill` を catalog に追加し、ネイティブの Temporal がないときだけ `import("temporal-polyfill/global")` で読み込む（[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
   > 外す条件: iOS Safari が Temporal にネイティブ対応したら、polyfill を外す
+- [ ] `src/` を `app/`・`routes/`・`features/`・`data/`・`shared/` に組み替える（今の `main.tsx`・`router.ts`・`query-client.ts` は `app/` に移す）。`@/` のエイリアスを設定する（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] 依存のルールを oxlint の `no-restricted-imports`（ディレクトリごとの overrides）で守る。`features` 同士の import、`features/xxx/index.ts` を通さない import、`@kiji/core/admin`・`@kiji/core/public` の import を禁止する。表しきれないものは `scripts/check-boundaries.sh` に足す（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] `admin-ui` の依存に `hono` を足し、`api-admin` の `AdminApp` の型（`import type`）から `hc` のクライアントを `shared/infrastructure` で作る（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] QueryClient の共通の処理で 401 を受けてページを読み込み直す。エラーの `code` から画面の文言への変換を `shared/lib` に 1 か所で持つ（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [ ] UI 文言は、i18n のライブラリを決めるまで、機能ごとの `messages.ts` に日本語で集める（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
 - [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 
 ### 管理系の認証
@@ -218,36 +260,68 @@
 - [ ] Cloudflare Access で `admin.<domain>` 全体を保護する
 - [ ] admin-worker で `workers_dev: false`、`preview_urls: false` を設定する
 - [ ] Worker 側で `Cf-Access-Jwt-Assertion` を検証する（`Auth` アダプタ経由）
+- [ ] 管理画面: 管理 API から 401 を受けたら、ページを読み込み直して Access のログインに戻す（[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] 初めてアクセスした編集者を `editors` に登録する（[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### スキーマ管理
 
-- [ ] コレクション CRUD API
+- [ ] コレクション CRUD API（`/api/collections`・`/api/collections/:collection`。更新は `PATCH` で `version` を送る。[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
   > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
+- [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）。形式は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] コレクションの URL に使う名前は変えられる。変えると古い URL が 404 になることを画面で警告する（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 予約語: コレクション名に `media` を使えないようにし、フィールドの ID にシステムの項目（`id`・`slug`・`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` など）を使えないようにする。一覧は `core` に 1 か所で持つ。コレクション名は英小文字で始まり、英小文字・数字・`-`・`_` だけ（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 公開中の記事と食い違うスキーマの変更を、保存するときに拒否する。必須のフィールドを足すときは既定値を求める。既存のフィールドを必須にする・条件を厳しくするときは、満たさない公開中の記事の一覧を返す（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
+- [ ] コレクションの削除は中身ごと行い、確認のときにコレクションの名前を入力させる（[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### コンテンツ管理
 
-- [ ] コンテンツ CRUD API（楽観ロック付き）
+- [ ] コンテンツ CRUD API（楽観ロック付き。`/api/collections/:collection/contents` の下に、一覧・作成・取得・下書きの保存（`PUT .../draft`）・公開（`POST .../publish`）・非公開（`POST .../unpublish`）・削除。一覧は `?page=&limit=`（上限 100）で総件数を返す。[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] 公開のリクエストに中身を含められるようにし、「保存して公開」を 1 回の `batch` で行う。中身を省けば今の下書きを公開する（[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] 下書きの保存・公開・非公開。公開中のものを編集して保存すると下書きに入り、公開したときにサイトに出る。非公開にすると下書きに戻る（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 必須は公開するときだけ確かめる。型のチェックは下書きの保存でも行う（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] コンテンツは完全に削除する（確認のダイアログを出す。ゴミ箱は Phase 2）。削除した記事が使っていたメディアは「使われていない」扱いになる（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）。変更は下書きとは別の操作（`PATCH .../contents/:id/slug`）で、すぐ公開 API に反映する。公開中の記事なら画面で警告する（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] コレクションのスキーマから Valibot のバリデータを動的に組み立てる（API と管理画面のフォームで同じものを使う）
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
-- [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲）
-  - [ ] テキスト
-  - [ ] 数値
-  - [ ] 日付
-  - [ ] セレクトボックス
-  - [ ] チェックボックス
-  - [ ] 画像アップロード（`Storage` 経由）
-    > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。リクエストの body を `Storage.put` に渡す前に長さが分かるか確かめ、Content-Length がないときの扱い（拒否する、ArrayBuffer に読み込む、など）を決める。`contentType` は空文字を拒むように検証する
+- [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
+  - [ ] テキスト（最大文字数）
+  - [ ] テキストエリア（最大文字数）
+  - [ ] 数値（最小・最大、整数だけにするか）
+  - [ ] 日付（`PlainDate`。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  - [ ] 日時（UTC で保存し、表示と入力は CMS のタイムゾーン）
+  - [ ] セレクト（選択肢から 1 つ）
+  - [ ] 真偽値（既定値）
+  - [ ] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
+    > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。Content-Length がないアップロードは拒否する（[ADR 0015](docs/decisions/0015-admin-api.md)）。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
+
+### メディア（[ADR 0010](docs/decisions/0010-overview.md)）
+
+- [ ] メディアのアップロード・一覧・取得（使用箇所を含む）・削除の API（`/api/media`。R2 のキーは推測できないランダムな名前にする。使われていれば 409 の `media_in_use` と使用箇所を返す）
+- [ ] アップロードは `POST /api/media` に 1 枚につき 1 回、本文にファイルをそのまま入れて送る。ファイル名・幅・高さはクエリで送る（幅と高さはブラウザで測る）。種類は Content-Type とファイルの先頭のバイトの両方で確かめる（[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] 管理画面: 複数の画像を選んだら、同時に 3 本程度までにして 1 枚ずつ送り、ファイルごとに成功・失敗を見せる（[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] アップロードは画像だけ（JPEG・PNG・WebP・GIF・AVIF）。SVG は受け付けない。1 ファイルの上限は 10 MB（あとで設定で変えられるようにする。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 使われているメディアは削除できないようにし、どこで使われているかを返す
+- [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
+- [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
+- [ ] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）
 
 ### 公開 API
 
-- [ ] API キー認証ミドルウェア
-- [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:id`）
-- [ ] `published` のコンテンツだけを返す
-- [ ] ページネーション（件数の上限を必ず設ける）
+- [ ] API キー認証ミドルウェア（`Authorization: Bearer <キー>` で受け取り、SHA-256 のハッシュで照合する。失効したキーは 401。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] API キーは `kiji_` で始まる十分に長いランダムな文字列にし、DB には SHA-256 のハッシュだけを残す（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] 管理画面と管理 API: API キーの発行・一覧・失効（`/api/api-keys`。失効は `DELETE` で、行は残して失効日時を入れる。[ADR 0015](docs/decisions/0015-admin-api.md)）。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
+- [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
+- [ ] 1 件はフィールドを一番上の階層に並べて返す（microCMS と同じ。[ADR 0016](docs/decisions/0016-public-api.md)）。今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 画像のフィールドは `{ url, alt, width, height }` の形で返す。`url` はリクエストを受けたホストをもとにした絶対 URL。`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` も UTC の ISO 8601 で返す（[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
 
 ### デプロイ
 
@@ -260,24 +334,28 @@
 
 ### ステータス管理・予約公開
 
-- [ ] 下書き / 公開 / 予約公開の状態遷移
+- [ ] 予約公開の状態を足す（下書き・公開中・公開中（下書きあり）は Phase 1。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 公開日時を編集者が手で直せるようにするかを決める（過去の記事を移すときに要る。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] **予約公開は Cron なしで成立させる**: `status = 'scheduled' AND publish_at <= now` を公開済みとして扱うクエリ条件を `core` に置く
 - [ ] Cron Triggers は「予約時刻を迎えたときに Webhook を送り、キャッシュを削除する」補助としてだけ使う
 
 ### タイムゾーン（人間が決定済み: 2026-12-22。CMS 全体で 1 つ持つ）
 
-- [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。設定の保存先（設定テーブルなど）は ADR で提案する
+- [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。`settings` テーブルに保存する（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。管理画面で変えられるようにする
 - [ ] 管理画面の日時を、設定したタイムゾーンで表示する
-- [ ] 予約公開の日時と日付フィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）
-- [ ] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
+- [ ] 予約公開の日時と「日時」のフィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）。「日付」のフィールドは変換しない（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [x] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
+  > 対応: UTC の ISO 8601 で返す（[ADR 0016](docs/decisions/0016-public-api.md)）。サイトの側で表示用に変換する
 - [ ] タイムゾーンの設定を変えても、保存済みの日時（UTC）は変わらず、表示だけが変わることをテストする
 
 ### 多言語対応（人間が決定済み: 2026-12-22。コンテンツと管理画面の両方）
 
-- [ ] 多言語コンテンツの設計を ADR で提案する（`contents` にロケールの列を持つか、翻訳を別の行・テーブルにするか。フィールドごとに翻訳の対象にするかを選べるか。使えるロケールと既定のロケールの設定）
-- [ ] 公開 API でロケールを指定して取得できるようにする（指定がないときや翻訳がないときのフォールバックも、上の ADR で決める）
-- [ ] 管理画面: ロケールを切り替えて入稿する UI
-- [ ] 管理画面の UI 文言を i18n 化する（ライブラリの選定は ADR で提案する。既定は日本語で、まず英語を足す）
+- [x] 多言語コンテンツの設計を ADR で提案する（`contents` にロケールの列を持つか、翻訳を別の行・テーブルにするか。フィールドごとに翻訳の対象にするかを選べるか。使えるロケールと既定のロケールの設定）
+  > 対応: [ADR 0018](docs/decisions/0018-i18n-and-timezone.md)。中身は `content_locales` にロケールごとに持つ。フィールドごとに翻訳する・しないは分けない。ロケールの一覧と既定のロケールは `settings` に持つ
+- [ ] 使えるロケールの一覧と既定のロケールを、管理画面で設定できるようにする（中身のあるロケールは外せない。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 公開 API でロケールを指定して取得できるようにする（`?locale=`。指定がなければ既定のロケール。翻訳がなければフォールバックせず、1 件は 404、一覧には含めない。レスポンスに `locale` を含める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 管理画面: ロケールを切り替えて入稿する UI（新しいロケールの中身は、既定のロケールの中身をコピーして始める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 管理画面の UI 文言を i18n 化する（ライブラリは使わず、機能ごとの `messages.ts` に `{ ja, en }` を書き、英語のキーがそろっているかを型でチェックする自作の仕組み。既定は日本語で、まず英語を足す。UI の言語は編集者ごとに選べ、localStorage に保存する。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 管理画面の日付・数値の表示を UI の言語に合わせる（`Intl` を使う）
 
 ### 公開 API のスケール対策
@@ -289,14 +367,24 @@
 - [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（上で決めた方法で）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
-- [ ] フィルタ・ソート（生成カラム + インデックスを使う）
+- [ ] 公開 API の CORS: 管理画面で許可するオリジンを設定でき、そこからだけ許可する（MVP では許可しない。設定は `settings` に置く。[ADR 0016](docs/decisions/0016-public-api.md)、[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+- [ ] 返すフィールドを選ぶ機能（`fields`）（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] フィルタ・ソート（生成カラム + インデックスを使う）。フィールドは管理画面で自由に作るので、生成カラムを足すには実行中にテーブルの定義を変えることになる。その扱いを ADR で決める（MVP の並べ替えは日時だけ。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### 入力 UI の拡充
 
 - [ ] マルチセレクトボックス
-- [ ] リッチテキスト / マークダウンエディタ（Tiptap 予定。保存形式は未決）
+- [ ] リッチテキストのフィールド（[ADR 0021](docs/decisions/0021-rich-text.md)）
+  - [ ] 管理画面: Tiptap のエディタ（ヘッドレス。ツールバーは shadcn/ui で作る）。使える要素は段落・見出し（h2〜h4）・箇条書き・番号付きの箇条書き・引用・コードブロック・区切り線・画像と、太字・斜体・取り消し線・インラインコード・リンク
+  - [ ] 画像の要素: メディア一覧から選び、メディアの ID と alt を持つ。`media_usages` に記録する
+  - [ ] 保存のときに、JSON が決まった要素だけでできているかを Valibot で検証する。リンクは `http:`・`https:`・`mailto:`・相対パスだけを許す
+  - [ ] JSON から HTML を作る純粋な関数を `core/domain` に書く（Tiptap に依存しない。管理画面のプレビューでも使う）
+  - [ ] 公開 API: HTML の文字列を既定で返し、`?richText=json` で JSON を返す
+- [ ] 表・外部の埋め込み（YouTube など）の要素を、要望を見て足す（[ADR 0021](docs/decisions/0021-rich-text.md)）
+- [ ] 「Markdown」のフィールドの種類（テキストエリアとプレビュー。保存は Markdown の文字列）を、要望を見て足す（[ADR 0021](docs/decisions/0021-rich-text.md)）
 - [ ] コンテンツ参照（別コレクションへのリレーション）
 - [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
+- [ ] 大きなファイル（動画など）を扱うなら、署名付き URL での直接アップロードを ADR で検討する（R2 の S3 API のアクセスキー・CORS・あとからの確認・残ったファイルの掃除が要る。ADR 0007 の `Storage` の変更になる。[ADR 0015](docs/decisions/0015-admin-api.md)）
 
 ### Webhook（後回し。Queues と Cloudflare Workflows は使わない。人間が決定済み: 2026-12-22）
 
@@ -317,11 +405,14 @@
 
 - [ ] 保存ごとに `content_histories` にスナップショットを記録する
 - [ ] 管理画面: 変更履歴の一覧・差分表示・過去バージョンへのロールバック
+- [ ] 削除したコンテンツのゴミ箱を作るかを決める（MVP では完全に削除する。[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### 開発者体験
 
 - [ ] スキーマから TypeScript の型を生成する CLI
 - [ ] 公開 API の型付きクライアント SDK（`@kiji/client`）
+- [ ] API キーの範囲（コレクションごと）と有効期限（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] フィールドの ID を後から変えられるようにするかを、要望を見て決める（MVP では変えられない。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 2）
 - [ ] OpenAPI ドキュメントの出力（`hono-openapi` + Valibot。Standard Schema 経由）
 
 ---
@@ -341,7 +432,12 @@
 
 ### チーム利用
 
-- [ ] 複数ユーザーと権限ロール（管理者 / 編集者 / 閲覧者）
+- [ ] 役割（管理者 / 編集者 / 閲覧者）の使い分けを始める。`can()` の中身と役割の種類を増やす（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 役割を使い始めた時点ですでにいる編集者は管理者のまま、それ以降に初めて来た人は編集者から始める。管理者が役割を変える画面（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 管理画面: `GET /api/me` のできる操作の一覧を見て、ボタンを出し分ける（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] kiji の中で編集者を「無効にする」操作（Access で外すのとは別に、すぐ止められるようにする。[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] 管理者がいなくなったときに取り戻す手段（環境変数で管理者を指定する、など）を検討する（[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] コレクションごとの権限の制限が要るかを、要望を見て決める（[ADR 0020](docs/decisions/0020-permissions.md)）
 - [ ] 権限チェックは Worker 側で行う（画面でボタンを隠すだけにしない）
 
 ### その他
@@ -352,16 +448,25 @@
 
 ---
 
-## Phase 4: Cloudflare 以外への対応（需要が見えてから）
+## Phase 4: Cloudflare 以外への対応（需要が見えてから。[ADR 0012](docs/decisions/0012-portability.md)）
+
+Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする。最初は組み合わせを 1 つ（Docker・SQLite のファイル・ローカルのディスク・プロキシの認証など）に絞って作り、順に広げる。
 
 - [ ] `packages/adapter-node`
-  - [ ] libSQL（Turso・ローカルファイル）→ `Database`（better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
-  - [ ] S3 互換ストレージ（AWS S3 / MinIO）→ `Storage`
+  - [ ] libSQL → `Database`（SQLite のファイル・自分で立てた `sqld`・Turso。better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
+  - [ ] S3 互換ストレージ（AWS S3・Cloud Storage・R2・MinIO）とローカルのディスク → `Storage`
   - [ ] メモリまたは Redis → `ResponseCache`
-  - [ ] 組み込み認証（パスワード + セッション）→ `Auth`
-- [ ] `apps/node-server`: Hono の Node アダプタで api-admin / api-public を起動する
+  - [ ] プロキシの JWT の検証（Cloudflare Access・Google Cloud の IAP・AWS の ALB の OIDC）→ `Auth`。ADR 0009 の検証をほかのプロキシにも使える形に広げる
+  - [ ] 組み込み認証（パスワード + セッション）→ `Auth`。前段にプロキシを置けない環境（Docker 単体など）のために、プロキシの認証のあとで足す
+- [ ] `apps/node-server`: 常駐するサーバー（Hono の Node アダプタ）と Lambda（Hono の `handle()`）の両方の入口を持つ
+- [ ] `node-server` の部品（DB・ストレージ・認証）を環境変数で選べるようにし、起動時に Valibot で検証する
+- [ ] 管理画面を API と一緒に返す配置と、CDN とオブジェクトストレージに分ける配置の両方に対応する。どちらでも管理画面と API は同じドメインにそろえる（CDN で `/api/*` を API に回す）
 - [ ] Docker イメージ
-- [ ] アダプタごとの共通テスト（同じテストスイートを各アダプタで実行する）
+- [ ] デプロイの雛形と手順書: `deploy/docker`・`deploy/aws`・`deploy/gcp`
+  - [ ] AWS・Google Cloud の中に `sqld` を立てる手順（EC2・ECS の EBS、Compute Engine・GKE の Persistent Disk）
+  - [ ] 共有ファイルシステム（EFS・Filestore・Cloud Storage FUSE）の上に SQLite を置く構成は使えないと明記する
+  - [ ] バックアップの手順（Litestream で S3・Cloud Storage に複製する、など）
+- [ ] アダプタごとの共通テスト（同じテストスイートを各アダプタで実行し、CI で流す）
 
 ---
 
