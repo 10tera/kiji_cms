@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   uniqueIndex,
@@ -82,5 +83,58 @@ export const contents = sqliteTable(
     uniqueIndex("contents_collection_object_unique")
       .on(table.collectionId)
       .where(sql`${table.slug} IS NULL`),
+  ],
+);
+
+/**
+ * コンテンツ 1 件のロケールごとの中身（ADR 0018）。MVP では既定のロケールの 1 行だけを使う。
+ *
+ * 状態は 2 つの JSON の列の有無で決め、状態の列は持たない（ADR 0014）。
+ * 下書き: draft_data だけ／公開中: published_data だけ／公開中（下書きあり）: 両方
+ */
+export const contentLocales = sqliteTable(
+  "content_locales",
+  {
+    // 記事を消したら、ロケールごとの中身も消す
+    contentId: text("content_id")
+      .notNull()
+      .references(() => contents.id, { onDelete: "cascade" }),
+    // ロケール（`ja`・`en` など）。使えるロケールの一覧は settings に持つ（ADR 0018）
+    locale: text("locale").notNull(),
+    // フィールドの ID をキーにした中身。形はコレクションのスキーマで決まり、core/domain が検証する
+    draftData: text("draft_data", { mode: "json" }).$type<unknown>(),
+    publishedData: text("published_data", { mode: "json" }).$type<unknown>(),
+    // 楽観ロック用の連番（ADR 0014）。ロケールごとに別々に保存・公開するので、ロケールごとに持つ
+    version: integer("version").notNull().default(1),
+    updatedAt: text("updated_at").notNull(),
+    // 初めて公開した日時（ブログの「投稿日」。ADR 0011）。「初めて」の日時なので、非公開にしても消さない
+    publishedAt: text("published_at"),
+    // 最後に公開した日時（「最終更新日」）
+    revisedAt: text("revised_at"),
+    // 最後に保存した編集者の ID。editors テーブルを足すときに外部キーにする
+    updatedBy: text("updated_by").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.contentId, table.locale] }),
+    check("content_locales_locale_check", sql`${table.locale} <> ''`),
+    // 両方とも空だと、下書き・公開中のどの状態にも当たらない
+    check(
+      "content_locales_data_presence_check",
+      sql`${table.draftData} IS NOT NULL OR ${table.publishedData} IS NOT NULL`,
+    ),
+    // 公開中なら公開日時と改訂日時が必ずある（公開 API の並べ替えと返却で使う。ADR 0016）。
+    // 逆向き（公開日時があれば公開中）は、非公開にしても公開日時を残すので縛らない
+    check(
+      "content_locales_published_dates_check",
+      sql`${table.publishedData} IS NULL OR (${table.publishedAt} IS NOT NULL AND ${table.revisedAt} IS NOT NULL)`,
+    ),
+    check(
+      "content_locales_draft_data_check",
+      sql`${table.draftData} IS NULL OR (json_valid(${table.draftData}) AND json_type(${table.draftData}) = 'object')`,
+    ),
+    check(
+      "content_locales_published_data_check",
+      sql`${table.publishedData} IS NULL OR (json_valid(${table.publishedData}) AND json_type(${table.publishedData}) = 'object')`,
+    ),
   ],
 );
