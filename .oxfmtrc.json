@@ -29,6 +29,7 @@
     "**/dist/**",
     "**/storybook-static/**",
     "**/routeTree.gen.ts",
+    "packages/db/migrations/meta/**",
     "**/*.md",
     "pnpm-lock.yaml",
     ".claude/**"

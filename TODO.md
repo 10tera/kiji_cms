@@ -218,14 +218,15 @@
 - [ ] 楽観ロックのトリガー: `content_locales`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
 - [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
 - [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
-- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする（`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）、`media_usages` の組の一意・2 つの外部キー・使われているメディアの削除を弾くこと（`ON DELETE RESTRICT`）・記事とコレクションの削除で組が消えること（`ON DELETE CASCADE`）、`editors` の `auth_id` の一意・空の文字列を弾くこと・`role` の CHECK、作成者・更新者の列（`contents.created_by`・`content_locales.updated_by`・`media.created_by`）の外部キーと、参照されている編集者の削除を弾くこと、`api_keys` の `key_hash` の一意・64 文字の 16 進数の小文字に限ること・`key_prefix` が `kiji_` と 4〜8 文字であること（長すぎる値と `kiji_` だけの値も弾くこと）・名前が空の文字列でないこと・失効日時が作成日時より前でないことも含める。`key_hash` は大文字を含む値、63 文字・65 文字の値を弾くことも確かめる）
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことを、`packages/db/migrations` の全マイグレーションを当てた DB でテストする（テーブルの作り直しでトリガーが消えたら落ちるようにする。`collections` の CHECK 制約（`kind`、`fields` が JSON の配列であること。配列でない JSON も弾くこと）と `name` の一意、`contents` のスラッグが空の文字列にならないこと・スラッグの一意・スラッグのない行は 1 つだけ・`collection_id` の外部キーと `ON DELETE CASCADE`、`content_locales` の `content_id` と `locale` の組の一意・`locale` が空の文字列にならないこと・2 つの JSON の列の制約（どちらかは必須、オブジェクトに限る）・公開中なら公開日時と改訂日時があること・`ON DELETE CASCADE`、`settings` のキーの一意・キーが空の文字列にならないこと・値が正しい JSON で `null` でないこと、`media` の `key` の一意・空の文字列を弾くこと・サイズと幅と高さが正の整数であること（文字列や小数も弾くこと）、`media_usages` の組の一意・2 つの外部キー・使われているメディアの削除を弾くこと（`ON DELETE RESTRICT`）・記事とコレクションの削除で組が消えること（`ON DELETE CASCADE`）、`editors` の `auth_id` の一意・空の文字列を弾くこと・`role` の CHECK、作成者・更新者の列（`contents.created_by`・`content_locales.updated_by`・`media.created_by`）の外部キーと、参照されている編集者の削除を弾くこと、`api_keys` の `key_hash` の一意・64 文字の 16 進数の小文字に限ること・`key_prefix` が `kiji_` と 4〜8 文字であること（長すぎる値と `kiji_` だけの値も弾くこと）・名前が空の文字列でないこと・失効日時が作成日時より前でないことも含める。`key_hash` は大文字を含む値、63 文字・65 文字の値を弾くことも確かめる）
 - [ ] 「日付」のフィールドの値は、タイムゾーンを持たない日付の文字列（`2026-12-24`。Temporal の `PlainDate`）で保存して、そのまま返す。「日時」は UTC の ISO 8601（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
 ### マイグレーション
 
 - [ ] `wrangler d1 create kiji-cms` で D1 を作成し、両 Worker の `wrangler.jsonc` に同じ `database_id` を設定する
-- [ ] `pnpm db:generate` でマイグレーションファイルを生成する
+- [x] `pnpm db:generate` でマイグレーションファイルを生成する
+  > 対応: 楽観ロックのトリガー（「DB 設計」）をマイグレーションに書くために前倒しした。`packages/db/migrations/0000_initial.sql` に MVP の 8 つのテーブルを生成した（D1 の作成と適用はしていない）。生成し直すたびに書き換わる `migrations/meta/` は oxfmt の対象から外した。以後スキーマを変えたら、差分のマイグレーションを足す
 - [ ] `settings` の既定値の行（`locales` = `["ja"]`・`defaultLocale` = `"ja"`・`timeZone` = `"Asia/Tokyo"`）を入れるマイグレーションを書く（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] ローカル D1 にマイグレーションを適用する
   > メモ: ルートに wrangler の設定がなくなったので、`apps/admin-worker` で実行するか `--config apps/admin-worker/wrangler.jsonc` を付ける。ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできるので、admin-worker に適用しても public-worker には反映されない。両方で同じローカル D1 を使うには `--persist-to` などで保存先をそろえる
