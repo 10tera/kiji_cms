@@ -138,3 +138,27 @@ export const contentLocales = sqliteTable(
     ),
   ],
 );
+
+/**
+ * CMS 全体の設定（ADR 0018）。キーと値（JSON）で持つ。
+ * 例: `locales = ["ja", "en"]`・`defaultLocale = "ja"`・`timeZone = "Asia/Tokyo"`
+ *
+ * 設定を足すたびにマイグレーションが要らないように、キーの種類は DB では縛らない。
+ * 値の形はキーごとに core/domain が検証する。
+ * 値は必須なので、SQL の NULL に加えて JSON の null も弾く。
+ */
+export const settings = sqliteTable(
+  "settings",
+  {
+    key: text("key").primaryKey(),
+    value: text("value", { mode: "json" }).$type<unknown>().notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    check("settings_key_check", sql`${table.key} <> ''`),
+    check(
+      "settings_value_check",
+      sql`json_valid(${table.value}) AND json_type(${table.value}) <> 'null'`,
+    ),
+  ],
+);
