@@ -12,7 +12,7 @@ Cloudflare ファーストで、日本語を第一に考えた headless CMS を�
   - Payload on Workers: Next.js + OpenNext によるバンドル肥大・互換レイヤーの不安定さ、`sharp` 非対応による画像処理の制約、スキーマ変更のたびにデプロイが必要
   - SonicJS: 成熟度・エコシステム・日本語対応の不足
 - **スケールを前提にする**: 公開 API はキャッシュ前提で設計し、アクセスが増えても D1 に負荷が集中しないようにする
-- **Cloudflare 以外にも移植できる設計にする**: 正式サポートは当面 Cloudflare のみだが、コアは Cloudflare に依存させない（後述の「移植性」）
+- **Cloudflare 以外でも動かせるようにする**: Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする。コアは Cloudflare に依存させない（後述の「移植性」。[ADR 0012](decisions/0012-portability.md)）
 - 最初のユーザーは自分のサイト（10tera.dev）。そこで実用できる MVP を先に作り、機能を足していく
 
 ## 構成の全体像
@@ -66,7 +66,7 @@ api.<domain>    ────────────────────→ 
 
 ## 移植性（アダプタ方式）
 
-正式サポートは Cloudflare のみとし、「Cloudflare で一番手軽な CMS」という位置づけは保つ。ただし、後から Node（Docker）などに対応できるよう、**`core` と各 API パッケージは Cloudflare のバインディング（`env.DB`、`env.BUCKET` など）に直接触れない**。環境ごとの差分はアダプタに閉じ込め、Worker のエントリポイントで組み立てて渡す。
+Cloudflare を第一にし、「Cloudflare で一番手軽な CMS」という位置づけは保つ。そのうえで AWS・Google Cloud・Docker も正式サポートの目標にする（作るのは Phase 4。[ADR 0012](decisions/0012-portability.md)）。そのため、**`core` と各 API パッケージは Cloudflare のバインディング（`env.DB`、`env.BUCKET` など）に直接触れない**。環境ごとの差分はアダプタに閉じ込め、Worker のエントリポイントで組み立てて渡す。
 
 ```ts
 // apps/public-worker
@@ -78,20 +78,22 @@ export default {
 
 | インターフェース | Cloudflare アダプタ | Node アダプタ（将来） |
 |---|---|---|
-| `Database` | D1 | libSQL（Turso・ローカルファイル） |
-| `Storage` | R2 バインディング | S3 互換（AWS S3 / MinIO） |
+| `Database` | D1 | libSQL（SQLite のファイル・自分で立てた `sqld`・Turso） |
+| `Storage` | R2 バインディング | S3 互換（AWS S3・Cloud Storage・R2・MinIO）、ローカルのディスク |
 | `ResponseCache` | Cache API | メモリ / Redis |
-| `Auth` | Cloudflare Access の JWT 検証（`jose`。[ADR 0009](decisions/0009-access-jwt-verification.md)） | 組み込み認証（パスワード + セッション） |
+| `Auth` | Cloudflare Access の JWT 検証（`jose`。[ADR 0009](decisions/0009-access-jwt-verification.md)） | プロキシの JWT の検証（Access・IAP・ALB の OIDC）。前段にプロキシを置けない環境向けに、組み込み認証（パスワード + セッション）をあとで足す |
 | `Clock` | 現在時刻 | 現在時刻 |
 
 ### 移植性のためのルール
 
-- **DB は SQLite 系に限定する**。Drizzle の SQLite 用と PostgreSQL 用ではスキーマ定義が別物で、維持コストがほぼ 2 倍になるため、PostgreSQL には当面対応しない
+- **DB は SQLite 系に限定する**。Drizzle の SQLite 用と PostgreSQL 用ではスキーマ定義が別物で、維持コストがほぼ 2 倍になるため、PostgreSQL には外部のサービスも含めて対応しない。AWS・Google Cloud では、ディスクを持てる場所（EC2・ECS の EBS、Compute Engine・GKE の Persistent Disk）に `sqld` を立てるか、Turso を使う。共有ファイルシステムの上に SQLite を置く構成は使えない（[ADR 0012](decisions/0012-portability.md)）
+- **サービス（application 層）は Drizzle に直接触れない**。domain に置くリポジトリのインターフェースだけを使い、Drizzle は infrastructure 層のリポジトリの実装に閉じ込める。PostgreSQL などに広げる扉を開けておくため
+- **ランタイムは Workers 版（`apps/admin-worker`・`apps/public-worker`）と `apps/node-server` の 2 つ**。`node-server` は常駐するサーバーと Lambda の両方の入口を持ち、DB・ストレージ・認証を環境変数で選ぶ。管理画面と API は、どの配置でも同じドメインにそろえる
 - **トランザクションは D1 の `batch` 前提で書く**。D1 は対話的トランザクションに対応していないので、これに合わせればどの環境でも動く
 - **`Storage` は S3 互換 API の形に揃える**（put / get / delete / 署名付き URL）
 - **キャッシュは `Cache-Control` ヘッダーを基本の層にする**。CDN があればどこでも効く。Cache API / Redis はその上の追加の層とする
 - **Cron がなくても機能が成り立つようにする**（予約公開の扱いは「データモデルの方針」を参照）
-- アダプタごとに同じテストスイートを実行し、挙動の差を検出する（Node アダプタを作る段階で用意する）
+- アダプタごとに同じテストスイートを実行し、挙動の差を検出する。DB は Phase 1 からテスト用の libSQL（メモリ上の DB）でも流す（[ADR 0012](decisions/0012-portability.md)）
 
 ## ディレクトリ構成（目標）
 
@@ -104,11 +106,11 @@ packages/
 ├─ api-public/          公開 API（Hono アプリ）。createPublicApp(adapters)
 ├─ admin-ui/            管理画面 SPA
 ├─ adapter-cloudflare/  D1 / R2 / Cache API / Access
-└─ adapter-node/        （将来）libSQL / S3 / Redis / 組み込み認証
+└─ adapter-node/        （将来）libSQL / S3 互換 / Redis / プロキシの JWT・組み込み認証
 apps/
 ├─ admin-worker/        管理画面 SPA + api-admin を束ねる Worker
 ├─ public-worker/       api-public を束ねる Worker
-└─ node-server/         （将来）api-admin / api-public を Node で起動する
+└─ node-server/         （将来）api-admin / api-public を Node（常駐）と Lambda で起動する
 ```
 
 - 現在の `backend/src` の層構造（domain / application / infrastructure / presentation）は `packages/core` と各 API パッケージに引き継ぐ
@@ -200,8 +202,8 @@ apps/
 ## 決定済み事項
 
 - コンテンツは JSON カラムに保存する（EAV 形式は採用しない）
-- DB は SQLite 系に限定する（PostgreSQL は当面対応しない）
-- 正式サポートは Cloudflare のみ。コアはアダプタ方式で Cloudflare に依存させない
+- DB は SQLite 系に限定する（PostgreSQL は外部のサービスも含めて対応しない。[ADR 0012](decisions/0012-portability.md)）
+- Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする（作るのは Phase 4）。コアはアダプタ方式で Cloudflare に依存させない（2026-12-24 に人間が決定。[ADR 0012](decisions/0012-portability.md)）
 - 管理画面は SPA にする（Server Functions は使わない）。Vite + TanStack Router で作り、ビルドの出力（静的ファイル）を `admin-worker` の Workers Static Assets で配信する。`/api/*` だけを `api-admin` に回す（[ADR 0008](decisions/0008-admin-ui-build.md)）
 - バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり

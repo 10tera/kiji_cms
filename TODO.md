@@ -159,12 +159,9 @@
   > 対応: [ADR 0010](docs/decisions/0010-overview.md)（2026-12-24 に人間が会話で決定）。コレクションはリスト形式とオブジェクト形式の両方、コンテンツの ID は内部の UUID（変えない）と公開 API で使うスラッグ（変えられる）の 2 層、MVP にメディア一覧の画面を入れる、画像は public-worker の `/v1/media/:key` から API キーなしで配信する。Phase 1 のタスクに反映した
 - [x] ドメインモデル: コレクション・フィールド・コンテンツ・メディア・API キー・編集者と、コンテンツのステータスの遷移（下書き・公開・予約）
   > 対応: [ADR 0011](docs/decisions/0011-domain-model.md)（2026-12-24 に人間が会話で決定）。公開中の中身と下書きの中身を別に持つ。必須は公開するときに確かめ、公開中の記事と食い違うスキーマの変更は保存するときに拒否する（必須のフィールドを足すときは既定値を決める）。コレクションの名前は変えられるが、フィールドの ID・種類とコレクションの形式は変えられない。フィールドの種類は 7 つ。画像の alt は画像のフィールドに保存する。編集者は Access を通った人を自動で登録する。日時は作成・更新・公開（初回）・改訂（最終）の 4 つ。Phase 1・2 のタスクに反映した
-- [ ] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか（2026-12-24 に人間が希望を表明。architecture.md では今は「正式サポートは Cloudflare のみ」）。DB の方針がバックエンドの構成と DB 設計に効くので、その 2 つより先に話す
-  > 話して出てきた案（複合案）: 選ぶものを 3 段に分ける。(1) ランタイム: Workers 版（`apps/admin-worker`・`apps/public-worker`）か、それ以外すべてを受け持つ `apps/node-server` か（どちらのアプリを使うかで選ぶ。1 つのアプリで全部を切り替えないのは、Workers のバンドルに Node 用のアダプタが入ってしまうのと、起動のしかたが違うため）。`node-server` は常駐するサーバー（ECS・App Runner・Cloud Run・VM・Docker）と Lambda（Hono の `handle()`）の両方の入口を持つ。(2) 部品: DB・ストレージ・認証を `node-server` の環境変数で選ぶ（起動時に Valibot で検証する）。例: DB は SQLite のファイル／libSQL（Turso か自分で立てた `sqld`）、ストレージは S3／Cloud Storage（S3 互換の API）／R2／ローカルのディスク、認証は組み込み／ALB の OIDC／IAP／Cloudflare Access（どれもプロキシが JWT をヘッダーに付ける）。(3) 配置: 管理画面を API と一緒に返すか、CDN とオブジェクトストレージ（S3 と CloudFront、Cloud Storage と Cloud CDN）に分けるか。環境ごとの設定とデプロイの雛形は `deploy/aws`・`deploy/gcp`・`deploy/docker` に置く
-  > 前提にしたいこと: 管理画面と API は同じオリジン（`admin.<domain>`）にそろえる。分けて置くときも CDN のパスの振り分け（`/api/*` を API に回す）で同じドメインにする。管理画面のコードを環境ごとに変えずに済み、CORS も要らず、Access・IAP・ALB の OIDC のようなドメイン単位の認証がそのまま使える
-  > 論点: AWS にも Google Cloud にも SQLite のマネージドな DB はない（VM に SQLite のファイルか `sqld` を置くか、Turso を使う）。SQLite 系のままにするか、PostgreSQL（RDS・Aurora・Cloud SQL）にも対応するか。PostgreSQL にも対応するなら、スキーマとマイグレーションが方言ごとに 2 系統になり、`Database` に Drizzle の SQLite 型をそのまま渡している形（ADR 0007）を、方言に依存しないリポジトリのインターフェースに変える必要がある。PostgreSQL に統一する案（Cloudflare では Hyperdrive 経由）は、D1 の無料枠で動く手軽さを失う
-  > 作る時期: `node-server` などの実装は Phase 4 のまま。最初は組み合わせを 1 つ（Docker・SQLite のファイル・ローカルのディスク・組み込みの認証など）に絞る。インターフェースに Cloudflare 前提が入り込んでいないかは、テスト用に libSQL のアダプタを早めに作って確かめるかも、ここで決める
-- [ ] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
+- [x] 移植性: Cloudflare・AWS・Google Cloud で動かすことを目標にするか
+  > 対応: [ADR 0012](docs/decisions/0012-portability.md)（2026-12-24 に人間が会話で決定）。Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする（作る時期は Phase 4 のまま）。DB は SQLite 系だけ（PostgreSQL は外部サービスを含めて対象にしない）で、AWS・Google Cloud の中に `sqld` を立てる構成と Turso に対応する。サービスはリポジトリのインターフェースだけを使い、Drizzle は infrastructure 層に閉じ込める。ランタイムは Workers 版と `apps/node-server`（常駐と Lambda）の 2 つ。認証はプロキシ（Access・IAP・ALB の OIDC）の JWT を基本にし、組み込み認証はあとで足す。Phase 1 でテスト用の libSQL アダプタを作る。Phase 1・4 のタスクに反映した
+- [ ] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース（domain に置き、Drizzle は infrastructure 層に閉じ込める。[ADR 0012](docs/decisions/0012-portability.md)）、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
 - [ ] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
 - [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
 - [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
@@ -206,6 +203,11 @@
   > メモ: ルートに wrangler の設定がなくなったので、`apps/admin-worker` で実行するか `--config apps/admin-worker/wrangler.jsonc` を付ける。ローカルの D1（`.wrangler/state`）は Worker のディレクトリごとにできるので、admin-worker に適用しても public-worker には反映されない。両方で同じローカル D1 を使うには `--persist-to` などで保存先をそろえる
 - [ ] `wrangler types` で型を再生成する
   > メモ: `apps/*` は今のところ `@cloudflare/workers-types` と手書きの `Env` を使っている（ルートの `cf:types` は外した）。`wrangler types` の生成に切り替えるか、このタスクを消すかを、着手するときに見直す
+
+### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
+
+- [ ] `@libsql/client` を catalog に足し、メモリ上の libSQL で動く `Database` アダプタをテスト用に作る
+- [ ] リポジトリのテストを、D1（workerd）と libSQL の両方で同じように流せるようにする（D1 と libSQL の挙動の差をここで見つける）
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
@@ -384,16 +386,25 @@
 
 ---
 
-## Phase 4: Cloudflare 以外への対応（需要が見えてから）
+## Phase 4: Cloudflare 以外への対応（需要が見えてから。[ADR 0012](docs/decisions/0012-portability.md)）
+
+Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする。最初は組み合わせを 1 つ（Docker・SQLite のファイル・ローカルのディスク・プロキシの認証など）に絞って作り、順に広げる。
 
 - [ ] `packages/adapter-node`
-  - [ ] libSQL（Turso・ローカルファイル）→ `Database`（better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
-  - [ ] S3 互換ストレージ（AWS S3 / MinIO）→ `Storage`
+  - [ ] libSQL → `Database`（SQLite のファイル・自分で立てた `sqld`・Turso。better-sqlite3 は同期の API で `batch` がないので使わない。ADR 0007）
+  - [ ] S3 互換ストレージ（AWS S3・Cloud Storage・R2・MinIO）とローカルのディスク → `Storage`
   - [ ] メモリまたは Redis → `ResponseCache`
-  - [ ] 組み込み認証（パスワード + セッション）→ `Auth`
-- [ ] `apps/node-server`: Hono の Node アダプタで api-admin / api-public を起動する
+  - [ ] プロキシの JWT の検証（Cloudflare Access・Google Cloud の IAP・AWS の ALB の OIDC）→ `Auth`。ADR 0009 の検証をほかのプロキシにも使える形に広げる
+  - [ ] 組み込み認証（パスワード + セッション）→ `Auth`。前段にプロキシを置けない環境（Docker 単体など）のために、プロキシの認証のあとで足す
+- [ ] `apps/node-server`: 常駐するサーバー（Hono の Node アダプタ）と Lambda（Hono の `handle()`）の両方の入口を持つ
+- [ ] `node-server` の部品（DB・ストレージ・認証）を環境変数で選べるようにし、起動時に Valibot で検証する
+- [ ] 管理画面を API と一緒に返す配置と、CDN とオブジェクトストレージに分ける配置の両方に対応する。どちらでも管理画面と API は同じドメインにそろえる（CDN で `/api/*` を API に回す）
 - [ ] Docker イメージ
-- [ ] アダプタごとの共通テスト（同じテストスイートを各アダプタで実行する）
+- [ ] デプロイの雛形と手順書: `deploy/docker`・`deploy/aws`・`deploy/gcp`
+  - [ ] AWS・Google Cloud の中に `sqld` を立てる手順（EC2・ECS の EBS、Compute Engine・GKE の Persistent Disk）
+  - [ ] 共有ファイルシステム（EFS・Filestore・Cloud Storage FUSE）の上に SQLite を置く構成は使えないと明記する
+  - [ ] バックアップの手順（Litestream で S3・Cloud Storage に複製する、など）
+- [ ] アダプタごとの共通テスト（同じテストスイートを各アダプタで実行し、CI で流す）
 
 ---
 
