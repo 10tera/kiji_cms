@@ -45,5 +45,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0012](0012-portability.md) | 移植性（Cloudflare・AWS・Google Cloud・Docker） | 承認 |
 | [0013](0013-backend-structure.md) | バックエンドの構成（層・リポジトリ・エラー・API の分担） | 承認 |
 | [0014](0014-db-design.md) | DB 設計（テーブル・日時・ID・下書きと公開中の中身・楽観ロック） | 承認 |
+| [0015](0015-admin-api.md) | 管理 API の設計（エンドポイント・スラッグ・公開・アップロード・エラー） | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

@@ -165,7 +165,8 @@
   > 対応: [ADR 0013](docs/decisions/0013-backend-structure.md)（2026-12-24 に人間が会話で決定）。リポジトリの Drizzle による実装は `packages/db` に置き、`core` は Drizzle に依存しない。`Adapters` の `database` を `repositories` に置き換える（ADR 0007 の一部を置き換え）。リポジトリは集約ごとに作り、保存の中で `batch` を使う。楽観ロックに失敗したら `batch` 全体が何も変えないことをテストで保証する。予想できる失敗は戻り値、障害は例外。`core/domain` はブラウザでも動かし、管理画面とバリデータを共有する。`core` の入口を `@kiji/core`・`/admin`・`/public` に分け、`api-public` は `/public` だけを使う。Phase 1 のタスクに反映した
 - [x] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
   > 対応: [ADR 0014](docs/decisions/0014-db-design.md)（2026-12-24 に人間が会話で決定）。テーブルは `collections`・`contents`・`media`・`media_usages`・`editors`・`api_keys`。日時は ISO 8601 の文字列（ミリ秒 3 桁・末尾 Z に固定）、ID は UUID v7。`contents` は `draft_data` と `published_data` の 2 つの JSON の列を持ち、状態はその有無で決まる。`media_usages` の外部キーで使用中の画像の削除を DB が禁止する。楽観ロックは連番の `version` と、食い違ったらエラーにするトリガーで行い、`batch` 全体を取り消す。生成カラムは Phase 2、多言語は別のテーマで決める。Phase 1 のタスクに反映した
-- [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
+- [x] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
+  > 対応: [ADR 0015](docs/decisions/0015-admin-api.md)（2026-12-24 に人間が会話で決定）。REST と JSON で、コレクションの下にコンテンツを置く形。スラッグの変更は下書きとは別の操作ですぐ反映する。公開のリクエストに中身を含めて「保存して公開」を 1 回で行う。画像は 1 枚につき 1 回、本文にそのまま入れて Worker を通して送る（署名付き URL は大きなファイルを扱うときに見直す）。エラーは `{ error: { code, message, details } }` で、画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直す。Phase 1 のタスクに反映した
 - [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
 - [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
 - [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
@@ -217,7 +218,7 @@
 - [ ] 公開用のリポジトリは読み取りのメソッドだけを持つインターフェースにし、public-worker にはそれだけを渡す
 - [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
 - [ ] `scripts/check-boundaries.sh` を、`api-public` は `@kiji/core/public` だけ、`admin-ui` は `@kiji/core` だけを import できるかを確かめる形に変える（名前のパターンで書き込み系を探す今のチェックを置き換える）
-- [ ] 予想できる失敗を返す戻り値の型（`{ ok: true, value } | { ok: false, error }`）を `core` に定義する。ルートで HTTP のステータスに変える共通の処理を `api-admin`・`api-public` に置く
+- [ ] 予想できる失敗を返す戻り値の型（`{ ok: true, value } | { ok: false, error }`）を `core` に定義する。ルートで HTTP のステータスとエラーの本文（`{ error: { code, message, details } }`。[ADR 0015](docs/decisions/0015-admin-api.md)）に変える共通の処理を `api-admin`・`api-public` に置く
 - [ ] 楽観ロックに失敗したとき、トリガーのエラーで `batch` 全体が取り消され、何も変わらないことを確かめるテストを書く（D1 と libSQL の両方で。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
@@ -241,11 +242,12 @@
 - [ ] Cloudflare Access で `admin.<domain>` 全体を保護する
 - [ ] admin-worker で `workers_dev: false`、`preview_urls: false` を設定する
 - [ ] Worker 側で `Cf-Access-Jwt-Assertion` を検証する（`Auth` アダプタ経由）
+- [ ] 管理画面: 管理 API から 401 を受けたら、ページを読み込み直して Access のログインに戻す（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 初めてアクセスした編集者を `editors` に登録する（[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### スキーマ管理
 
-- [ ] コレクション CRUD API
+- [ ] コレクション CRUD API（`/api/collections`・`/api/collections/:collection`。更新は `PATCH` で `version` を送る。[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
   > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
@@ -258,11 +260,12 @@
 
 ### コンテンツ管理
 
-- [ ] コンテンツ CRUD API（楽観ロック付き）
+- [ ] コンテンツ CRUD API（楽観ロック付き。`/api/collections/:collection/contents` の下に、一覧・作成・取得・下書きの保存（`PUT .../draft`）・公開（`POST .../publish`）・非公開（`POST .../unpublish`）・削除。一覧は `?page=&limit=`（上限 100）で総件数を返す。[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] 公開のリクエストに中身を含められるようにし、「保存して公開」を 1 回の `batch` で行う。中身を省けば今の下書きを公開する（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 下書きの保存・公開・非公開。公開中のものを編集して保存すると下書きに入り、公開したときにサイトに出る。非公開にすると下書きに戻る（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 必須は公開するときだけ確かめる。型のチェックは下書きの保存でも行う（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コンテンツは完全に削除する（確認のダイアログを出す。ゴミ箱は Phase 2）。削除した記事が使っていたメディアは「使われていない」扱いになる（[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）
+- [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）。変更は下書きとは別の操作（`PATCH .../contents/:id/slug`）で、すぐ公開 API に反映する。公開中の記事なら画面で警告する（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] コレクションのスキーマから Valibot のバリデータを動的に組み立てる（API と管理画面のフォームで同じものを使う）
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
@@ -273,12 +276,14 @@
   - [ ] セレクト（選択肢から 1 つ）
   - [ ] 真偽値（既定値）
   - [ ] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
-    > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。リクエストの body を `Storage.put` に渡す前に長さが分かるか確かめ、Content-Length がないときの扱い（拒否する、ArrayBuffer に読み込む、など）を決める。`contentType` は空文字を拒むように検証する
+    > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。Content-Length がないアップロードは拒否する（[ADR 0015](docs/decisions/0015-admin-api.md)）。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
 ### メディア（[ADR 0010](docs/decisions/0010-overview.md)）
 
-- [ ] メディアのアップロード・一覧・削除の API（R2 のキーは推測できないランダムな名前にする）
+- [ ] メディアのアップロード・一覧・取得（使用箇所を含む）・削除の API（`/api/media`。R2 のキーは推測できないランダムな名前にする。使われていれば 409 の `media_in_use` と使用箇所を返す）
+- [ ] アップロードは `POST /api/media` に 1 枚につき 1 回、本文にファイルをそのまま入れて送る。ファイル名・幅・高さはクエリで送る（幅と高さはブラウザで測る）。種類は Content-Type とファイルの先頭のバイトの両方で確かめる（[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [ ] 管理画面: 複数の画像を選んだら、同時に 3 本程度までにして 1 枚ずつ送り、ファイルごとに成功・失敗を見せる（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] アップロードは画像だけ（JPEG・PNG・WebP・GIF・AVIF）。SVG は受け付けない。1 ファイルの上限は 10 MB（あとで設定で変えられるようにする。[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 使われているメディアは削除できないようにし、どこで使われているかを返す
 - [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
@@ -288,7 +293,7 @@
 ### 公開 API
 
 - [ ] API キー認証ミドルウェア
-- [ ] 管理画面と管理 API: API キーの発行・一覧・失効。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 管理画面と管理 API: API キーの発行・一覧・失効（`/api/api-keys`。失効は `DELETE` で、行は残して失効日時を入れる。[ADR 0015](docs/decisions/0015-admin-api.md)）。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
 - [ ] 今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
@@ -344,6 +349,7 @@
 - [ ] リッチテキスト / マークダウンエディタ（Tiptap 予定。保存形式は未決）
 - [ ] コンテンツ参照（別コレクションへのリレーション）
 - [ ] 画像のリサイズはアップロード前にブラウザ側で行う（Workers 内では変換しない）
+- [ ] 大きなファイル（動画など）を扱うなら、署名付き URL での直接アップロードを ADR で検討する（R2 の S3 API のアクセスキー・CORS・あとからの確認・残ったファイルの掃除が要る。ADR 0007 の `Storage` の変更になる。[ADR 0015](docs/decisions/0015-admin-api.md)）
 
 ### Webhook（後回し。Queues と Cloudflare Workflows は使わない。人間が決定済み: 2026-12-22）
 
