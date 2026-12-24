@@ -163,7 +163,8 @@
   > 対応: [ADR 0012](docs/decisions/0012-portability.md)（2026-12-24 に人間が会話で決定）。Cloudflare を第一にしつつ、AWS・Google Cloud・Docker も正式サポートの目標にする（作る時期は Phase 4 のまま）。DB は SQLite 系だけ（PostgreSQL は外部サービスを含めて対象にしない）で、AWS・Google Cloud の中に `sqld` を立てる構成と Turso に対応する。サービスはリポジトリのインターフェースだけを使い、Drizzle は infrastructure 層に閉じ込める。ランタイムは Workers 版と `apps/node-server`（常駐と Lambda）の 2 つ。認証はプロキシ（Access・IAP・ALB の OIDC）の JWT を基本にし、組み込み認証はあとで足す。Phase 1 でテスト用の libSQL アダプタを作る。Phase 1・4 のタスクに反映した
 - [x] バックエンドの構成: `core` の層（domain / application）の切り方、リポジトリのインターフェース（domain に置き、Drizzle は infrastructure 層に閉じ込める。[ADR 0012](docs/decisions/0012-portability.md)）、エラーの表し方、`batch` と楽観ロックの使い方、`api-admin`・`api-public` との分担
   > 対応: [ADR 0013](docs/decisions/0013-backend-structure.md)（2026-12-24 に人間が会話で決定）。リポジトリの Drizzle による実装は `packages/db` に置き、`core` は Drizzle に依存しない。`Adapters` の `database` を `repositories` に置き換える（ADR 0007 の一部を置き換え）。リポジトリは集約ごとに作り、保存の中で `batch` を使う。楽観ロックに失敗したら `batch` 全体が何も変えないことをテストで保証する。予想できる失敗は戻り値、障害は例外。`core/domain` はブラウザでも動かし、管理画面とバリデータを共有する。`core` の入口を `@kiji/core`・`/admin`・`/public` に分け、`api-public` は `/public` だけを使う。Phase 1 のタスクに反映した
-- [ ] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
+- [x] DB 設計: テーブルとカラム、日時の保存形式（ISO 8601 の文字列か UNIX 時刻か）、フィルタ・ソート用の生成カラム、多言語対応（Phase 2）を後から足せる形
+  > 対応: [ADR 0014](docs/decisions/0014-db-design.md)（2026-12-24 に人間が会話で決定）。テーブルは `collections`・`contents`・`media`・`media_usages`・`editors`・`api_keys`。日時は ISO 8601 の文字列（ミリ秒 3 桁・末尾 Z に固定）、ID は UUID v7。`contents` は `draft_data` と `published_data` の 2 つの JSON の列を持ち、状態はその有無で決まる。`media_usages` の外部キーで使用中の画像の削除を DB が禁止する。楽観ロックは連番の `version` と、食い違ったらエラーにするトリガーで行い、`batch` 全体を取り消す。生成カラムは Phase 2、多言語は別のテーマで決める。Phase 1 のタスクに反映した
 - [ ] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
 - [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
 - [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
@@ -180,21 +181,25 @@
 
 上の「設計フェーズ」で決めたことに沿って実装する。設計フェーズが終わるまで、この Phase の実装には入らない。
 
-### DB 設計
+### DB 設計（[ADR 0014](docs/decisions/0014-db-design.md)）
 
-- [ ] `collections`: コレクション定義。フィールド定義は JSON で持つ（スキーマ変更に DB マイグレーションを要しない）。リスト形式かオブジェクト形式かの種別を持つ（[ADR 0010](docs/decisions/0010-overview.md)）
+- [ ] `collections`: `id`・`name`（URL に使う名前。一意）・`label`（表示名）・`kind`（リストかオブジェクトか）・`fields`（フィールド定義の JSON。スキーマ変更に DB マイグレーションを要しない）・`version`・作成・更新日時（[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `contents`: コンテンツ本体を JSON カラムで持つ（EAV 形式の `content_values` は採用しない）
-  - [ ] 公開中の中身と下書きの中身を別に持つ（[ADR 0011](docs/decisions/0011-domain-model.md)）。状態は下書き・公開中・公開中（下書きあり）。予約（`publish_at`）は Phase 2
+  - [ ] `draft_data` と `published_data` の 2 つの JSON の列。状態（下書き・公開中・公開中（下書きあり））は列の有無で決め、状態の列は持たない（[ADR 0011](docs/decisions/0011-domain-model.md)）。予約（`publish_at`）は Phase 2
   - [ ] 作成日時・更新日時・公開日時（初回の公開）・改訂日時（最後の公開）と、作成者・更新者
-  - [ ] `version`（楽観ロック用）
-  - [ ] 内部の ID（UUID。変えない）と、スラッグ（コレクションの中で重ならない。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
-  - [ ] フィルタ・ソート用の生成カラム + インデックスの仕組み
-- [ ] `api_keys`: 名前を持ち、ハッシュで保存し、失効できるようにする（[ADR 0011](docs/decisions/0011-domain-model.md)）
+  - [ ] `version`（楽観ロック用の連番）
+  - [ ] 内部の ID（UUID v7。変えない）と、スラッグ（`collection_id` と `slug` の組で一意。あとから変えられる）（[ADR 0010](docs/decisions/0010-overview.md)）
+  - [ ] オブジェクト形式のコレクションには、スラッグのない行が 1 つだけ入るようにする（`slug IS NULL` の部分インデックス）
+- [ ] `media`: R2 オブジェクトのメタデータ（`key`（ランダム）・元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ。[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] `media_usages`: どのコンテンツがどのメディアを使っているか（下書きの中身と公開中の中身のどちらかで使っていれば 1 組）。記事の保存と同じ `batch` で書き換える。`media_id` は `ON DELETE RESTRICT`（使われているメディアは DB が消させない）、`content_id` は `ON DELETE CASCADE`
 - [ ] `editors`: Access を通った人を、初めてアクセスしたときに登録する（メールアドレスと Access の ID。[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] `media`: R2 オブジェクトのメタデータ（元のファイル名・種類・サイズ・幅と高さ・アップロードした人と日時。alt はメディアではなく画像のフィールドに持つ）。どのコンテンツで使われているかを、下書きの中身も含めて引けるようにする（使われているメディアは削除できない。[ADR 0010](docs/decisions/0010-overview.md)、[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] `webhooks`: 送信先と発火するイベント
-- [ ] 日時はすべて UTC で保存する（保存形式（ISO 8601 の文字列か UNIX 時刻か）は DB 設計の ADR で決める）
-- [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応の ADR と合わせて決める）
+- [ ] `api_keys`: 名前・ハッシュ・先頭の数文字（一覧で見分けるため）・作成日時・失効日時（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 楽観ロックのトリガー: `contents`・`collections` の更新で、`version` が「元の版 + 1」でなければ `RAISE(ABORT, 'version_conflict')` にする。マイグレーションに SQL として書く。リポジトリはこのエラーを「競合」の戻り値に変える
+- [ ] 日時は UTC の ISO 8601 の文字列で保存し、形式をミリ秒 3 桁・末尾 `Z` に固定する。Temporal の `Instant` との変換を 1 か所にまとめ、テストで形式を固定する。SQLite の `datetime('now')` などは比較に使わない
+- [ ] UUID v7 を作る関数（依存を増やさずに自分で書く）とテスト
+- [ ] libSQL で外部キーの制約を有効にする（D1 は既定で有効）。外部キーとトリガーが D1 と libSQL の両方で効くことをテストする
+- [ ] `contents` は、多言語対応（Phase 2）を後から足せる形にする（ロケールの持ち方は多言語対応のテーマで決める）
+- [ ] `webhooks`（Phase 2 以降。送信先と発火するイベント）
 
 ### マイグレーション
 
@@ -213,7 +218,7 @@
 - [ ] `core` の入口を `@kiji/core`（ドメイン。ブラウザでも動く）・`@kiji/core/admin`（管理用のサービス）・`@kiji/core/public`（公開用の読み取りサービス）に分ける（package.json の `exports`）
 - [ ] `scripts/check-boundaries.sh` を、`api-public` は `@kiji/core/public` だけ、`admin-ui` は `@kiji/core` だけを import できるかを確かめる形に変える（名前のパターンで書き込み系を探す今のチェックを置き換える）
 - [ ] 予想できる失敗を返す戻り値の型（`{ ok: true, value } | { ok: false, error }`）を `core` に定義する。ルートで HTTP のステータスに変える共通の処理を `api-admin`・`api-public` に置く
-- [ ] 楽観ロックに失敗したとき、`batch` の後ろの文も実行されず、全体として何も変わらないことを確かめるテストを書く（D1 と libSQL の両方で）
+- [ ] 楽観ロックに失敗したとき、トリガーのエラーで `batch` 全体が取り消され、何も変わらないことを確かめるテストを書く（D1 と libSQL の両方で。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
 
@@ -331,7 +336,7 @@
 - [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（上で決めた方法で）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
-- [ ] フィルタ・ソート（生成カラム + インデックスを使う）
+- [ ] フィルタ・ソート（生成カラム + インデックスを使う）。フィールドは管理画面で自由に作るので、生成カラムを足すには実行中にテーブルの定義を変えることになる。その扱いを ADR で決める（MVP の並べ替えは日時だけ。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### 入力 UI の拡充
 
