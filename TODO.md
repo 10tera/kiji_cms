@@ -167,7 +167,8 @@
   > 対応: [ADR 0014](docs/decisions/0014-db-design.md)（2026-12-24 に人間が会話で決定）。テーブルは `collections`・`contents`・`media`・`media_usages`・`editors`・`api_keys`。日時は ISO 8601 の文字列（ミリ秒 3 桁・末尾 Z に固定）、ID は UUID v7。`contents` は `draft_data` と `published_data` の 2 つの JSON の列を持ち、状態はその有無で決まる。`media_usages` の外部キーで使用中の画像の削除を DB が禁止する。楽観ロックは連番の `version` と、食い違ったらエラーにするトリガーで行い、`batch` 全体を取り消す。生成カラムは Phase 2、多言語は別のテーマで決める。Phase 1 のタスクに反映した
 - [x] 管理 API の設計: エンドポイントの形、エラーのレスポンスの形、認証できないときの 401 の本文
   > 対応: [ADR 0015](docs/decisions/0015-admin-api.md)（2026-12-24 に人間が会話で決定）。REST と JSON で、コレクションの下にコンテンツを置く形。スラッグの変更は下書きとは別の操作ですぐ反映する。公開のリクエストに中身を含めて「保存して公開」を 1 回で行う。画像は 1 枚につき 1 回、本文にそのまま入れて Worker を通して送る（署名付き URL は大きなファイルを扱うときに見直す）。エラーは `{ error: { code, message, details } }` で、画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直す。Phase 1 のタスクに反映した
-- [ ] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
+- [x] 公開 API の設計: エンドポイントの形、レスポンス・エラーの形、API キーの受け取り方と保存の仕方、CORS
+  > 対応: [ADR 0016](docs/decisions/0016-public-api.md)（2026-12-24 に人間が会話で決定）。`media` をコレクション名の予約語にする。1 件はフィールドを一番上の階層に並べ（microCMS と同じ。システムの項目はフィールドの ID の予約語）、一覧は `{ contents, totalCount, offset, limit }`。API キーは `Authorization: Bearer` で受け取り、`kiji_` で始まるキーの SHA-256 を保存する。CORS は MVP では許可せず、Phase 2 で許可するオリジンの設定を足す。エラーは管理 API と同じ形、日時は UTC。画像は `immutable` でキャッシュさせる。Phase 1・2 のタスクに反映した
 - [ ] 権限: 複数ユーザー・役割をどこまで作るか（architecture.md の未決事項）
 - [ ] リッチテキストの保存形式: Markdown / Tiptap の JSON / HTML（architecture.md の未決事項）
 - [ ] フロントエンドの構成: ディレクトリ構成、画面とルートの一覧、データ取得（TanStack Query）とフォーム（TanStack Form + Valibot）の方針、API の型をどう共有するか、UI 文言の i18n の仕組み
@@ -254,6 +255,7 @@
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
 - [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）。形式は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コレクションの URL に使う名前は変えられる。変えると古い URL が 404 になることを画面で警告する（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 予約語: コレクション名に `media` を使えないようにし、フィールドの ID にシステムの項目（`id`・`slug`・`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` など）を使えないようにする。一覧は `core` に 1 か所で持つ。コレクション名は英小文字で始まり、英小文字・数字・`-`・`_` だけ（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 公開中の記事と食い違うスキーマの変更を、保存するときに拒否する。必須のフィールドを足すときは既定値を求める。既存のフィールドを必須にする・条件を厳しくするときは、満たさない公開中の記事の一覧を返す（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
 - [ ] コレクションの削除は中身ごと行い、確認のときにコレクションの名前を入力させる（[ADR 0011](docs/decisions/0011-domain-model.md)）
@@ -288,17 +290,20 @@
 - [ ] 使われているメディアは削除できないようにし、どこで使われているかを返す
 - [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
 - [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
-- [ ] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。コレクション名の `media` と重ならないようにする方法は公開 API の設計で決める）
+- [ ] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）
 
 ### 公開 API
 
-- [ ] API キー認証ミドルウェア
+- [ ] API キー認証ミドルウェア（`Authorization: Bearer <キー>` で受け取り、SHA-256 のハッシュで照合する。失効したキーは 401。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] API キーは `kiji_` で始まる十分に長いランダムな文字列にし、DB には SHA-256 のハッシュだけを残す（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] 管理画面と管理 API: API キーの発行・一覧・失効（`/api/api-keys`。失効は `DELETE` で、行は残して失効日時を入れる。[ADR 0015](docs/decisions/0015-admin-api.md)）。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
 - [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
-- [ ] 今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] 画像のフィールドは `{ url, alt, width, height }` の形で返す。作成日時・更新日時・公開日時・改訂日時も返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] ページネーション（件数の上限を必ず設ける）
+- [ ] 1 件はフィールドを一番上の階層に並べて返す（microCMS と同じ。[ADR 0016](docs/decisions/0016-public-api.md)）。今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [ ] 画像のフィールドは `{ url, alt, width, height }` の形で返す。`url` はリクエストを受けたホストをもとにした絶対 URL。`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` も UTC の ISO 8601 で返す（[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
 
 ### デプロイ
 
@@ -321,7 +326,8 @@
 - [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。設定の保存先（設定テーブルなど）は ADR で提案する
 - [ ] 管理画面の日時を、設定したタイムゾーンで表示する
 - [ ] 予約公開の日時と日付フィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）
-- [ ] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
+- [x] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
+  > 対応: UTC の ISO 8601 で返す（[ADR 0016](docs/decisions/0016-public-api.md)）。サイトの側で表示用に変換する
 - [ ] タイムゾーンの設定を変えても、保存済みの日時（UTC）は変わらず、表示だけが変わることをテストする
 
 ### 多言語対応（人間が決定済み: 2026-12-22。コンテンツと管理画面の両方）
@@ -341,6 +347,8 @@
 - [ ] 公開・更新・削除の時点で該当するキャッシュを削除する（上で決めた方法で）
 - [ ] D1 のリードレプリカ（Sessions API）を有効にする
 - [ ] WAF / Rate Limiting を設定する
+- [ ] 公開 API の CORS: 管理画面で許可するオリジンを設定でき、そこからだけ許可する（MVP では許可しない。設定の保存先も決める。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] 返すフィールドを選ぶ機能（`fields`）（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）。フィールドは管理画面で自由に作るので、生成カラムを足すには実行中にテーブルの定義を変えることになる。その扱いを ADR で決める（MVP の並べ替えは日時だけ。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### 入力 UI の拡充

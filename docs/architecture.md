@@ -153,7 +153,9 @@ apps/
 
 ### 公開系（public-worker）
 
-- API キーは読み取り専用とし、DB にはハッシュで保存する。失効できるようにする
+- API キーは読み取り専用とし、DB にはハッシュで保存する。失効できるようにする。キーは `Authorization: Bearer` で受け取り、`kiji_` で始まるランダムな文字列の SHA-256 を保存する（[ADR 0016](decisions/0016-public-api.md)）
+- CORS は MVP では許可しない（サイトのサーバー側からだけ呼ぶ）。キーがブラウザの JavaScript に入るのを避けるため。許可するオリジンの設定は Phase 2 で足す（[ADR 0016](decisions/0016-public-api.md)）
+- レスポンスは microCMS に近い形にする（1 件はフィールドを一番上の階層に並べ、一覧は `{ contents, totalCount, offset, limit }`）。エラーは管理 API と同じ形、日時は UTC の ISO 8601。`media` はコレクション名の予約語にする（[ADR 0016](decisions/0016-public-api.md)）
 - **公開 API は `published` のコンテンツだけを返す**。プレビュー用は別トークンで発行する
 - D1 バインディングには読み取り専用の設定がないため、公開 Worker で書き込まないことはコードで担保する
 - 公開 API には WAF / Rate Limiting を設定する
