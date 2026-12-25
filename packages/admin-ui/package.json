@@ -22,6 +22,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "sonner": "catalog:",
+    "temporal-polyfill": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {

@@ -30,6 +30,9 @@ catalog:
   # フォーム（ADR 0002・0017）。Valibot のスキーマは Standard Schema として TanStack Form にそのまま渡す（ADR 0001）
   "@tanstack/react-form": ^1.33.6
   valibot: ^1.6.0
+  # 管理画面で、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ読み込む（ADR 0005）。
+  # iOS Safari が Temporal にネイティブ対応したら外す
+  temporal-polyfill: ^1.0.9
   # スタイル（ADR 0002）。本体と Vite のプラグインは同じバージョンでそろえて上げる
   tailwindcss: ^4.3.5
   "@tailwindcss/vite": ^4.3.5

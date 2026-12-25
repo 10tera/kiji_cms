@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "./table";
 
-// 日時は表示用の文字列で書く（Temporal は管理画面に polyfill を入れるまで使わない。TODO.md「管理画面の基盤」）
+// 日時は表示用の文字列で書く（Temporal から表示用の文字列に変える関数は、記事の一覧の画面を作るときに shared/lib に足す）
 const articles = [
   {
     id: "01JF0001",
