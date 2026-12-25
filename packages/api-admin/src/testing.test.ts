@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createTestAdminApp,
-  TEST_EDITOR,
+  TEST_IDENTITY,
   TEST_NOW,
   type TestAdminApp,
 } from "./testing";
@@ -19,14 +19,18 @@ describe("createTestAdminApp", () => {
     return opened;
   }
 
-  it("既定では TEST_EDITOR として認証され、後ろのルートに進む", async () => {
+  it("既定では TEST_IDENTITY として認証され、その人が編集者として登録されて後ろのルートに進む", async () => {
     const { app } = await open();
     app.get("/whoami", (c) => c.json(c.get("editor")));
 
     const res = await app.request("/api/whoami");
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(TEST_EDITOR);
+    expect(await res.json()).toMatchObject({
+      authId: TEST_IDENTITY.authId,
+      email: TEST_IDENTITY.email,
+      createdAt: TEST_NOW.toString(),
+    });
   });
 
   it("アダプタを差し替えられる（認証できなければ 401）", async () => {

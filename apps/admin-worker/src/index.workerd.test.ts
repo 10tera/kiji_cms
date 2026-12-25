@@ -1,5 +1,6 @@
+import { applyD1Migrations } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { Env } from "./adapters";
 
 /** Env のキーごとに、省略できる（`?` が付く）なら "optional"、そうでなければ "required" */
@@ -24,6 +25,12 @@ const ENV_KEYS = {
 const UNROUTED_PATH = "/api/__workerd-test-unrouted";
 
 describe("admin-worker (workerd)", () => {
+  // 認証を通ると管理 API が D1 の editors を引き、初めてなら登録する（ADR 0025）。
+  // 当て済みのマイグレーションは d1_migrations に記録されて飛ばされる
+  beforeAll(async () => {
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  });
+
   // workerd の env には、wrangler.jsonc のほかに .dev.vars と vitest.config.mts の bindings の値も入る。
   // 必須のキーを手元の .dev.vars にだけ書くと、ここは通っても .dev.vars のない環境で落ちる
   it("手書きの Env の必須のキーが、実際の env にそろっている", () => {
@@ -39,6 +46,11 @@ describe("admin-worker (workerd)", () => {
     );
     // 認証は通り、ルートがないので 404 になる
     expect(response.status).toBe(404);
+    // ローカル開発用の Auth が返す人も、本番と同じく D1 の editors に登録される（ADR 0025）
+    const registered = await env.DB.prepare(
+      "SELECT email, role FROM editors WHERE auth_id = 'local-dev'",
+    ).first();
+    expect(registered).toEqual({ email: "dev@localhost", role: "admin" });
   });
 
   it("KIJI_DEV_AUTH=1 でも、本番のホスト名で Access の JWT がなければ 401 を返す", async () => {

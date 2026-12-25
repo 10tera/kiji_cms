@@ -70,7 +70,7 @@ const apiKey = (id: string, values: string) =>
  * 失敗するはずの操作を実行し、エラーのメッセージを返す（Drizzle が包んだ元のエラーのメッセージも含める）。
  * テストでは `expect(await rejection(...)).toMatch(/CHECK constraint failed: .../)` のように、どの制約で弾かれたかまで確かめる
  */
-async function rejection(promise: Promise<unknown>): Promise<string> {
+export async function rejection(promise: Promise<unknown>): Promise<string> {
   try {
     await promise;
   } catch (error) {

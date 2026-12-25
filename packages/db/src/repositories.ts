@@ -1,14 +1,17 @@
 import type { Repositories } from "@kiji/core/admin";
 import type { PublicRepositories } from "@kiji/core/public";
 import type { Database } from "./database";
+import { createEditorRepository } from "./editor-repository";
 
 /**
  * `Database`（D1 や libSQL の Drizzle）から、管理用のリポジトリの束を作る（ADR 0013）。
  * Worker などの入口が、作った束を `Adapters` の `repositories` に入れる。
  * 集約ごとのリポジトリは、それを使う機能を作るときにここへ足していく。
  */
-export function createRepositories(_database: Database): Repositories {
-  return {};
+export function createRepositories(database: Database): Repositories {
+  return {
+    editors: createEditorRepository(database),
+  };
 }
 
 /**

@@ -53,7 +53,7 @@ describe("withLocalDevAuth", () => {
     const editor = await withLocalDevAuth(auth, "1").authenticate(
       requestTo("http://localhost:8787/api"),
     );
-    expect(editor).toEqual({ id: "local-dev", email: "dev@localhost" });
+    expect(editor).toEqual({ authId: "local-dev", email: "dev@localhost" });
     expect(calls).toEqual([]);
   });
 

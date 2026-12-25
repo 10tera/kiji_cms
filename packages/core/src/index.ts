@@ -3,12 +3,13 @@
 // サービスとリポジトリの束は、管理用は `@kiji/core/admin`（src/admin.ts）、公開用は `@kiji/core/public`（src/public.ts）から使う。
 export type {
   Auth,
+  AuthIdentity,
   Clock,
-  Editor,
   ResponseCache,
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export type { Editor } from "./domain/editor";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export type { Action, EditorRole } from "./domain/permissions";
 export { actions, can, editorRoles } from "./domain/permissions";

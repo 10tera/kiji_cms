@@ -3,8 +3,8 @@
 // 本番のコードからは import しない（scripts/check-boundaries.sh で確かめる）。型は tsconfig.node.json で確かめる。
 // Drizzle は db パッケージの中でだけ使う（ADR 0013）ので、DB そのものは返さない。行を直接入れる補助が要るときは @kiji/db/testing に置く
 import {
+  type AuthIdentity,
   createMemoryStorage,
-  type Editor,
   fixedClock,
   noOpResponseCache,
 } from "@kiji/core";
@@ -13,9 +13,9 @@ import { createRepositories } from "@kiji/db";
 import { createTestDatabase } from "@kiji/db/testing";
 import { type AdminApp, createAdminApp } from "./app";
 
-/** 既定で認証される編集者 */
-export const TEST_EDITOR: Editor = {
-  id: "test-editor",
+/** 既定の認証の結果。初めてのリクエストで、この人が編集者として登録される */
+export const TEST_IDENTITY: AuthIdentity = {
+  authId: "test-editor",
   email: "editor@example.com",
 };
 
@@ -31,7 +31,7 @@ export interface TestAdminApp {
 }
 
 /**
- * テスト用のアダプタで管理 API のアプリを作る。既定では、`TEST_EDITOR` として認証され、時刻は `TEST_NOW` に止まり、
+ * テスト用のアダプタで管理 API のアプリを作る。既定では、`TEST_IDENTITY` として認証され、時刻は `TEST_NOW` に止まり、
  * ストレージはメモリ上、キャッシュは何もしない。リポジトリのほかは `overrides` で差し替えられる
  */
 export async function createTestAdminApp(
@@ -45,7 +45,7 @@ export async function createTestAdminApp(
     }),
     storage: createMemoryStorage(),
     cache: noOpResponseCache,
-    auth: { authenticate: async () => TEST_EDITOR },
+    auth: { authenticate: async () => TEST_IDENTITY },
     clock: fixedClock(TEST_NOW),
     ...overrides,
   };

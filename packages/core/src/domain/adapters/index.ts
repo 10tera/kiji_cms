@@ -4,7 +4,7 @@ import type { Clock } from "./clock";
 import type { ResponseCache } from "./response-cache";
 import type { Storage } from "./storage";
 
-export type { Auth, Editor } from "./auth";
+export type { Auth, AuthIdentity } from "./auth";
 export type { Clock } from "./clock";
 export type { ResponseCache } from "./response-cache";
 export type { Storage, StoredObject } from "./storage";
