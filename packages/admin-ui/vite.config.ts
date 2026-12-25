@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -18,5 +19,7 @@ export default defineConfig({
       generatedRouteTree: resolve(import.meta.dirname, "src/routeTree.gen.ts"),
     }),
     react(),
+    // Tailwind CSS v4（ADR 0002）。src/styles.css の `@import "tailwindcss"` から、使っているクラスの CSS だけを作る
+    tailwindcss(),
   ],
 });

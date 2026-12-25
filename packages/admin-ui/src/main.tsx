@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createQueryClient } from "./query-client";
 import { createAppRouter } from "./router";
+import "./styles.css";
 
 const queryClient = createQueryClient();
 const router = createAppRouter({ queryClient });

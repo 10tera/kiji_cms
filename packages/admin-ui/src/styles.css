@@ -1,0 +1,4 @@
+/* 管理画面のスタイルの入口（ADR 0002）。Tailwind CSS v4 の設定は CSS に書く（tailwind.config.js は使わない）。
+   テーマ（色・フォントなど）は shadcn/ui を入れるときに @theme でここへ足す。
+   CSS の lint はしない（ADR 0003）ので、手書きの CSS は Tailwind の設定と少しのグローバルなスタイルに限る */
+@import "tailwindcss";

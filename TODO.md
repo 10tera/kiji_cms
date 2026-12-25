@@ -276,8 +276,10 @@
 
 ### 管理画面の基盤（人間が決定済み: 2026-12-21、[ADR 0002](docs/decisions/0002-tooling-and-admin-ui-stack.md)）
 
-- [ ] Tailwind CSS v4 を導入する
+- [x] Tailwind CSS v4 を導入する
+  > 対応: `tailwindcss` と `@tailwindcss/vite`（どちらも ^4.3.5。同じバージョンで上げるとコメントに書いた）を catalog と `packages/admin-ui` の devDependencies に足し、`packages/admin-ui/vite.config.ts` にプラグインを入れた。スタイルの入口は `src/styles.css`（`@import "tailwindcss"` だけ。テーマは shadcn/ui を入れるときに `@theme` で足す）で、`main.tsx` から読み込む。設定は CSS に書き、`tailwind.config.js` は使わない。ルートのレイアウトとダッシュボードの見出しにクラスを当て、`vite build` の CSS に使ったクラスだけが出ることと、admin-worker の開発サーバー（Cloudflare のプラグインと一緒に動かす設定）でも CSS が変換されることを確かめた。Storybook の `.storybook/preview.ts` でも `src/styles.css` を読み込み、ストーリーにも同じスタイルが当たるようにした
 - [ ] shadcn/ui を導入し、管理画面で使う基本コンポーネント（ボタン、フォーム部品、テーブル、ダイアログ、トースト）を揃える
+  > メモ: ルートのレイアウト（`src/routes/__root.tsx`）は、Tailwind の導入のときに仮の色（`bg-white`・`text-gray-900`・`border-gray-200`）を当てている。テーマのトークン（`bg-background`・`text-foreground`・`border-border` など）に置き換える
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
