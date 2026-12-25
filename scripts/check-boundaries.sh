@@ -6,6 +6,7 @@
 # - テスト用のもの（@kiji/*/testing・src/testing.ts）をテスト以外から import していないか
 # - core が Drizzle と @kiji/db に依存していないか
 # - public-worker・公開 API が管理用のリポジトリの束（書き込みのメソッドを持つ）を作っていないか
+# - 管理画面のコンポーネント（shared/ui・features の *.tsx）の隣にストーリーがあるか
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -259,6 +260,31 @@ if [ ${#tx_dirs[@]} -gt 0 ]; then
     failed=1
   else
     ok "対話的トランザクションは使われていません"
+  fi
+fi
+
+# 管理画面のコンポーネントの隣にストーリーを置く（ADR 0019。ストーリーが表示・操作・a11y のテストを兼ねる）。
+# 対象は部品（src/shared/ui）と機能（src/features）の *.tsx。ルート（src/routes）と入口（src/app）は、画面を組み立てるだけなので
+# 対象にせず、E2E で確かめる
+ui_src=packages/admin-ui/src
+if [ -d "$ui_src" ]; then
+  missing=()
+  checked=0
+  # テスト（*.test.tsx）はコンポーネントではないので除く。features はまだないことがあるので、ないディレクトリのエラーは捨てる
+  while IFS= read -r f; do
+    checked=$((checked + 1))
+    [ -f "${f%.tsx}.stories.tsx" ] || missing+=("$f")
+  done < <(find "$ui_src/shared/ui" "$ui_src/features" -name '*.tsx' ! -name '*.stories.tsx' ! -name '*.test.tsx' 2>/dev/null | sort)
+  if [ "$checked" -eq 0 ]; then
+    # 部品の置き場所が変わって対象が 0 件のまま通るのを防ぐ
+    ng "管理画面のコンポーネントが 1 つも見つかりません（$ui_src/shared/ui を移したら、このチェックの対象も直す）"
+    failed=1
+  elif [ ${#missing[@]} -gt 0 ]; then
+    ng "管理画面のコンポーネントの隣にストーリー（*.stories.tsx）がありません（ADR 0019）"
+    printf '%s\n' "${missing[@]}"
+    failed=1
+  else
+    ok "管理画面のコンポーネント（${checked} 個）には、すべて隣にストーリーがあります"
   fi
 fi
 
