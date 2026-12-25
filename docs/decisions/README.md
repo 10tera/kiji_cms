@@ -53,5 +53,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0020](0020-permissions.md) | 権限（役割の形・MVP での備え・役割の初期値） | 承認 |
 | [0021](0021-rich-text.md) | リッチテキスト（エディタ・保存形式・公開 API での返し方・使える要素） | 承認 |
 | [0022](0022-shadcn-ui-setup.md) | shadcn/ui の入れ方（土台のライブラリ・トースト・アイコン・ダークモード・入れる順番） | 承認 |
+| [0023](0023-shadcn-ui-style-and-font.md) | shadcn/ui のスタイルとフォント、テーマの CSS の持ち方 | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。
