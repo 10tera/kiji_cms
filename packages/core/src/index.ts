@@ -17,6 +17,8 @@ export {
   isPlainDateText,
   parsePlainDate,
 } from "./domain/plain-date";
+export type { Result, ServiceError } from "./domain/result";
+export { err, ok } from "./domain/result";
 export { createUuidV7 } from "./domain/uuid-v7";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
 export { systemClock } from "./infrastructure/system-clock";

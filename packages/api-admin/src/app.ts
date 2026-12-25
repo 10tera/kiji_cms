@@ -1,6 +1,7 @@
 import type { Editor } from "@kiji/core";
 import type { Adapters } from "@kiji/core/admin";
 import { Hono } from "hono";
+import { errorResponse } from "./error-response";
 
 export interface AdminEnv {
   Variables: {
@@ -22,8 +23,13 @@ export function createAdminApp(adapters: Adapters) {
   app.use(async (c, next) => {
     const editor = await adapters.auth.authenticate(c.req.raw);
     if (!editor) {
-      // エラーのレスポンスの形（本文の JSON）は、管理 API の設計と一緒に決める
-      return c.body(null, 401);
+      // 管理画面は 401 を受けたらページを読み込み直し、Access のログインに戻す（ADR 0015 の論点 5）
+      return errorResponse(
+        c,
+        401,
+        "unauthenticated",
+        "Authentication required.",
+      );
     }
     c.set("adapters", adapters);
     c.set("editor", editor);

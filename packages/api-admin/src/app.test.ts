@@ -38,6 +38,13 @@ describe("createAdminApp", () => {
     const res = await app.request("/api/anything");
 
     expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "unauthenticated",
+        message: "Authentication required.",
+        details: {},
+      },
+    });
   });
 
   it("編集者を特定できたら、後ろのルートに進む", async () => {

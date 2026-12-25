@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # アーキテクチャの不変条件を機械的にチェックする（docs/architecture.md「移植性」）。
 # - Cloudflare 非依存であるべきパッケージが Cloudflare 固有の API に触れていないか
+# - 管理 API と公開 API のエラーの応答のファイルが同じか
 # - 公開 API が @kiji/core/public のほかに kiji のパッケージを import していないか、管理画面が @kiji/core の入口だけを使っているか
 # - テスト用の DB をテスト以外から import していないか
 # - core が Drizzle と @kiji/db に依存していないか
@@ -191,6 +192,21 @@ if [ ${#testing_dirs[@]} -gt 0 ]; then
     ok "cloudflare:test はテストからだけ使われています"
   fi
 fi
+
+# エラーの応答の形は管理 API と公開 API でそろえる（ADR 0015・0016）。共有のパッケージを作らずに同じファイルを 2 か所に置いて
+# いるので、core を import する行（@kiji/core と @kiji/core/public で違う）のほかが同じかを確かめる
+for f in error-response.ts error-response.test.ts; do
+  a="packages/api-admin/src/$f"
+  b="packages/api-public/src/$f"
+  [ -f "$a" ] && [ -f "$b" ] || continue
+  if hits=$(diff <(grep -v '@kiji/core' "$a") <(grep -v '@kiji/core' "$b")); then
+    ok "エラーの応答: $a と $b は同じです"
+  else
+    ng "エラーの応答: $a と $b の中身が違います（両方を同じにそろえる）"
+    echo "$hits"
+    failed=1
+  fi
+done
 
 # 採用しないと決めたライブラリ・機能（ADR 0001 / 0002）
 src_dirs=()
