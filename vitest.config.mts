@@ -56,6 +56,9 @@ export default defineConfig({
   test: {
     projects: [
       {
+        // 管理画面（packages/admin-ui）の `@/` のエイリアスを、その tsconfig.json の paths から解決する。
+        // import する側のファイルに近い tsconfig.json を見るので、ほかのパッケージには影響しない
+        resolve: { tsconfigPaths: true },
         test: {
           name: "node",
           include: ["**/*.test.ts", "**/*.test.tsx"],

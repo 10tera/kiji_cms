@@ -278,11 +278,12 @@
 
 - [x] Tailwind CSS v4 を導入する
   > 対応: `tailwindcss` と `@tailwindcss/vite`（どちらも ^4.3.5。同じバージョンで上げるとコメントに書いた）を catalog と `packages/admin-ui` の devDependencies に足し、`packages/admin-ui/vite.config.ts` にプラグインを入れた。スタイルの入口は `src/styles.css`（`@import "tailwindcss"` だけ。テーマは shadcn/ui を入れるときに `@theme` で足す）で、`main.tsx` から読み込む。設定は CSS に書き、`tailwind.config.js` は使わない。ルートのレイアウトとダッシュボードの見出しにクラスを当て、`vite build` の CSS に使ったクラスだけが出ることと、admin-worker の開発サーバー（Cloudflare のプラグインと一緒に動かす設定）でも CSS が変換されることを確かめた。Storybook の `.storybook/preview.ts` でも `src/styles.css` を読み込み、ストーリーにも同じスタイルが当たるようにした
-- [ ] `src/` を `app/`・`routes/`・`features/`・`data/`・`shared/` に組み替える（今の `main.tsx`・`router.ts`・`query-client.ts` は `app/` に移す）。`@/` のエイリアスを設定する（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [x] `src/` を `app/`・`routes/`・`features/`・`data/`・`shared/` に組み替える（今の `main.tsx`・`router.ts`・`query-client.ts` は `app/` に移す）。`@/` のエイリアスを設定する（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+  > 対応: `main.tsx`・`router.ts`（とテスト）・`query-client.ts`・`styles.css`・生成される `routeTree.gen.ts` を `src/app/` に移した（`git mv`）。`routes/` はそのまま。`features/`・`data/`・`shared/` は、中身を置くタスク（shadcn/ui の `shared/ui`、`hc` のクライアントの `shared/infrastructure` など）で作る（git は空のディレクトリを持てないため）。`@/` → `src/` のエイリアスを `tsconfig.json` の `paths` に書き、Vite（`packages/admin-ui/vite.config.ts`）と Vitest（`vitest.config.mts` の node のプロジェクト）は `resolve.tsconfigPaths` でそれを読む（import する側に近い tsconfig を見るので、ほかのパッケージには影響しない）。`index.html`・ルーターのプラグインの出力先・Storybook の CSS の読み込みを直した。`routes/__root.tsx` と `app/router.test.ts` を `@/` で import する形にし、Vitest の設定を外すと解決できずに落ちることを確かめた。`vite build` と Storybook のビルドも通ることを確かめた。Knip は `routeTree.gen.ts` を既定の場所でしか生成物と見なさないので、`knip.jsonc` で `src/app/routeTree.gen.ts` を入口に足した（未使用の export がほかのファイルでは引き続き見つかることを確かめた）
   > メモ: shadcn/ui は `@/` のエイリアスと置き場所（`shared/ui`）を設定ファイルに書くので、shadcn/ui より先に行う（[ADR 0022](docs/decisions/0022-shadcn-ui-setup.md) の論点 5）
 - [ ] shadcn/ui を導入し、管理画面で使う基本コンポーネント（ボタン、フォーム部品、テーブル、ダイアログ、トースト）を揃える（下のサブタスクに分けた。コンポーネントの隣にはストーリーを置く。[ADR 0019](docs/decisions/0019-testing-strategy.md)）
   > 決定: [ADR 0022](docs/decisions/0022-shadcn-ui-setup.md)（2026-12-25 に人間が会話で決定。土台は Base UI、トーストは Sonner、アイコンは lucide-react、今はライトだけ、`src/` の組み替えを先に行う）
-  - [ ] 初期設定: `components.json`（置き場所は `shared/ui`）、`shared/lib` の `cn()`、`src/styles.css` のテーマの色（`@theme`）。ルートのレイアウト（`src/routes/__root.tsx`）に Tailwind の導入のときに当てた仮の色（`bg-white`・`text-gray-900`・`border-gray-200`）を、テーマのトークン（`bg-background`・`text-foreground`・`border-border` など）に置き換える
+  - [ ] 初期設定: `components.json`（置き場所は `shared/ui`）、`shared/lib` の `cn()`、`src/app/styles.css` のテーマの色（`@theme`）。ルートのレイアウト（`src/routes/__root.tsx`）に Tailwind の導入のときに当てた仮の色（`bg-white`・`text-gray-900`・`border-gray-200`）を、テーマのトークン（`bg-background`・`text-foreground`・`border-border` など）に置き換える
   - [ ] ボタンとフォーム部品（ボタン・入力欄・ラベル・複数行の入力欄・選択・チェックボックス・スイッチ）
   - [ ] テーブル
   - [ ] ダイアログ（ふつうのダイアログと、削除などの確認のダイアログ）

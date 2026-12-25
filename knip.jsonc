@@ -11,5 +11,11 @@
         "@typescript/native-preview",
       ],
     },
+    "packages/admin-ui": {
+      // TanStack Router が生成するルートの一覧。Knip の TanStack Router の設定が既定の場所（src/routeTree.gen.ts）しか見ないので、
+      // src/app/ に移したものを入口として書く（入口の export は「使われていない」と報告されない）。
+      // 既定の入口（package.json・index.html・設定ファイルから見つかるもの）も残すために、"!" を付けない書き方にしている
+      "entry": ["src/app/routeTree.gen.ts"],
+    },
   },
 }

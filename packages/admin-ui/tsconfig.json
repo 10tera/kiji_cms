@@ -6,7 +6,10 @@
     // （型チェックは通るが、iOS Safari など Temporal のない環境では実行時に落ちる）
     "lib": ["ES2022", "esnext.temporal", "esnext.date", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // src の中は、ほかの層のファイルを `@/features/...` のように src からのパスで import する（ADR 0017）。
+    // Vite と Vitest は resolve.tsconfigPaths でこの設定を読む
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": [
     "src/**/*.ts",

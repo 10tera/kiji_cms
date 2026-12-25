@@ -10,16 +10,21 @@ import { defineConfig } from "vite";
 // そのとき作業ディレクトリが apps/admin-worker になるので、パスはこのファイルからの絶対パスで書く
 export default defineConfig({
   root: import.meta.dirname,
+  // tsconfig.json の paths（`@/` → src）を使う
+  resolve: { tsconfigPaths: true },
   plugins: [
     // react() より前に置く必要がある（ルートのファイルを先に変換するため）
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
       routesDirectory: resolve(import.meta.dirname, "src/routes"),
-      generatedRouteTree: resolve(import.meta.dirname, "src/routeTree.gen.ts"),
+      generatedRouteTree: resolve(
+        import.meta.dirname,
+        "src/app/routeTree.gen.ts",
+      ),
     }),
     react(),
-    // Tailwind CSS v4（ADR 0002）。src/styles.css の `@import "tailwindcss"` から、使っているクラスの CSS だけを作る
+    // Tailwind CSS v4（ADR 0002）。src/app/styles.css の `@import "tailwindcss"` から、使っているクラスの CSS だけを作る
     tailwindcss(),
   ],
 });

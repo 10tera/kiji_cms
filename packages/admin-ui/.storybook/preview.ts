@@ -1,6 +1,6 @@
 import type { Preview } from "@storybook/react-vite";
 // 画面と同じスタイル（Tailwind CSS）をストーリーにも当てる。当てないと、a11y の確認（コントラストなど）が実際の画面と食い違う
-import "../src/styles.css";
+import "../src/app/styles.css";
 
 const preview: Preview = {
   parameters: {

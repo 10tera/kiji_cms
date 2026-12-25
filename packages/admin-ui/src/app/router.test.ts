@@ -1,7 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
-import { createQueryClient } from "./query-client";
-import { createAppRouter } from "./router";
+// 隣のファイルだが、`@/` のエイリアスが Vitest でも解決できること（vitest.config.mts の resolve.tsconfigPaths）を
+// 確かめるために、あえて `@/` で import する
+import { createQueryClient } from "@/app/query-client";
+import { createAppRouter } from "@/app/router";
 
 async function loadAt(path: string) {
   const router = createAppRouter({
