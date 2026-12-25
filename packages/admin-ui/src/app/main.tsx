@@ -1,4 +1,6 @@
 import { ensureTemporal } from "@/shared/infrastructure/temporal";
+import { messagesFor } from "@/shared/lib/i18n";
+import { messages } from "./messages";
 import "./styles.css";
 
 // 管理画面の入口。ここでは Temporal の用意だけをして、本体（bootstrap.tsx）はそのあとで動的に import する。
@@ -16,18 +18,18 @@ try {
 } catch (error) {
   // polyfill か本体のファイルを取れなかったとき（回線が切れた、デプロイで古いファイルが消えたなど）。
   // React を描画する前なのでエラーバウンダリでは拾えず、何もしないと画面が真っ白のままになる。
-  // React を使わずに、再読み込みを促す最小限の表示を出す（UI 文言は i18n の仕組みを入れるまで日本語で直接書く）
+  // React を使わずに、再読み込みを促す最小限の表示を出す
   console.error(error);
   showLoadError(root);
 }
 
 function showLoadError(container: HTMLElement) {
+  const text = messagesFor(messages);
   const message = document.createElement("p");
-  message.textContent =
-    "管理画面を読み込めませんでした。通信の状態を確かめて、再読み込みしてください。";
+  message.textContent = text.loadFailed;
   const reload = document.createElement("button");
   reload.type = "button";
-  reload.textContent = "再読み込み";
+  reload.textContent = text.reload;
   reload.className =
     "mt-3 rounded-lg border border-border px-3 py-1.5 text-sm font-medium";
   reload.addEventListener("click", () => location.reload());

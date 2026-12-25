@@ -319,7 +319,8 @@
 - [x] QueryClient の共通の処理で 401 を受けてページを読み込み直す。エラーの `code` から画面の文言への変換を `shared/lib` に 1 か所で持つ（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
   > 対応: 管理 API のエラーの応答を表す `ApiError`（ステータス・`code`・`message`・`details`）と、成功しなかった応答から作る `apiErrorFrom()` を `src/shared/lib/api-error.ts` に置いた（本文が管理 API のエラーの形でなければ、`code` を持たずステータスだけを持つ）。API を呼ぶ関数（`data/`）は、これを投げる約束にする。`src/app/query-client.ts` の `QueryCache`・`MutationCache` の `onError` で、取得でも保存でも 401 を受けたらページを読み込み直す。Access の設定のミスなどで読み込み直しても 401 が続くと止まらなくなるので、読み込み直した時刻を `sessionStorage` に残し、30 秒以内にはもう一度は読み込み直さない（`src/shared/infrastructure/reload-for-login.ts`。そのときは画面がエラーを表示する。ストレージが使えない環境でも、止まらなくなるのを防げないので読み込み直さない）。4xx はやり直しても結果が変わらないので取得のやり直し（`retry`）をせず、通信の失敗・5xx・408・429 だけ既定の 3 回までやり直す。通信の失敗は、API を呼ぶ関数が fetch の失敗を `NetworkError` に包んで知らせる約束にした（fetch の `TypeError` はプログラムの不具合でも起きるので、そのままでは見分けない）。エラーから画面の文言への変換は `src/shared/lib/error-message.ts` の `errorMessage()` 1 か所にまとめ、ADR 0015 の表の `code` から決め、表にない `code` はステータスから（403 の `code` はまだ決まっていないので、ステータスで「権限がありません」）、通信の失敗（`TypeError`）は「通信できませんでした」、それ以外は一般的な文言にする。どれも単体テストを書いた。API を呼ぶ関数と画面はまだないので、使うのは最初のルートと画面を作るとき
   > メモ: Access のセッションが Worker より前で切れたときは、fetch が Access のログイン画面へのリダイレクトを受けて失敗し、401 ではなく通信の失敗（`TypeError`）になるかもしれない。最初の画面を作るときに、実際の Access で確かめる
-- [ ] UI 文言は、i18n のライブラリを決めるまで、機能ごとの `messages.ts` に日本語で集める（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+- [x] UI 文言は、i18n のライブラリを決めるまで、機能ごとの `messages.ts` に日本語で集める（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+  > 対応: ADR 0018 の「自作の小さな仕組み」として `src/shared/lib/i18n.ts` を作った（人間の指示で、ライブラリを使わずにロケールごとの辞書を型で確かめるやり方を参考にした）。機能ごとの `messages.ts` に `defineMessages({ ja: { … } })` で辞書を書き、画面では `useMessages(messages)`（React の外では `messagesFor`）で引いて、プロパティで参照する（文字列のキーの `t()` は使わない）。キーはネストしてよい。既定のロケール（日本語）の辞書が形を決め、ほかのロケールの辞書はキーに過不足があると型エラーになる（英語を足したロケールの一覧で、不足・余分・食い違い・欠け・存在しないキーが型エラーになることを `i18n.test.ts` の `@ts-expect-error` で確かめる）。空の文言は型で防げないので、`i18n.test.ts` で `import.meta.glob` で集めたすべての `*messages.ts` を、ロケールごとに確かめる。文言を移したのは、エラーの文言（`shared/lib/messages.ts`）、ダイアログとトーストの読み上げ・ボタン（`shared/ui/messages.ts`）、404 とダッシュボードの見出し（`routes/-messages.ts`。先頭の `-` で TanStack Router のルートから外す）、起動の失敗の表示（`app/messages.ts`）。製品名の「kiji」と、開発者向けの例外の文言は辞書に入れない。変数の埋め込み・複数形・日付や数値の書式と、ロケールの決め方（localStorage・ブラウザの言語）は、Phase 2「管理画面の UI 文言を i18n 化する」で決める
 - [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
 
 ### 管理系の認証
@@ -433,6 +434,7 @@
 - [ ] 公開 API でロケールを指定して取得できるようにする（`?locale=`。指定がなければ既定のロケール。翻訳がなければフォールバックせず、1 件は 404、一覧には含めない。レスポンスに `locale` を含める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 管理画面: ロケールを切り替えて入稿する UI（新しいロケールの中身は、既定のロケールの中身をコピーして始める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 管理画面の UI 文言を i18n 化する（ライブラリは使わず、機能ごとの `messages.ts` に `{ ja, en }` を書き、英語のキーがそろっているかを型でチェックする自作の仕組み。既定は日本語で、まず英語を足す。UI の言語は編集者ごとに選べ、localStorage に保存する。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  > メモ: 仕組みは `src/shared/lib/i18n.ts` にある。ロケールを切り替えられるようにするとき、`errorMessage()`（`shared/lib/error-message.ts`）が中で今のロケールを読むままでよいか（`useMessages` で描く文言とずれないか）を見直す。辞書かロケールを引数で受けるか、`messageKey` だけを返して画面側で引く形に分ける
 - [ ] 管理画面の日付・数値の表示を UI の言語に合わせる（`Intl` を使う）
 
 ### 公開 API のスケール対策

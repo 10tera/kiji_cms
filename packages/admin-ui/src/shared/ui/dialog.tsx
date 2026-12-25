@@ -3,7 +3,9 @@ import { cn } from "cn";
 import * as React from "react";
 
 import { XIcon } from "lucide-react";
+import { useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
+import { messages } from "./messages";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -45,6 +47,7 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
 }) {
+  const text = useMessages(messages);
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -69,7 +72,7 @@ function DialogContent({
             }
           >
             <XIcon />
-            <span className="sr-only">閉じる</span>
+            <span className="sr-only">{text.dialog.close}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>
@@ -95,6 +98,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean;
 }) {
+  const text = useMessages(messages);
   return (
     <div
       data-slot="dialog-footer"
@@ -107,7 +111,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close render={<Button variant="outline" />}>
-          閉じる
+          {text.dialog.close}
         </DialogPrimitive.Close>
       )}
     </div>

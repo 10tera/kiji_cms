@@ -7,16 +7,18 @@ import {
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useMessages } from "@/shared/lib/i18n";
+import { messages } from "./messages";
 
 // shadcn/ui の CLI の出力は next-themes の useTheme() でテーマを決めるが、管理画面は今はライトだけ
 // なので（ADR 0022）、next-themes は入れずにライトに固定する。ダークモードを入れるときに見直す
 const Toaster = ({ ...props }: ToasterProps) => {
+  const text = useMessages(messages);
   return (
     <Sonner
       theme="light"
-      // Sonner の既定の読み上げ文言は英語（Notifications・Close toast）なので、管理画面の既定の言語に合わせる。
-      // i18n の仕組みを入れたら messages.ts に移す
-      containerAriaLabel="通知"
+      // Sonner の既定の読み上げ文言は英語（Notifications・Close toast）なので、管理画面の文言に置き換える
+      containerAriaLabel={text.toast.region}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -35,7 +37,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         } as CSSProperties
       }
       toastOptions={{
-        closeButtonAriaLabel: "通知を閉じる",
+        closeButtonAriaLabel: text.toast.close,
         classNames: {
           toast: "cn-toast",
         },

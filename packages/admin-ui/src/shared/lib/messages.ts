@@ -1,0 +1,22 @@
+import { defineMessages } from "./i18n";
+
+// shared/lib の文言。エラーを画面の文言に変える表（error-message.ts）で使う
+export const messages = defineMessages({
+  ja: {
+    invalidRequest: "送った内容の形が正しくありません。",
+    unauthenticated:
+      "ログインが切れました。ページを読み込み直してください。解決しない場合は管理者に連絡してください。",
+    notFound: "見つかりませんでした。削除された可能性があります。",
+    versionConflict:
+      "ほかの人が先に更新しました。読み込み直して、変更を入れ直してください。",
+    slugTaken: "このスラッグはすでに使われています。",
+    nameTaken: "この名前はすでに使われています。",
+    mediaInUse: "このファイルはコンテンツで使われているため、削除できません。",
+    validationFailed: "入力に誤りがあります。各欄の表示を確かめてください。",
+    schemaChangeRejected:
+      "公開中のコンテンツと合わない変更のため、保存できませんでした。",
+    forbidden: "この操作をする権限がありません。",
+    network: "通信できませんでした。ネットワークの状態を確かめてください。",
+    unknown: "問題が起きました。時間をおいてやり直してください。",
+  },
+});
