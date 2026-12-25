@@ -11,8 +11,8 @@ const preview: Preview = {
       },
     },
     a11y: {
-      // "todo": 違反をテストの UI に表示するだけにする。"error" で落とせるのは、@storybook/addon-vitest でストーリーをテストとして流すときだけ
-      test: "todo",
+      // 違反があればテスト（`pnpm test:ui`）を落とす。直せない事情のある部品だけ、そのストーリーの meta で "todo" に下げ、理由を書く
+      test: "error",
     },
   },
 };

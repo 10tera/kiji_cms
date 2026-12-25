@@ -49,6 +49,9 @@ catalog:
   "@storybook/react-vite": ^11.1.0
   "@storybook/addon-a11y": ^11.1.0
   "@storybook/addon-docs": ^11.1.0
+  "@storybook/addon-vitest": ^11.1.0
+  # ストーリーをテストとして Vitest のブラウザ（Playwright）で流す（ADR 0019）。vitest と同じバージョンでそろえて上げる
+  "@vitest/browser-playwright": ^5.1.2
   # Cloudflare
   wrangler: ^4.176.2
   # v4 と v5 が混ざると、drizzle-orm が optional peer の違いで 2 つ入り、スキーマの型が合わなくなるので、v5 系にそろえる。
@@ -65,6 +68,8 @@ catalog:
   vitest: ^5.1.2
   # E2E（ADR 0002・0019）。上げたら手元のブラウザを入れ直す（pnpm --filter @kiji/admin-worker exec playwright install chromium）。CI は毎回入れる
   "@playwright/test": ^1.66.1
+  # @vitest/browser-playwright が使う Playwright の本体。@playwright/test と同じバージョンでそろえて上げる（ブラウザを共用するため）
+  playwright: ^1.66.1
   # lint・整形・フック
   # oxlint と oxlint-tsgolint は組み合わせによって動かなくなることがあるので、バージョンを固定して必ず同時に上げる（ADR 0004）
   oxlint: 1.98.0

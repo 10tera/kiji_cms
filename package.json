@@ -24,6 +24,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "pnpm --filter @kiji/admin-worker test:e2e",
+    "test:ui": "pnpm --filter @kiji/admin-ui test:ui",
     "typecheck": "bash scripts/typecheck.sh",
     "check:boundaries": "bash scripts/check-boundaries.sh",
     "knip": "knip",
