@@ -336,7 +336,9 @@
   > 対応: 「管理画面の基盤」の QueryClient のタスク（68cdc0b）で実装した（`src/app/query-client.ts` と `src/shared/infrastructure/reload-for-login.ts`）。実際の Access で確かめることは、そのタスクのメモに残してある
 - [ ] 初めてアクセスした編集者を `editors` に登録する（`auth_id` で引き、なければ作る。MVP の役割は `admin`。[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0020](docs/decisions/0020-permissions.md)）。ローカル開発用の `Auth` が返す編集者も同じように登録される。すでにいれば、`email` が変わっていたら更新する（作成者・更新者の表示が古くならないように）
   > メモ: `Auth` アダプタの `Editor.id` は認証基盤の ID（`sub`）で、`editors.id`（UUID v7。作成者・更新者の列が参照する）とは別の値。このままだとサービスが `sub` を `created_by` に入れてしまいやすく、`Editor` という名前の型も 2 つになる。着手するときに、アダプタの戻り値を `{ authId, email }` のような別の名前にし、管理 API のコンテキストには DB で登録・取得した編集者（`id`・`role` を持つ）を載せる形を検討する。アダプタのインターフェースの変更なので、必要なら ADR で提案する
+  > 決定: [ADR 0025](docs/decisions/0025-editor-registration.md)（2026-12-26 に人間が会話で決定。アダプタの戻り値を `AuthIdentity { authId, email }` にし、`Editor` は DB の編集者を指す。管理 API の認証のミドルウェアで、リクエストのたびに引き、なければ登録する。同時の初回は `INSERT ... ON CONFLICT(auth_id) DO NOTHING` のあとで引き直す）
 - [ ] `GET /api/me`: ログイン中の編集者と、その役割・できる操作の一覧を返す（`can()` を操作ごとに呼んで作る。[ADR 0015](docs/decisions/0015-admin-api.md)、[ADR 0020](docs/decisions/0020-permissions.md)）
+  > 決定: [ADR 0025](docs/decisions/0025-editor-registration.md)（コンテキストに DB の編集者が載るので、それを返す）
 - [ ] `admin-ui` の依存に `hono` を足し、`api-admin` の `AdminApp` の型（`import type`）から `hc` のクライアントを `shared/infrastructure` で作る（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
   > メモ: 「管理画面の基盤」から移した。今の `AdminApp` には認証のミドルウェアしかなくルートが 1 つもないので、`hc<AdminApp>` のクライアントの型が `unknown` になり、管理画面から何も呼べない（試して確かめた。型が `unknown` のままではテストも書けず、Knip にも未使用と報告される）。最初のルート（`GET /api/me`）を足すときに、`hono` と `@kiji/api-admin`（`import type` だけなので devDependencies）を admin-ui に足して作り、そのルートを呼ぶテストを書く
 

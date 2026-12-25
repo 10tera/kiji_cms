@@ -150,6 +150,7 @@ apps/
 
 - **Cloudflare Access で `admin.<domain>` 全体を保護する**。シークレットキー認証は採用しない
 - 認証は `Auth` アダプタ越しに行い、管理 API は「リクエストから編集者を特定する」インターフェースだけに依存する。Node 版では組み込み認証のアダプタに差し替える
+- `Auth` は認証の結果（`AuthIdentity { authId, email }`。`authId` は JWT の `sub`）を返す。管理 API の認証のミドルウェアが、リクエストのたびに `auth_id` で `editors` を引き、いなければ登録し（MVP の役割は管理者）、メールアドレスが変わっていれば更新する。ルートには DB の編集者（`Editor`。`id` は UUID v7 で、作成者・更新者の列が参照する）が渡る（[ADR 0025](decisions/0025-editor-registration.md)。ADR 0007 の `Auth` の形を置き換えた）
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
 - Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
@@ -224,6 +225,7 @@ apps/
 - shadcn/ui の土台は Base UI、トーストは Sonner、アイコンは lucide-react。管理画面は今はライトだけ（ダークモード用の色の変数は残し、切り替えは後で入れる）。コンポーネントは `src/shared/ui` に置く（[ADR 0022](decisions/0022-shadcn-ui-setup.md)。2026-12-25 に人間が決定）
 - shadcn/ui のスタイルは Nova。管理画面は Web フォントを使わず、日本語のフォントを含む OS のフォントで表示する。shadcn/ui のテーマの CSS は、`shadcn` を devDependencies に入れて `@import "shadcn/tailwind.css"` で読み込む（[ADR 0023](decisions/0023-shadcn-ui-style-and-font.md)。2026-12-25 に人間が決定）
 - クラス名をまとめる `cn()` は `cn` パッケージを使う（`clsx` と `tailwind-merge` は使わない。[ADR 0024](decisions/0024-cn-package.md)。2026-12-25 に人間が決定）
+- `Auth` アダプタは認証の結果を `AuthIdentity { authId, email }` で返し、`Editor` は DB の編集者を指す。編集者の登録は管理 API の認証のミドルウェアで、リクエストのたびに行う（[ADR 0025](decisions/0025-editor-registration.md)。2026-12-26 に人間が決定）
 - oxlint は型情報を使うルールも有効にする（`oxlint-tsgolint` を使い、常に `--type-aware` で実行する。[ADR 0004](decisions/0004-oxlint-type-aware.md)）
 - コンテンツと管理画面の UI を多言語に対応させる。既定の言語は日本語（2026-12-22 に人間が決定）
 - 日付・時刻は Temporal で扱い、DB には UTC で保存する。タイムゾーンは CMS 全体で 1 つ設定する（既定は `Asia/Tokyo`。2026-12-22 に人間が決定）
