@@ -25,8 +25,10 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "shadcn": "catalog:",
     "storybook": "catalog:",
     "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:",
     "vite": "catalog:"
   }
 }
