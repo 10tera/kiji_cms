@@ -290,7 +290,8 @@
   - [x] ボタンとフォーム部品（ボタン・入力欄・ラベル・複数行の入力欄・選択・チェックボックス・スイッチ）。最初に使うので、`cn` もここで依存に入れる（[ADR 0024](docs/decisions/0024-cn-package.md)）
     > メモ: `pnpm exec shadcn add` は、コンポーネントが使う依存のうち一部だけを package.json にバージョン付きで書き込む（このタスクでは `cn` だけで、`@base-ui/react` などは書かれなかった）。写したコンポーネントの import を見て、足りない依存を catalog に足し、`catalog:` にしてから `pnpm install` する。CLI の出力は oxfmt で整形される。`shadcn` 自体も `cn` の古い版（0.2.x）を依存に持つので、lockfile に `cn` が 2 つの版で並ぶが、古い方は CLI の中だけで使われ、バンドルには入らない
     > 対応: `pnpm exec shadcn add button input label textarea select checkbox switch` で `src/shared/ui/` に写した（CLI の出力は oxfmt で整形しただけで、中身は変えていない。`select.tsx` と `switch.tsx` の `"use client"` も CLI の出力のまま残した。SPA では効果がなく、害もない）。CLI が package.json に書いたのは `cn` だけだったので、`@base-ui/react`・`class-variance-authority`・`lucide-react`・`cn` を catalog に足し、dependencies を `catalog:` にした。`label.tsx` は oxlint の `jsx-a11y/label-has-associated-control` に引っかかるが、包むだけの部品で `htmlFor` は使う側が渡すので、その行だけ理由を書いて外した。コンポーネントごとに隣にストーリーを置き、文言は日本語で書いた（アイコンだけのボタンには `aria-label`、チェックボックスとスイッチはラベルで包む、入力欄と選択は `htmlFor` で結ぶ）。`src/shared/ui/*.tsx` は、まだ使わない部品も export するので、`knip.jsonc` で入口として扱った。Storybook のビルドで 7 つのコンポーネントの 21 のストーリーが出ることを確かめた。ブラウザでの見た目と a11y のパネルは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
-  - [ ] テーブル
+  - [x] テーブル
+    > 対応: `pnpm exec shadcn add table` で `src/shared/ui/table.tsx` に写した（新しい依存はない）。隣のストーリーは、記事の一覧（`caption` で何の表かを伝え、同じ文言の「編集」ボタンには、どの記事かを含む `aria-label` を付ける）と、記事がないときの表示の 2 つ。日時は表示用の文字列で書いた（管理画面ではまだ Temporal を使わない）。並べ替え・絞り込み・ページ送りは、記事の一覧の画面を作るときに足す。Storybook のビルドで 2 つのストーリーが出ることを確かめた。ブラウザでの見た目と a11y のパネルは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
   - [ ] ダイアログ（ふつうのダイアログと、削除などの確認のダイアログ）
   - [ ] トースト（アプリの入口に表示の場所を置く）
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
@@ -341,6 +342,8 @@
 - [ ] スラッグ: 作るときに指定しなければ自動で振り、あとから変えられる。古いスラッグは 404 にする（[ADR 0010](docs/decisions/0010-overview.md)）。変更は下書きとは別の操作（`PATCH .../contents/:id/slug`）で、すぐ公開 API に反映する。公開中の記事なら画面で警告する（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] コレクションのスキーマから Valibot のバリデータを動的に組み立てる（API と管理画面のフォームで同じものを使う）
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
+  - [ ] 一覧の表に TanStack Table を使うかの ADR を提案する（TODO.md と architecture.md にない依存のため）。列はコレクションの定義から組み立て、並べ替えとページ送りは API に任せる（`manualSorting`・`manualPagination`）。表示する列の選択、行を選んでまとめて操作すること、見出しの行とタイトルの列の固定、長いタイトルの省略も検討する。表の見た目は `src/shared/ui/table.tsx` を使う
+  > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
   - [ ] テキスト（最大文字数）
   - [ ] テキストエリア（最大文字数）
