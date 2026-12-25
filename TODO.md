@@ -327,9 +327,13 @@
 ### 管理系の認証
 
 - [ ] Cloudflare Access で `admin.<domain>` 全体を保護する
-- [ ] admin-worker で `workers_dev: false`、`preview_urls: false` を設定する
-- [ ] Worker 側で `Cf-Access-Jwt-Assertion` を検証する（`Auth` アダプタ経由）
-- [ ] 管理画面: 管理 API から 401 を受けたら、ページを読み込み直して Access のログインに戻す（[ADR 0015](docs/decisions/0015-admin-api.md)）
+  > BLOCKED: 人間の判断待ち: Cloudflare のダッシュボードでの本番の設定（Access アプリの作成）なので人間が行う。作ったら、`apps/admin-worker/wrangler.jsonc` の `ACCESS_TEAM_DOMAIN`・`ACCESS_AUD` を実際の値に置き換える（置き換えるまで、本番の管理 API は 401 か 500 になり、素通りはしない）
+- [x] admin-worker で `workers_dev: false`、`preview_urls: false` を設定する
+  > 対応: admin-worker を作ったとき（da95348）に `apps/admin-worker/wrangler.jsonc` に設定済みだった（public-worker も同じ）。チェックが付いていなかったので、2026-12-26 に確かめて付けた
+- [x] Worker 側で `Cf-Access-Jwt-Assertion` を検証する（`Auth` アダプタ経由）
+  > 対応: Phase 0 で実装済みだった（[ADR 0009](docs/decisions/0009-access-jwt-verification.md)）。`packages/adapter-cloudflare/src/access-auth.ts` の `createAccessAuth`（`jose` で RS256・`iss`・`aud`・`exp` を確かめ、`sub` と `email` を返す。不正な JWT は 401、公開鍵を取れない障害は 500）と、ローカル開発でだけ通す `withLocalDevAuth`（`KIJI_DEV_AUTH=1` かつ localhost）を、`apps/admin-worker/src/adapters.ts` で組み合わせ、`packages/api-admin/src/app.ts` のミドルウェアがすべてのルートで呼ぶ。単体テストと workerd のテストがある。チェックが付いていなかったので、2026-12-26 に確かめて付けた
+- [x] 管理画面: 管理 API から 401 を受けたら、ページを読み込み直して Access のログインに戻す（[ADR 0015](docs/decisions/0015-admin-api.md)）
+  > 対応: 「管理画面の基盤」の QueryClient のタスク（68cdc0b）で実装した（`src/app/query-client.ts` と `src/shared/infrastructure/reload-for-login.ts`）。実際の Access で確かめることは、そのタスクのメモに残してある
 - [ ] 初めてアクセスした編集者を `editors` に登録する（`auth_id` で引き、なければ作る。MVP の役割は `admin`。[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0020](docs/decisions/0020-permissions.md)）。ローカル開発用の `Auth` が返す編集者も同じように登録される。すでにいれば、`email` が変わっていたら更新する（作成者・更新者の表示が古くならないように）
   > メモ: `Auth` アダプタの `Editor.id` は認証基盤の ID（`sub`）で、`editors.id`（UUID v7。作成者・更新者の列が参照する）とは別の値。このままだとサービスが `sub` を `created_by` に入れてしまいやすく、`Editor` という名前の型も 2 つになる。着手するときに、アダプタの戻り値を `{ authId, email }` のような別の名前にし、管理 API のコンテキストには DB で登録・取得した編集者（`id`・`role` を持つ）を載せる形を検討する。アダプタのインターフェースの変更なので、必要なら ADR で提案する
 - [ ] `GET /api/me`: ログイン中の編集者と、その役割・できる操作の一覧を返す（`can()` を操作ごとに呼んで作る。[ADR 0015](docs/decisions/0015-admin-api.md)、[ADR 0020](docs/decisions/0020-permissions.md)）
