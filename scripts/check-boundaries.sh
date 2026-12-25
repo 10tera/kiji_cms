@@ -3,7 +3,7 @@
 # - Cloudflare 非依存であるべきパッケージが Cloudflare 固有の API に触れていないか
 # - 管理 API と公開 API のエラーの応答のファイルが同じか
 # - 公開 API が @kiji/core/public のほかに kiji のパッケージを import していないか、管理画面が @kiji/core の入口だけを使っているか
-# - テスト用の DB をテスト以外から import していないか
+# - テスト用のもの（@kiji/*/testing・src/testing.ts）をテスト以外から import していないか
 # - core が Drizzle と @kiji/db に依存していないか
 # - public-worker・公開 API が管理用のリポジトリの束（書き込みのメソッドを持つ）を作っていないか
 set -uo pipefail
@@ -69,7 +69,10 @@ if [ ${#public_side[@]} -gt 0 ]; then
   fi
 fi
 
-# import の指定子（引用符の中）が書かれた行を出す（テストは除く）。$1 は指定子の先頭に当てる正規表現。
+# import の指定子（引用符の中）が書かれた行を出す。$1 は指定子の先頭に当てる正規表現。
+# テスト（*.test.ts）と、テストの土台（各パッケージの直下の src/testing.ts。Node 上のテストからだけ使う）は除く。
+# 土台はパスで外す（grep の --exclude はファイル名だけを見るので、src/routes/testing.ts のようなものまで外れてしまう）。
+# テストの土台を本番のコードが import していないことは、下の「テスト用のもの」のチェックで確かめる
 # `import ... from`・`export ... from`・副作用だけの `import "..."`・動的な `import(...)`・`require(...)` と、
 # 指定子だけが次の行に折り返された形（`import(` の次の行、複数行の `from` の次の行）に当たる。引用符は '・"・` を見る。
 # 型だけの書き方（`import("...").X` の型の位置など）も当たるが、境界は型の import でも守る
@@ -79,7 +82,8 @@ import_lines() {
   local q='["'\''`]'
   grep -rnE "((from|import|require)[[:space:]]*\(?[[:space:]]*|^[[:space:]]*)${q}${spec}" "$@" \
     --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
-    --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null
+    --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null \
+    | grep -vE '^(packages|apps)/[^/]+/src/testing\.ts:'
 }
 
 # a/b/../c を a/c にする（macOS の realpath には -m がないので、シェルだけで正規化する）。リポジトリの外に出たら .. を残す
@@ -132,7 +136,8 @@ escaping_relative_imports() {
 # @kiji/core/public には書き込みのサービスを置かないので、ここで縛れば書き込み系の処理に届かない。
 # @kiji/core（ドメイン）・@kiji/core/admin・api-admin・db も同じく禁止になる。使うドメインのものは src/public.ts から re-export する。
 # 抜け道を塞ぐために、相対パスでパッケージの外のファイルを読むことと、package.json の依存に @kiji/core のほかの kiji のパッケージを
-# 足すこと（pnpm は依存にないパッケージを解決しないので、別のパッケージを import する入口になる）も禁止する
+# 足すこと（pnpm は依存にないパッケージを解決しないので、別のパッケージを import する入口になる）も禁止する。
+# devDependencies はテストとテストの土台（src/testing.ts が使う @kiji/db など）のためのものなので、dependencies だけを見る
 if [ -d packages/api-public ]; then
   if hits=$(import_lines '@kiji/' packages/api-public | grep -vE '["'\''`]@kiji/core/public["'\''`]'); then
     ng "公開 API が @kiji/core/public のほかに kiji のパッケージを import しています（公開 API は読み取り専用。ADR 0013）"
@@ -142,7 +147,8 @@ if [ -d packages/api-public ]; then
     ng "公開 API が相対パスでパッケージの外のファイルを import しています（@kiji/core/public を通す。ADR 0013）"
     echo "$hits"
     failed=1
-  elif hits=$(grep -nE '"@kiji/[^"]*"[[:space:]]*:' packages/api-public/package.json | grep -vE '"@kiji/core"[[:space:]]*:'); then
+  elif hits=$(awk '/^  "dependencies"[[:space:]]*:/ { inside = 1; next } inside && /^  }/ { inside = 0 } inside' packages/api-public/package.json \
+      | grep -E '"@kiji/[^"]*"[[:space:]]*:' | grep -vE '"@kiji/core"[[:space:]]*:'); then
     ng "公開 API の package.json が @kiji/core のほかに kiji のパッケージに依存しています（ADR 0013）"
     echo "$hits"
     failed=1
@@ -164,21 +170,33 @@ if [ -d packages/admin-ui ]; then
   fi
 fi
 
-# テスト用の DB と制約のテスト（@kiji/db/testing・@kiji/db/testing/constraints）をテスト以外から import していないか（ADR 0019）
+# テスト用のもの（@kiji/db/testing・@kiji/db/testing/constraints などの `@kiji/*/testing` の入口と、各パッケージの
+# src/testing.ts）を、テストとテストの土台のほかから import していないか（ADR 0019）。
 # Node 専用の @libsql/client や vitest を使うので、Worker などの本番のコードに入ると、ビルドやデプロイのときに初めて壊れる
 testing_dirs=()
 for d in packages apps; do
   [ -d "$d" ] && testing_dirs+=("$d")
 done
 if [ ${#testing_dirs[@]} -gt 0 ]; then
-  if hits=$(grep -rnE 'from ["'\'']@kiji/db/testing(/[^"'\'']*)?["'\'']' "${testing_dirs[@]}" \
-      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
-      --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null); then
-    ng "テスト以外のコードが @kiji/db/testing を import しています（テスト用のものは *.test.ts からだけ使う）"
+  if hits=$(import_lines '(@kiji/[^/"'\''`]+/testing|(\.\.?/)+([^"'\''`]*/)?testing(\.[cm]?[jt]s)?)(["'\''`]|/)' "${testing_dirs[@]}"); then
+    ng "テスト以外のコードがテスト用のもの（@kiji/*/testing・src/testing.ts）を import しています（*.test.ts と src/testing.ts からだけ使う）"
     echo "$hits"
     failed=1
   else
-    ok "@kiji/db/testing はテストからだけ使われています"
+    ok "テスト用のもの（@kiji/*/testing・src/testing.ts）はテストからだけ使われています"
+  fi
+
+  # メモリ上のストレージと固定の時刻は、どの環境でも同じ実装なので @kiji/core から出しているが、テストのためのもの。
+  # Worker や API の本体で使うと、保存したものがリクエストごとに消えたり時刻が進まなかったりしても、エラーにならない
+  if hits=$(grep -rnwE 'createMemoryStorage|fixedClock' apps packages/api-admin packages/api-public \
+      --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
+      --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null \
+      | grep -vE '^(packages|apps)/[^/]+/src/testing\.ts:'); then
+    ng "Worker・API の本体がテスト用のアダプタ（createMemoryStorage・fixedClock）を使っています"
+    echo "$hits"
+    failed=1
+  else
+    ok "テスト用のアダプタ（createMemoryStorage・fixedClock）はテストからだけ使われています"
   fi
 
   # cloudflare:test は @cloudflare/vitest-plugin がテストの実行中にだけ用意するモジュールで、本番の Worker では解決できない

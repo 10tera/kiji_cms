@@ -255,6 +255,10 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.12.25
+    devDependencies:
+      '@kiji/db':
+        specifier: workspace:*
+        version: link:../db
 
   packages/api-public:
     dependencies:
@@ -264,6 +268,10 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.12.25
+    devDependencies:
+      '@kiji/db':
+        specifier: workspace:*
+        version: link:../db
 
   packages/core: {}
 

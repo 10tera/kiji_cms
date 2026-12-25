@@ -20,5 +20,7 @@ export {
 export type { Result, ServiceError } from "./domain/result";
 export { err, ok } from "./domain/result";
 export { createUuidV7 } from "./domain/uuid-v7";
+export { fixedClock } from "./infrastructure/fixed-clock";
+export { createMemoryStorage } from "./infrastructure/memory-storage";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
 export { systemClock } from "./infrastructure/system-clock";

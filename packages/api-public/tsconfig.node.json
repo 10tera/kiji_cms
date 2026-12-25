@@ -1,0 +1,9 @@
+{
+  // テストの土台（src/testing.ts）と、それを使う Node 上のテストの型チェック用。@kiji/db/testing がメモリ上の libSQL と
+  // マイグレーションのファイルの読み込みに Node を使うので、Node の型を入れずに確かめる本体（tsconfig.json）とは別の設定に分けている
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src/testing.ts", "src/**/*.test.ts"]
+}
