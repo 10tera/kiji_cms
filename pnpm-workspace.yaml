@@ -63,6 +63,8 @@ catalog:
   "@typescript/native-preview": 7.0.0-dev.20260707.2
   "@types/node": ^26.6.12
   vitest: ^5.1.2
+  # E2E（ADR 0002・0019）。上げたら手元のブラウザを入れ直す（pnpm --filter @kiji/admin-worker exec playwright install chromium）。CI は毎回入れる
+  "@playwright/test": ^1.66.1
   # lint・整形・フック
   # oxlint と oxlint-tsgolint は組み合わせによって動かなくなることがあるので、バージョンを固定して必ず同時に上げる（ADR 0004）
   oxlint: 1.98.0

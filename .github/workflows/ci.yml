@@ -13,3 +13,20 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: pnpm install --frozen-lockfile
       - run: bash scripts/verify.sh
+
+  # ブラウザを使うので遅い。verify とは別のジョブにして、並べて流す（ADR 0019）
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kiji/admin-worker exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      # 失敗したときに、もう一度流したときの記録（trace）を取り出せるようにする
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: apps/admin-worker/test-results/
+          retention-days: 7
