@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "test:ui": "vitest run"
+    "test:ui": "vitest run",
+    "check:route-tree": "node scripts/check-route-tree.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
