@@ -316,7 +316,6 @@
 - [x] 依存のルールを oxlint の `no-restricted-imports`（ディレクトリごとの overrides）で守る。`features` 同士の import、`features/xxx/index.ts` を通さない import、`@kiji/core/admin`・`@kiji/core/public` の import を禁止する。`@kiji/api-admin` は `import type` だけを許す（値の import だとサーバーのコードがバンドルに入る）。表しきれないものは `scripts/check-boundaries.sh` に足す（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
   > 対応: `.oxlintrc.json` に、`packages/admin-ui/src` のディレクトリごとの `overrides` で `no-restricted-imports` を足した。管理画面の全体で `@kiji/core/admin`・`@kiji/core/public` と、`@kiji/api-admin` の値の import（`allowTypeImports` で `import type` だけを許す）を禁止し、`@/features/xxx/...`（公開口の `index.ts` を通さない import）を禁止する。`features` では `@/features/...` をすべて禁止する（同じ機能の中は相対パスで import する）。`overrides` は同じ規則を足し合わせずに置き換えるので、`features` の設定にも全体の禁止を入れている。`allowTypeImports` は `import { type AdminApp } from ...` も通し、`verbatimModuleSyntax` のもとでは副作用だけの import が残るので、`typescript/no-import-type-side-effects` も有効にした。相対パスで別の機能を import するもの（`../other/...`）は oxlint の設定で表せないので、`scripts/check-boundaries.sh` で import 先のディレクトリを解決し、機能の外を指していれば落とす（1 行に import が 2 つあってもすべて見る）。どちらも、違反するファイルを一時的に置いて、検出されること（公開口と `import type` は通ること）を確かめた。`features` のディレクトリはまだないので、今のコードでは何も検出されない
   > メモ: ADR 0017 の依存の表のうち、このタスクで禁止したのは上の 4 つだけ。表の「許可」の行から読み取れるほかの向き（`features` → `app`・`routes`、`data` → `features`・`shared/ui`・`shared/lib` など、`shared` → `app`・`routes`・`features`・`data`）を禁止するかは、表の読み方で答えが分かれるので、人間に確かめてから足す（`data` と `shared` の相対パスの import も同じチェックに含める）。表の「`@kiji/core` → React・`data` 禁止」を確かめる仕組みもまだない
-- [ ] `admin-ui` の依存に `hono` を足し、`api-admin` の `AdminApp` の型（`import type`）から `hc` のクライアントを `shared/infrastructure` で作る（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
 - [ ] QueryClient の共通の処理で 401 を受けてページを読み込み直す。エラーの `code` から画面の文言への変換を `shared/lib` に 1 か所で持つ（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
 - [ ] UI 文言は、i18n のライブラリを決めるまで、機能ごとの `messages.ts` に日本語で集める（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
 - [ ] ルートが増えたら、`pnpm verify` に `routeTree.gen.ts` を生成し直して差分がないことを確かめるチェックを足すか検討する（vitest と型チェックはルーターのプラグインを通らないので、`vite` を動かさずにルートを足すと、古いルートの一覧のまま通ってしまう）
@@ -330,6 +329,8 @@
 - [ ] 初めてアクセスした編集者を `editors` に登録する（`auth_id` で引き、なければ作る。MVP の役割は `admin`。[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0020](docs/decisions/0020-permissions.md)）。ローカル開発用の `Auth` が返す編集者も同じように登録される。すでにいれば、`email` が変わっていたら更新する（作成者・更新者の表示が古くならないように）
   > メモ: `Auth` アダプタの `Editor.id` は認証基盤の ID（`sub`）で、`editors.id`（UUID v7。作成者・更新者の列が参照する）とは別の値。このままだとサービスが `sub` を `created_by` に入れてしまいやすく、`Editor` という名前の型も 2 つになる。着手するときに、アダプタの戻り値を `{ authId, email }` のような別の名前にし、管理 API のコンテキストには DB で登録・取得した編集者（`id`・`role` を持つ）を載せる形を検討する。アダプタのインターフェースの変更なので、必要なら ADR で提案する
 - [ ] `GET /api/me`: ログイン中の編集者と、その役割・できる操作の一覧を返す（`can()` を操作ごとに呼んで作る。[ADR 0015](docs/decisions/0015-admin-api.md)、[ADR 0020](docs/decisions/0020-permissions.md)）
+- [ ] `admin-ui` の依存に `hono` を足し、`api-admin` の `AdminApp` の型（`import type`）から `hc` のクライアントを `shared/infrastructure` で作る（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
+  > メモ: 「管理画面の基盤」から移した。今の `AdminApp` には認証のミドルウェアしかなくルートが 1 つもないので、`hc<AdminApp>` のクライアントの型が `unknown` になり、管理画面から何も呼べない（試して確かめた。型が `unknown` のままではテストも書けず、Knip にも未使用と報告される）。最初のルート（`GET /api/me`）を足すときに、`hono` と `@kiji/api-admin`（`import type` だけなので devDependencies）を admin-ui に足して作り、そのルートを呼ぶテストを書く
 
 ### スキーマ管理
 
