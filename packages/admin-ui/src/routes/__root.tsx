@@ -1,5 +1,6 @@
 import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/router";
+import { Toaster } from "@/shared/ui/sonner";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
@@ -16,6 +17,8 @@ function RootLayout() {
       <main className="px-6 py-4">
         <Outlet />
       </main>
+      {/* どの画面からでも toast() で出せるように、表示の場所はルートのレイアウトに 1 つだけ置く */}
+      <Toaster />
     </div>
   );
 }

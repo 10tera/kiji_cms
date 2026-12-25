@@ -281,7 +281,7 @@
 - [x] `src/` を `app/`・`routes/`・`features/`・`data/`・`shared/` に組み替える（今の `main.tsx`・`router.ts`・`query-client.ts` は `app/` に移す）。`@/` のエイリアスを設定する（[ADR 0017](docs/decisions/0017-frontend-structure.md)）
   > 対応: `main.tsx`・`router.ts`（とテスト）・`query-client.ts`・`styles.css`・生成される `routeTree.gen.ts` を `src/app/` に移した（`git mv`）。`routes/` はそのまま。`features/`・`data/`・`shared/` は、中身を置くタスク（shadcn/ui の `shared/ui`、`hc` のクライアントの `shared/infrastructure` など）で作る（git は空のディレクトリを持てないため）。`@/` → `src/` のエイリアスを `tsconfig.json` の `paths` に書き、Vite（`packages/admin-ui/vite.config.ts`）と Vitest（`vitest.config.mts` の node のプロジェクト）は `resolve.tsconfigPaths` でそれを読む（import する側に近い tsconfig を見るので、ほかのパッケージには影響しない）。`index.html`・ルーターのプラグインの出力先・Storybook の CSS の読み込みを直した。`routes/__root.tsx` と `app/router.test.ts` を `@/` で import する形にし、Vitest の設定を外すと解決できずに落ちることを確かめた。`vite build` と Storybook のビルドも通ることを確かめた。Knip は `routeTree.gen.ts` を既定の場所でしか生成物と見なさないので、`knip.jsonc` で `src/app/routeTree.gen.ts` を入口に足した（未使用の export がほかのファイルでは引き続き見つかることを確かめた）
   > メモ: shadcn/ui は `@/` のエイリアスと置き場所（`shared/ui`）を設定ファイルに書くので、shadcn/ui より先に行う（[ADR 0022](docs/decisions/0022-shadcn-ui-setup.md) の論点 5）
-- [ ] shadcn/ui を導入し、管理画面で使う基本コンポーネント（ボタン、フォーム部品、テーブル、ダイアログ、トースト）を揃える（下のサブタスクに分けた。コンポーネントの隣にはストーリーを置く。[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+- [x] shadcn/ui を導入し、管理画面で使う基本コンポーネント（ボタン、フォーム部品、テーブル、ダイアログ、トースト）を揃える（下のサブタスクに分けた。コンポーネントの隣にはストーリーを置く。[ADR 0019](docs/decisions/0019-testing-strategy.md)）
   > 決定: [ADR 0022](docs/decisions/0022-shadcn-ui-setup.md)（2026-12-25 に人間が会話で決定。土台は Base UI、トーストは Sonner、アイコンは lucide-react、今はライトだけ、`src/` の組み替えを先に行う）
   - [x] 初期設定: `components.json`（置き場所は `shared/ui`）、`src/app/styles.css` のテーマの色（`@theme`）。ルートのレイアウト（`src/routes/__root.tsx`）に Tailwind の導入のときに当てた仮の色（`bg-white`・`text-gray-900`・`border-gray-200`）を、テーマのトークン（`bg-background`・`text-foreground`・`border-border` など）に置き換える
     > 決定: [ADR 0023](docs/decisions/0023-shadcn-ui-style-and-font.md)（2026-12-25 に人間が会話で決定。スタイルは Nova、フォントは OS のフォントで Web フォントを使わない、`shadcn` を devDependencies に入れて `@import "shadcn/tailwind.css"` で読み込む）
@@ -294,7 +294,8 @@
     > 対応: `pnpm exec shadcn add table` で `src/shared/ui/table.tsx` に写した（新しい依存はない）。隣のストーリーは、記事の一覧（`caption` で何の表かを伝え、同じ文言の「編集」ボタンには、どの記事かを含む `aria-label` を付ける）と、記事がないときの表示の 2 つ。日時は表示用の文字列で書いた（管理画面ではまだ Temporal を使わない）。並べ替え・絞り込み・ページ送りは、記事の一覧の画面を作るときに足す。Storybook のビルドで 2 つのストーリーが出ることを確かめた。ブラウザでの見た目と a11y のパネルは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
   - [x] ダイアログ（ふつうのダイアログと、削除などの確認のダイアログ）
     > 対応: `pnpm exec shadcn add dialog alert-dialog` で `src/shared/ui/dialog.tsx` と `alert-dialog.tsx` に写した（新しい依存はない。CLI が `button.tsx` を上書きするか聞いてくるので、上書きしない）。中身は CLI の出力のままだが、`dialog.tsx` の閉じるボタンの文言（読み上げ用の `sr-only` と、フッターの閉じるボタン）だけは英語の `Close` だったので「閉じる」にした（i18n の仕組みを入れたら `messages.ts` に移す）。`alert-dialog.tsx` の `"use client"` は CLI の出力のまま残した。ストーリーは、ふつうのダイアログ（スラッグの変更）と確認のダイアログ（記事の削除）で、それぞれボタンを押して開くものと、開いた状態（`defaultOpen`）のものを置いた。Storybook のビルドで 4 つのストーリーが出ることを確かめた。ブラウザでの見た目・フォーカスの移動・Esc で閉じることは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
-  - [ ] トースト（アプリの入口に表示の場所を置く）
+  - [x] トースト（アプリの入口に表示の場所を置く）
+    > 対応: `pnpm exec shadcn add sonner` で `src/shared/ui/sonner.tsx` に写し、`sonner` を catalog に足して dependencies を `catalog:` にした。CLI は `next-themes` も依存に足し、その `useTheme()` でトーストのテーマを決めるが、管理画面は今はライトだけ（[ADR 0022](docs/decisions/0022-shadcn-ui-setup.md)）なので、`next-themes` は入れずにテーマを `light` に固定した（`ThemeProvider` がないと OS の設定に従って暗くなるため。ダークモードを入れるときに見直す）。Sonner の色を shadcn/ui のテーマに合わせる CSS 変数は、Sonner が自分の要素に付ける変数より優先させるためにインラインのスタイルで渡す。React の `CSSProperties` が CSS 変数のキーを受け付けず、oxlint の `no-unsafe-type-assertion` に引っかかるので、その行だけ理由を書いて外した。`cn-toast` のクラスは CLI の出力のまま残した（今のテーマの CSS には定義がなく、効果はない）。Sonner の既定の読み上げ文言（トーストの領域の `Notifications` と閉じるボタンの `Close toast`）は英語なので、「通知」「通知を閉じる」にした（i18n の仕組みを入れたら `messages.ts` に移す）。表示の場所（`Toaster`）はルートのレイアウト（`src/routes/__root.tsx`）に 1 つだけ置き、どの画面からも `toast()` で出せるようにした。隣のストーリーでは、ふつう・成功・エラーのトーストをボタンで出すものと、`play` で最初からトーストを出したもの（見た目と a11y のチェックのため）を置いた。Storybook と `vite build` のビルドが通り、2 つのストーリーが出ることを確かめた。ブラウザでの見た目と読み上げは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
 - [ ] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
@@ -345,6 +346,7 @@
 - [ ] 管理画面: コンテンツ一覧・作成・編集・削除
   - [ ] 一覧の表に TanStack Table を使うかの ADR を提案する（TODO.md と architecture.md にない依存のため）。列はコレクションの定義から組み立て、並べ替えとページ送りは API に任せる（`manualSorting`・`manualPagination`）。表示する列の選択、行を選んでまとめて操作すること、見出しの行とタイトルの列の固定、長いタイトルの省略も検討する。表の見た目は `src/shared/ui/table.tsx` を使う
   > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
+  > メモ: 保存の失敗（`version_conflict` など、利用者に操作を求めるもの）をトーストで出すときは、既定の約 4 秒で消えると読み終える前に消えるおそれがある。エラーのトーストは自動で消さずに閉じるボタンを付ける（`duration: Infinity` と `closeButton`）か、`Toaster` の `toastOptions` でエラーの表示時間を長くする
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
   - [ ] テキスト（最大文字数）
   - [ ] テキストエリア（最大文字数）

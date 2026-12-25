@@ -29,12 +29,13 @@ catalog:
   # 上げると CSS の中身が黙って変わるので、管理画面のストーリーで見た目を確かめる
   shadcn: ^4.24.1
   tw-animate-css: ^1.5.0
-  # shadcn/ui のコンポーネントが使うもの。土台は Base UI、アイコンは lucide-react（ADR 0022）、cn() は cn（ADR 0024）。
+  # shadcn/ui のコンポーネントが使うもの。土台は Base UI、トーストは Sonner、アイコンは lucide-react（ADR 0022）、cn() は cn（ADR 0024）。
   # cn は 0.x なので、マイナーバージョンでも変更点を読んでから上げる
   "@base-ui/react": ^1.10.0
   class-variance-authority: ^0.7.1
   lucide-react: ^1.96.0
   cn: ^0.5.2
+  sonner: ^2.0.8
   # Storybook（管理画面のコンポーネント用）。本体とアドオン・フレームワークは同じバージョンでそろえて上げる
   storybook: ^11.1.0
   "@storybook/react-vite": ^11.1.0
