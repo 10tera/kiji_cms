@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # アーキテクチャの不変条件を機械的にチェックする（docs/architecture.md「移植性」）。
 # - Cloudflare 非依存であるべきパッケージが Cloudflare 固有の API に触れていないか
-# - 公開 API が書き込み系の処理を import していないか
+# - 公開 API が @kiji/core/public のほかに kiji のパッケージを import していないか、管理画面が @kiji/core の入口だけを使っているか
 # - テスト用の DB をテスト以外から import していないか
 # - core が Drizzle と @kiji/db に依存していないか
 # - public-worker・公開 API が管理用のリポジトリの束（書き込みのメソッドを持つ）を作っていないか
@@ -68,16 +68,98 @@ if [ ${#public_side[@]} -gt 0 ]; then
   fi
 fi
 
-# 公開 API から書き込み系サービスを import していないか
+# import の指定子（引用符の中）が書かれた行を出す（テストは除く）。$1 は指定子の先頭に当てる正規表現。
+# `import ... from`・`export ... from`・副作用だけの `import "..."`・動的な `import(...)`・`require(...)` と、
+# 指定子だけが次の行に折り返された形（`import(` の次の行、複数行の `from` の次の行）に当たる。引用符は '・"・` を見る。
+# 型だけの書き方（`import("...").X` の型の位置など）も当たるが、境界は型の import でも守る
+import_lines() {
+  local spec="$1"
+  shift
+  local q='["'\''`]'
+  grep -rnE "((from|import|require)[[:space:]]*\(?[[:space:]]*|^[[:space:]]*)${q}${spec}" "$@" \
+    --include='*.ts' --include='*.tsx' --exclude-dir=node_modules \
+    --exclude='*.test.ts' --exclude='*.test.tsx' 2>/dev/null
+}
+
+# a/b/../c を a/c にする（macOS の realpath には -m がないので、シェルだけで正規化する）。リポジトリの外に出たら .. を残す
+normalize_path() {
+  # 配列のスライス（${out[@]:0:n}）は、macOS の bash 3.2 だと IFS を変えたときに要素が崩れるので、長さを自分で数える
+  local part n=0 result=''
+  local -a out=()
+  local IFS=/
+  for part in $1; do
+    case "$part" in
+      '' | .) ;;
+      ..)
+        if [ "$n" -gt 0 ] && [ "${out[n - 1]}" != .. ]; then
+          n=$((n - 1))
+        else
+          out[n]=..
+          n=$((n + 1))
+        fi
+        ;;
+      *)
+        out[n]="$part"
+        n=$((n + 1))
+        ;;
+    esac
+  done
+  local k
+  for ((k = 0; k < n; k++)); do
+    result+="${result:+/}${out[k]}"
+  done
+  echo "$result"
+}
+
+# 相対パスの import のうち、$1 のディレクトリ（パッケージ）の外を指すものを出す。
+# TS は相対パスなら package.json の依存がなくても解決するので、`../../api-admin/src/...` のような import は型チェックでも止まらない
+escaping_relative_imports() {
+  local root="$1" line file spec target
+  while IFS= read -r line; do
+    file="${line%%:*}"
+    spec=$(printf '%s\n' "$line" | sed -nE 's/.*["'\''`](\.\.?\/[^"'\''`]*)["'\''`].*/\1/p')
+    [ -n "$spec" ] || continue
+    target=$(normalize_path "$(dirname "$file")/$spec")
+    case "$target/" in
+      "$root"/*) ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done < <(import_lines '\.\.?/' "$root")
+}
+
+# 公開 API は読み取り専用（AGENTS.md の不変条件）。kiji のパッケージは @kiji/core/public からだけ import する（ADR 0013）。
+# @kiji/core/public には書き込みのサービスを置かないので、ここで縛れば書き込み系の処理に届かない。
+# @kiji/core（ドメイン）・@kiji/core/admin・api-admin・db も同じく禁止になる。使うドメインのものは src/public.ts から re-export する。
+# 抜け道を塞ぐために、相対パスでパッケージの外のファイルを読むことと、package.json の依存に @kiji/core のほかの kiji のパッケージを
+# 足すこと（pnpm は依存にないパッケージを解決しないので、別のパッケージを import する入口になる）も禁止する
 if [ -d packages/api-public ]; then
-  write_pattern='(create|update|delete|upsert|remove)[A-Z][A-Za-z]*Service|from ["'\''][^"'\'']*api-admin'
-  if hits=$(grep -rnE "$write_pattern" packages/api-public \
-      --include='*.ts' --exclude-dir=node_modules --exclude='*.test.ts' 2>/dev/null); then
-    ng "公開 API が書き込み系の処理を参照しています（公開 API は読み取り専用）"
+  if hits=$(import_lines '@kiji/' packages/api-public | grep -vE '["'\''`]@kiji/core/public["'\''`]'); then
+    ng "公開 API が @kiji/core/public のほかに kiji のパッケージを import しています（公開 API は読み取り専用。ADR 0013）"
+    echo "$hits"
+    failed=1
+  elif hits=$(escaping_relative_imports packages/api-public) && [ -n "$hits" ]; then
+    ng "公開 API が相対パスでパッケージの外のファイルを import しています（@kiji/core/public を通す。ADR 0013）"
+    echo "$hits"
+    failed=1
+  elif hits=$(grep -nE '"@kiji/[^"]*"[[:space:]]*:' packages/api-public/package.json | grep -vE '"@kiji/core"[[:space:]]*:'); then
+    ng "公開 API の package.json が @kiji/core のほかに kiji のパッケージに依存しています（ADR 0013）"
     echo "$hits"
     failed=1
   else
-    ok "公開 API は読み取り専用です"
+    ok "公開 API は kiji のパッケージを @kiji/core/public からだけ import しています"
+  fi
+fi
+
+# 管理画面はブラウザで動くので、core は @kiji/core（ドメイン）だけを使う。サービスの入口（@kiji/core/admin・/public）や
+# core の中のファイルは import しない（ADR 0013・0017）。api-admin は `import type` でだけ読む（ADR 0017）が、
+# 値か型かは grep では見分けにくいので、ここでは縛らない（TODO.md の oxlint の `no-restricted-imports` のタスクで扱う）
+if [ -d packages/admin-ui ]; then
+  if hits=$(import_lines '@kiji/core/' packages/admin-ui); then
+    ng "管理画面が @kiji/core 以外の core の入口を import しています（@kiji/core だけを使う。ADR 0013）"
+    echo "$hits"
+    failed=1
+  else
+    ok "管理画面は core を @kiji/core からだけ import しています"
   fi
 fi
 

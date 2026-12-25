@@ -18,7 +18,5 @@ export {
   parsePlainDate,
 } from "./domain/plain-date";
 export { createUuidV7 } from "./domain/uuid-v7";
-export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { noOpResponseCache } from "./infrastructure/no-op-response-cache";
-export { readOnlyStorage } from "./infrastructure/read-only-storage";
 export { systemClock } from "./infrastructure/system-clock";

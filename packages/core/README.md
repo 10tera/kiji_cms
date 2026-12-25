@@ -7,13 +7,13 @@ kiji のドメインロジック（スキーマ定義、コンテンツ操作、
 - 入口は 3 つ（[ADR 0013](../../docs/decisions/0013-backend-structure.md)）。ほかのパッケージは、ここから re-export したものだけを使う
   - `@kiji/core`（`src/index.ts`）: ドメインのモデルとルール、アダプタの部品のインターフェースと、どの環境でも同じ実装。ブラウザでも動くものだけを置き、管理画面はこの入口だけを使う
   - `@kiji/core/admin`（`src/admin.ts`）: 管理用のサービスと、それに渡す `Adapters`・`Repositories`
-  - `@kiji/core/public`（`src/public.ts`）: 公開用の読み取りサービスと、それに渡す `PublicAdapters`・`PublicRepositories`
-  - `api-public` は `@kiji/core/public` だけを使い、使うドメインのものは `src/public.ts` から re-export する。`api-admin` には同じ縛りがなく、ドメインのものは `@kiji/core` から使う
+  - `@kiji/core/public`（`src/public.ts`）: 公開用の読み取りサービスと、それに渡す `PublicAdapters`・`PublicRepositories`。public-worker でしか使わないアダプタの実装（`noEditorAuth`・`readOnlyStorage`）もここから出す
+  - `api-public` は `@kiji/core/public` だけを、管理画面は `@kiji/core` だけを使う（`scripts/check-boundaries.sh` でチェックする）。`api-public` が使うドメインのものは `src/public.ts` から re-export する。`api-admin` には同じ縛りがなく、ドメインのものは `@kiji/core` から使う
 
 ## 中身
 
 - `src/domain/adapters/`: アダプタのインターフェース（Storage / ResponseCache / Auth / Clock）と、それらとリポジトリの束をまとめた `Adapters`（[ADR 0007](../../docs/decisions/0007-adapter-interfaces.md)）
 - `src/domain/repositories.ts`: リポジトリの束 `Repositories` のインターフェース。実装（Drizzle）は `packages/db` に置き、core は Drizzle と `@kiji/db` に依存しない（[ADR 0013](../../docs/decisions/0013-backend-structure.md)。`scripts/check-boundaries.sh` でチェックする）
-- `src/infrastructure/`: どの環境でも同じになるアダプタの実装（`systemClock`、何もしない `noOpResponseCache`、誰も認証しない `noEditorAuth`、書き込みを拒む `readOnlyStorage`）。環境ごとに違う実装は `packages/adapter-*` に置く
+- `src/infrastructure/`: どの環境でも同じになるアダプタの実装（`systemClock`、何もしない `noOpResponseCache`、誰も認証しない `noEditorAuth`、書き込みを拒む `readOnlyStorage`。後ろの 2 つは `@kiji/core/public` から出す）。環境ごとに違う実装は `packages/adapter-*` に置く
 
 型は Web 標準のもの（`Request`・`Response`・`ReadableStream`）だけを使い、Node や Workers の型は読み込まない（`tsconfig.json` の `lib` と `types`）。

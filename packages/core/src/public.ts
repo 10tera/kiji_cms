@@ -5,3 +5,6 @@
 // 公開済みとみなす条件、日時の変換など）は、必要になったものだけをここから re-export する。
 export type { PublicAdapters } from "./domain/adapters";
 export type { PublicRepositories } from "./domain/repositories";
+// public-worker が PublicAdapters を組み立てるときにだけ使う部品。どの環境でも同じ実装だが、管理側では使わないのでここに置く
+export { noEditorAuth } from "./infrastructure/no-editor-auth";
+export { readOnlyStorage } from "./infrastructure/read-only-storage";
