@@ -3,16 +3,22 @@
 // - libSQL: packages/db/src/constraints.test.ts
 // - D1: packages/adapter-cloudflare/src/schema-constraints.workerd.test.ts
 // 型の上では入れられない値（CHECK で弾くべき値）を入れるので、クエリビルダーではなく SQL の文字列で書く。
-import { sql } from "drizzle-orm";
+// ただし楽観ロックの batch は、D1 版の Drizzle が生の SQL を batch で実行できないので、クエリビルダーで書く。
+import { and, eq, sql } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Database } from "./database";
 import type * as schema from "./schema";
+import { contentLocales, media as mediaTable, mediaUsages } from "./schema";
+import { isVersionConflictError } from "./version-conflict";
 
+// 楽観ロックのテストで batch を使うので、Drizzle の DB に batch を足した形にする（D1 と libSQL のどちらの Drizzle も満たす）
 export type ConstraintTestDatabase = BaseSQLiteDatabase<
   "async",
   unknown,
   typeof schema
->;
+> &
+  Pick<Database, "batch">;
 
 /** 開いた DB。`close` は、使い終わったら閉じる必要がある DB（libSQL）だけが持つ */
 export interface OpenedConstraintTestDatabase {
@@ -84,6 +90,58 @@ function messagesOf(error: unknown): string[] {
   return messages;
 }
 
+/** a1 の ja の中身を、読んだときの版を `readVersion` として保存し、使用箇所を m2 だけに書き直す batch */
+const saveWithUsages = (db: ConstraintTestDatabase, readVersion: number) =>
+  db.batch([
+    // 競合する更新より前の文も取り消されることを確かめるために、先に別の行を入れる
+    db.insert(mediaTable).values({
+      id: "m2",
+      key: "k2.webp",
+      filename: "b.webp",
+      contentType: "image/webp",
+      size: 100,
+      width: 10,
+      height: 20,
+      createdAt: T2,
+      createdBy: "e1",
+    }),
+    // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
+    // エラーにならないまま後ろの文が確定する
+    db
+      .update(contentLocales)
+      .set({
+        draftData: { title: "saved" },
+        version: readVersion + 1,
+        updatedAt: T2,
+      })
+      .where(
+        and(
+          eq(contentLocales.contentId, "a1"),
+          eq(contentLocales.locale, "ja"),
+        ),
+      ),
+    db.delete(mediaUsages).where(eq(mediaUsages.contentId, "a1")),
+    db.insert(mediaUsages).values({ contentId: "a1", mediaId: "m2" }),
+  ]);
+
+/** a1 の ja の版・中身と、使用箇所の一覧・メディアの数 */
+async function snapshotOfSave(db: ConstraintTestDatabase) {
+  const locale = await db.all<{ version: number; draft_data: string }>(
+    sql.raw(
+      "SELECT version, draft_data FROM content_locales WHERE content_id = 'a1' AND locale = 'ja'",
+    ),
+  );
+  const usages = await db.all<{ media_id: string }>(
+    sql.raw(
+      "SELECT media_id FROM media_usages WHERE content_id = 'a1' ORDER BY media_id",
+    ),
+  );
+  const mediaCount = await db.all<{ n: number }>(
+    sql.raw("SELECT count(*) AS n FROM media"),
+  );
+  return { locale, usages, mediaCount: mediaCount[0]?.n };
+}
+
 /**
  * 全マイグレーションを当てた DB で、制約が効くことを確かめる。
  * `open` はテストごとに呼ぶので、毎回まだ行のない DB を返す
@@ -114,7 +172,7 @@ export function describeSchemaConstraints(
       for (const row of rows) {
         await run(row);
       }
-      return { run, count };
+      return { db, run, count };
     }
 
     /** 編集者・コレクション・記事・ロケールごとの中身が 1 つずつある DB */
@@ -316,6 +374,69 @@ export function describeSchemaConstraints(
         expect(await rejection(update("version = 4"))).toMatch(
           /version_conflict/,
         );
+      });
+    });
+
+    // 記事の保存は、content_locales の更新とメディアの使用箇所の書き直しを 1 回の batch で行う（ADR 0013・0014）。
+    // 版が食い違ったら、トリガーのエラーで batch 全体が取り消され、何も変わらないことを確かめる。
+    // batch にはクエリビルダーで作った文を渡す（D1 版の Drizzle は生の SQL を batch で実行できないため。database.ts）
+    describe("楽観ロックに失敗した batch", () => {
+      it("読んだ版が今の版と同じなら、すべての文が確定する", async () => {
+        const { db } = await withUsage();
+
+        await saveWithUsages(db, 1);
+
+        expect(await snapshotOfSave(db)).toEqual({
+          locale: [{ version: 2, draft_data: '{"title":"saved"}' }],
+          usages: [{ media_id: "m2" }],
+          mediaCount: 2,
+        });
+      });
+
+      it("読んだ版が古ければ、前の文も後ろの文も取り消され、何も変わらない", async () => {
+        const { db, run } = await withUsage();
+        // ほかの保存で版が 2 に進んだ
+        await run(
+          "UPDATE content_locales SET draft_data = '{\"title\":\"other\"}', version = 2 WHERE content_id = 'a1' AND locale = 'ja'",
+        );
+        const before = await snapshotOfSave(db);
+
+        // 版 1 を読んだ人が保存する
+        expect(await rejection(saveWithUsages(db, 1))).toMatch(
+          /version_conflict/,
+        );
+
+        expect(await snapshotOfSave(db)).toEqual(before);
+        expect(before).toEqual({
+          locale: [{ version: 2, draft_data: '{"title":"other"}' }],
+          usages: [{ media_id: "m1" }],
+          mediaCount: 1,
+        });
+      });
+
+      // リポジトリはこの関数でエラーを「競合」の戻り値に変える。D1 と libSQL でエラーの包み方やメッセージが違いうるので、
+      // 実際のエラーで見分けられることを両方で固定する
+      it("isVersionConflictError で、版の食い違いとほかの制約のエラーを見分けられる", async () => {
+        const { db, run } = await withUsage();
+        await run(
+          "UPDATE content_locales SET version = 2 WHERE content_id = 'a1' AND locale = 'ja'",
+        );
+
+        const conflict = await saveWithUsages(db, 1).catch(
+          (error: unknown) => error,
+        );
+        expect(isVersionConflictError(conflict)).toBe(true);
+
+        // 版は合っているが、使用箇所の組の一意に当たる batch
+        const duplicate = await db
+          .batch([
+            db.insert(mediaUsages).values({ contentId: "a1", mediaId: "m1" }),
+          ])
+          .catch((error: unknown) => error);
+        expect(messagesOf(duplicate).join("\n")).toMatch(
+          /UNIQUE constraint failed/,
+        );
+        expect(isVersionConflictError(duplicate)).toBe(false);
       });
     });
 
