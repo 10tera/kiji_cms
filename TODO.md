@@ -292,7 +292,8 @@
     > 対応: `pnpm exec shadcn add button input label textarea select checkbox switch` で `src/shared/ui/` に写した（CLI の出力は oxfmt で整形しただけで、中身は変えていない。`select.tsx` と `switch.tsx` の `"use client"` も CLI の出力のまま残した。SPA では効果がなく、害もない）。CLI が package.json に書いたのは `cn` だけだったので、`@base-ui/react`・`class-variance-authority`・`lucide-react`・`cn` を catalog に足し、dependencies を `catalog:` にした。`label.tsx` は oxlint の `jsx-a11y/label-has-associated-control` に引っかかるが、包むだけの部品で `htmlFor` は使う側が渡すので、その行だけ理由を書いて外した。コンポーネントごとに隣にストーリーを置き、文言は日本語で書いた（アイコンだけのボタンには `aria-label`、チェックボックスとスイッチはラベルで包む、入力欄と選択は `htmlFor` で結ぶ）。`src/shared/ui/*.tsx` は、まだ使わない部品も export するので、`knip.jsonc` で入口として扱った。Storybook のビルドで 7 つのコンポーネントの 21 のストーリーが出ることを確かめた。ブラウザでの見た目と a11y のパネルは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
   - [x] テーブル
     > 対応: `pnpm exec shadcn add table` で `src/shared/ui/table.tsx` に写した（新しい依存はない）。隣のストーリーは、記事の一覧（`caption` で何の表かを伝え、同じ文言の「編集」ボタンには、どの記事かを含む `aria-label` を付ける）と、記事がないときの表示の 2 つ。日時は表示用の文字列で書いた（管理画面ではまだ Temporal を使わない）。並べ替え・絞り込み・ページ送りは、記事の一覧の画面を作るときに足す。Storybook のビルドで 2 つのストーリーが出ることを確かめた。ブラウザでの見た目と a11y のパネルは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
-  - [ ] ダイアログ（ふつうのダイアログと、削除などの確認のダイアログ）
+  - [x] ダイアログ（ふつうのダイアログと、削除などの確認のダイアログ）
+    > 対応: `pnpm exec shadcn add dialog alert-dialog` で `src/shared/ui/dialog.tsx` と `alert-dialog.tsx` に写した（新しい依存はない。CLI が `button.tsx` を上書きするか聞いてくるので、上書きしない）。中身は CLI の出力のままだが、`dialog.tsx` の閉じるボタンの文言（読み上げ用の `sr-only` と、フッターの閉じるボタン）だけは英語の `Close` だったので「閉じる」にした（i18n の仕組みを入れたら `messages.ts` に移す）。`alert-dialog.tsx` の `"use client"` は CLI の出力のまま残した。ストーリーは、ふつうのダイアログ（スラッグの変更）と確認のダイアログ（記事の削除）で、それぞれボタンを押して開くものと、開いた状態（`defaultOpen`）のものを置いた。Storybook のビルドで 4 つのストーリーが出ることを確かめた。ブラウザでの見た目・フォーカスの移動・Esc で閉じることは、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
   - [ ] トースト（アプリの入口に表示の場所を置く）
 - [ ] React Compiler を有効にする（手作業の `useMemo` / `useCallback` は原則書かない）
 - [ ] TanStack Form を導入し、Valibot のスキーマと組み合わせるフォームの共通部品を作る
