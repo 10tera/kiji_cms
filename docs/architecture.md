@@ -1,6 +1,6 @@
 # kiji_cms アーキテクチャ方針
 
-最終更新: 2026-12-24
+最終更新: 2026-12-25
 
 Cloudflare ファーストで、日本語を第一に考えた headless CMS を作る（管理画面とコンテンツは多言語にも対応する）。この文書は技術選定と構成の方針をまとめたもの。実装タスクは [TODO.md](../TODO.md) で管理する。
 
@@ -45,7 +45,7 @@ api.<domain>    ────────────────────→ 
 | API | Hono | Workers ネイティブ、軽量、ミドルウェアが揃っている |
 | バリデーション | Valibot（`@hono/standard-validator`）（[ADR 0001](decisions/0001-valibot.md)） | 管理 API・公開 API の入力検証と管理画面のフォームで同じスキーマを使う。使った分だけバンドルされる |
 | 管理画面 | **React の SPA**（Vite + TanStack Router。[ADR 0008](decisions/0008-admin-ui-build.md)） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
-| 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
+| 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)）。shadcn/ui の土台は Base UI、トーストは Sonner、アイコンは lucide-react（[ADR 0022](decisions/0022-shadcn-ui-setup.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
@@ -221,6 +221,7 @@ apps/
 - バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
 - CSS の lint はしない（Tailwind 前提で手書きの CSS が少ないため。`*.css` が 300 行を超えたら見直す。[ADR 0003](decisions/0003-css-linting.md)）
+- shadcn/ui の土台は Base UI、トーストは Sonner、アイコンは lucide-react。管理画面は今はライトだけ（ダークモード用の色の変数は残し、切り替えは後で入れる）。コンポーネントは `src/shared/ui` に置く（[ADR 0022](decisions/0022-shadcn-ui-setup.md)。2026-12-25 に人間が決定）
 - oxlint は型情報を使うルールも有効にする（`oxlint-tsgolint` を使い、常に `--type-aware` で実行する。[ADR 0004](decisions/0004-oxlint-type-aware.md)）
 - コンテンツと管理画面の UI を多言語に対応させる。既定の言語は日本語（2026-12-22 に人間が決定）
 - 日付・時刻は Temporal で扱い、DB には UTC で保存する。タイムゾーンは CMS 全体で 1 つ設定する（既定は `Asia/Tokyo`。2026-12-22 に人間が決定）
