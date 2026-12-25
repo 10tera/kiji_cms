@@ -1,18 +1,8 @@
-import type { Editor } from "@kiji/core";
 import { type Adapters, resolveEditor } from "@kiji/core/admin";
 import { Hono } from "hono";
+import type { AdminEnv } from "./env";
 import { errorResponse } from "./error-response";
-
-export interface AdminEnv {
-  Variables: {
-    adapters: Adapters;
-    /**
-     * 認証済みの DB の編集者（ADR 0025）。認証のミドルウェアを通ったあとのルートでは必ず入っている。
-     * 作成者・更新者の記録には `editor.id` を、権限の判定（`can()`）には `editor.role` を使う
-     */
-    editor: Editor;
-  };
-}
+import { meRoutes } from "./routes/me";
 
 /**
  * 管理 API の Hono アプリを作る。アダプタは Worker のエントリポイントでリクエストごとに組み立てて渡す（ADR 0007）。
@@ -40,7 +30,8 @@ export function createAdminApp(adapters: Adapters) {
     return next();
   });
 
-  return app;
+  // ルートは .route() でつないだ戻り値を返す。管理画面の hc のクライアントは、この型（AdminApp）からルートの型を知る（ADR 0017）
+  return app.route("/me", meRoutes);
 }
 
 export type AdminApp = ReturnType<typeof createAdminApp>;
