@@ -1,7 +1,8 @@
 import { resolve } from "node:path";
+import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import react from "@vitejs/plugin-react";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // 管理画面は SSR のない SPA で、ビルドの出力は静的ファイルだけにする（ADR 0008）。
@@ -24,6 +25,8 @@ export default defineConfig({
       ),
     }),
     react(),
+    // React Compiler（ADR 0002）。メモ化をコンパイラに任せ、手作業の useMemo・useCallback は原則書かない
+    babel({ presets: [reactCompilerPreset()] }),
     // Tailwind CSS v4（ADR 0002）。src/app/styles.css の `@import "tailwindcss"` から、使っているクラスの CSS だけを作る
     tailwindcss(),
   ],

@@ -19,6 +19,11 @@ catalog:
   "@types/react-dom": ^19
   vite: ^8.0.16
   "@vitejs/plugin-react": ^6.4.0
+  # React Compiler（ADR 0002）。@vitejs/plugin-react v6 は Babel を持たないので、@rolldown/plugin-babel で Babel の
+  # プラグインとして動かす（plugin-react の Rust 版の compiler オプションは、まだ実験的なので使わない）
+  "@rolldown/plugin-babel": ^0.3.2
+  "@babel/core": ^8.1.9
+  babel-plugin-react-compiler: ^1.0.0
   "@tanstack/react-router": ^1.171.0
   "@tanstack/router-plugin": ^1.170.1
   "@tanstack/react-query": ^5.108.9
