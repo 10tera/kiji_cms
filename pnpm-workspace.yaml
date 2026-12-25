@@ -27,6 +27,9 @@ catalog:
   "@tanstack/react-router": ^1.171.0
   "@tanstack/router-plugin": ^1.170.1
   "@tanstack/react-query": ^5.108.9
+  # フォーム（ADR 0002・0017）。Valibot のスキーマは Standard Schema として TanStack Form にそのまま渡す（ADR 0001）
+  "@tanstack/react-form": ^1.33.6
+  valibot: ^1.6.0
   # スタイル（ADR 0002）。本体と Vite のプラグインは同じバージョンでそろえて上げる
   tailwindcss: ^4.3.5
   "@tailwindcss/vite": ^4.3.5

@@ -1,0 +1,83 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import * as v from "valibot";
+import { FieldGroup } from "./field";
+import { useAppForm } from "./form";
+
+// Valibot の既定のエラーの文言は英語なので、スキーマに日本語の文言を書く
+const articleSchema = v.object({
+  title: v.pipe(
+    v.string(),
+    v.trim(),
+    v.minLength(1, "タイトルを入力してください"),
+    v.maxLength(100, "タイトルは 100 文字以内で入力してください"),
+  ),
+  summary: v.pipe(
+    v.string(),
+    v.maxLength(200, "概要は 200 文字以内で入力してください"),
+  ),
+});
+
+type Article = v.InferOutput<typeof articleSchema>;
+
+function ArticleForm({ defaultValues }: { defaultValues: Article }) {
+  const [submitted, setSubmitted] = useState<Article>();
+  const form = useAppForm({
+    defaultValues,
+    validators: { onChange: articleSchema },
+    // validators のスキーマの変換（v.trim）は value に反映されないので、送る前に parse を通す（form.tsx の注意を参照）
+    onSubmit: ({ value }) => setSubmitted(v.parse(articleSchema, value)),
+  });
+  return (
+    <form
+      className="grid w-96 gap-6"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <FieldGroup>
+        <form.AppField name="title">
+          {(field) => <field.TextField label="タイトル" />}
+        </form.AppField>
+        <form.AppField name="summary">
+          {(field) => (
+            <field.TextareaField
+              label="概要"
+              description="一覧と検索結果に出ます。200 文字まで。"
+            />
+          )}
+        </form.AppField>
+      </FieldGroup>
+      <form.AppForm>
+        <form.SubmitButton className="justify-self-start">
+          保存
+        </form.SubmitButton>
+      </form.AppForm>
+      {submitted && (
+        <output className="text-sm text-muted-foreground">
+          送信した値: {JSON.stringify(submitted)}
+        </output>
+      )}
+    </form>
+  );
+}
+
+const meta = {
+  title: "shared/ui/Form",
+  component: ArticleForm,
+  args: { defaultValues: { title: "", summary: "" } },
+} satisfies Meta<typeof ArticleForm>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+// 何も入れずに「保存」を押すと、タイトルの欄にエラーが出る
+export const Default: Story = {};
+
+// 値が条件を満たさないときの見た目。触ったあとにだけエラーを出すので、開いた直後はまだ出ない。
+// 欄を編集するか「保存」を押すと出る
+export const TooLong: Story = {
+  args: { defaultValues: { title: "あ".repeat(101), summary: "" } },
+};
