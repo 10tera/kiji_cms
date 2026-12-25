@@ -7,6 +7,7 @@
 # - core が Drizzle と @kiji/db に依存していないか
 # - public-worker・公開 API が管理用のリポジトリの束（書き込みのメソッドを持つ）を作っていないか
 # - 管理画面のコンポーネント（shared/ui・features の *.tsx）の隣にストーリーがあるか
+# - 管理画面の機能（features）が、相対パスでほかの機能を import していないか（`@/` での import は oxlint で見る）
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 cd "$REPO_ROOT"
@@ -160,7 +161,7 @@ fi
 
 # 管理画面はブラウザで動くので、core は @kiji/core（ドメイン）だけを使う。サービスの入口（@kiji/core/admin・/public）や
 # core の中のファイルは import しない（ADR 0013・0017）。api-admin は `import type` でだけ読む（ADR 0017）が、
-# 値か型かは grep では見分けにくいので、ここでは縛らない（TODO.md の oxlint の `no-restricted-imports` のタスクで扱う）
+# 値か型かは grep では見分けにくいので、ここでは縛らず、.oxlintrc.json の no-restricted-imports（allowTypeImports）で見る
 if [ -d packages/admin-ui ]; then
   if hits=$(import_lines '@kiji/core/' packages/admin-ui); then
     ng "管理画面が @kiji/core 以外の core の入口を import しています（@kiji/core だけを使う。ADR 0013）"
@@ -286,6 +287,45 @@ if [ -d "$ui_src" ]; then
   else
     ok "管理画面のコンポーネント（${checked} 個）には、すべて隣にストーリーがあります"
   fi
+fi
+
+# features 同士の import を禁止する（ADR 0017）。`@/features/...` での import は .oxlintrc.json の no-restricted-imports で
+# 禁止しているが、相対パス（`../other/...`）は oxlint の設定では表せないので、ここで import 先のディレクトリを解決して確かめる
+features_dir=packages/admin-ui/src/features
+if [ -d "$features_dir" ]; then
+  features_abs=$(cd "$features_dir" && pwd)
+  cross=()
+  while IFS= read -r hit; do
+    file=${hit%%:*}
+    rest=${hit#*:}
+    lineno=${rest%%:*}
+    feature=${file#"$features_dir"/}
+    feature=${feature%%/*}
+    # 1 行に import が 2 つある場合に備えて、行の中の相対パスをすべて見る
+    while IFS= read -r spec; do
+      [ -n "$spec" ] || continue
+      # import 先のディレクトリ（`..` や `.` そのものはディレクトリ、それ以外はファイルかディレクトリなので親を見る）
+      case "${spec##*/}" in
+        . | ..) target_dir=$spec ;;
+        *) target_dir=$(dirname "$spec") ;;
+      esac
+      resolved=$(cd "$(dirname "$file")/$target_dir" 2>/dev/null && pwd) || resolved=""
+      case "$resolved/" in
+        "$features_abs/$feature/"*) ;;
+        *) cross+=("$file:$lineno: $spec") ;;
+      esac
+    done < <(printf '%s' "$rest" | grep -oE "['\"]\.{1,2}(/[^'\"]*)?['\"]" | tr -d "'\"")
+  done < <(grep -rnE "(from|import)[[:space:]]*\(?[[:space:]]*['\"]\.{1,2}(/|['\"])" "$features_dir" \
+      --include='*.ts' --include='*.tsx' 2>/dev/null)
+  if [ ${#cross[@]} -gt 0 ]; then
+    ng "管理画面の機能が、相対パスで自分の外を import しています。ほかの機能は import せず（共通のものは shared か data に置く）、shared・data などは @/ で import する（ADR 0017）"
+    printf '%s\n' "${cross[@]}"
+    failed=1
+  else
+    ok "管理画面の機能は、相対パスで自分の外を import していません"
+  fi
+else
+  ok "管理画面の機能の相対パスの import: features がまだありません（スキップ）"
 fi
 
 exit $failed

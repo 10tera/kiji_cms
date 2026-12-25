@@ -133,7 +133,8 @@
       {
         "prefer-inline": true
       }
-    ]
+    ],
+    "typescript/no-import-type-side-effects": "error"
   },
   "env": {
     "browser": true,
@@ -145,5 +146,69 @@
     "**/dist/**",
     "**/routeTree.gen.ts",
     "**/storybook-static/**"
+  ],
+  "overrides": [
+    {
+      "files": ["packages/admin-ui/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@kiji/core/admin",
+                "message": "管理画面は @kiji/core だけを import する（ADR 0013・0017）"
+              },
+              {
+                "name": "@kiji/core/public",
+                "message": "管理画面は @kiji/core だけを import する（ADR 0013・0017）"
+              },
+              {
+                "name": "@kiji/api-admin",
+                "allowTypeImports": true,
+                "message": "@kiji/api-admin は import type だけにする。値を import するとサーバーのコードが管理画面のバンドルに入る（ADR 0017）"
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/features/*/**"],
+                "message": "機能はその公開口（@/features/xxx。features/xxx/index.ts）を通して使う。中のファイルを直接 import しない（ADR 0017）"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/admin-ui/src/features/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@kiji/core/admin",
+                "message": "管理画面は @kiji/core だけを import する（ADR 0013・0017）"
+              },
+              {
+                "name": "@kiji/core/public",
+                "message": "管理画面は @kiji/core だけを import する（ADR 0013・0017）"
+              },
+              {
+                "name": "@kiji/api-admin",
+                "allowTypeImports": true,
+                "message": "@kiji/api-admin は import type だけにする。値を import するとサーバーのコードが管理画面のバンドルに入る（ADR 0017）"
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/features/**"],
+                "message": "features 同士は import しない。複数の機能の組み合わせは routes で行う。同じ機能の中は相対パスで import する（ADR 0017）"
+              }
+            ]
+          }
+        ]
+      }
+    }
   ]
 }
