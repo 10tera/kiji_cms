@@ -1,5 +1,5 @@
 // 管理 API のエラーの応答（ADR 0015 の論点 5。{ error: { code, message, details } }）を、管理画面の中で扱う形。
-// API を呼ぶ関数（data/）は、応答が成功でなければこの ApiError を投げる。QueryClient の共通の処理（401 で読み込み直す）と、
+// 管理 API のクライアント（shared/infrastructure/admin-api.ts）は、応答が成功でなければこの ApiError を投げる。QueryClient の共通の処理（401 で読み込み直す）と、
 // 画面の文言への変換（error-message.ts）は、この型だけを見る
 
 export class ApiError extends Error {
@@ -65,7 +65,7 @@ function isErrorBody(body: unknown): body is ErrorBody {
 
 /**
  * 管理 API に届かなかった（オフライン、回線が切れたなど）ことを表すエラー。fetch はこれを TypeError で知らせるが、
- * TypeError はプログラムの不具合でも起きるので、API を呼ぶ関数（data/）が fetch の失敗だけをこの型に包む
+ * TypeError はプログラムの不具合でも起きるので、管理 API のクライアント（shared/infrastructure/admin-api.ts）が fetch の失敗だけをこの型に包む
  */
 export class NetworkError extends Error {
   override readonly name = "NetworkError";

@@ -19,6 +19,7 @@
     "@tanstack/react-router": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
+    "hono": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@babel/core": "catalog:",
+    "@kiji/api-admin": "workspace:*",
     "@rolldown/plugin-babel": "catalog:",
     "@storybook/addon-a11y": "catalog:",
     "@storybook/addon-docs": "catalog:",

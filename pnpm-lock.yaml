@@ -284,6 +284,9 @@ importers:
       cn:
         specifier: 'catalog:'
         version: 0.5.2
+      hono:
+        specifier: 'catalog:'
+        version: 4.12.25
       lucide-react:
         specifier: 'catalog:'
         version: 1.96.0(@types/react@19.2.14)(react@19.2.4)
@@ -306,6 +309,9 @@ importers:
       '@babel/core':
         specifier: 'catalog:'
         version: 8.1.9
+      '@kiji/api-admin':
+        specifier: workspace:*
+        version: link:../api-admin
       '@rolldown/plugin-babel':
         specifier: 'catalog:'
         version: 0.3.2(@babel/core@8.1.9)(@babel/runtime@8.1.8)(rolldown@1.0.3)(vite@8.0.16(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.16.9)(tsx@4.22.4)(yaml@2.9.1))

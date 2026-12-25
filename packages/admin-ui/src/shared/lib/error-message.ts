@@ -41,7 +41,7 @@ function messageKey(error: unknown): MessageKey {
       "unknown"
     );
   }
-  // 通信の失敗は、data/ が fetch の失敗を包んだ NetworkError だけで見分ける（TypeError はプログラムの不具合でも起きる）
+  // 通信の失敗は、管理 API のクライアントが fetch の失敗を包んだ NetworkError だけで見分ける（TypeError はプログラムの不具合でも起きる）
   if (error instanceof NetworkError) {
     return "network";
   }
