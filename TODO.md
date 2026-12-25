@@ -352,8 +352,12 @@
 ### スキーマ管理
 
 - [ ] コレクション CRUD API（`/api/collections`・`/api/collections/:collection`。更新は `PATCH` で `version` を送る。[ADR 0015](docs/decisions/0015-admin-api.md)）
-- [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）
-  > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）
+  > メモ: 1 コミットに収まらないので、下のサブタスクに分けた（2026-12-26）。前提になる「フィールド定義の Valibot スキーマ」のタスクは、最初のサブタスクに組み込んだ
+  - [ ] フィールド定義の Valibot スキーマ（フィールド種別ごと）と、コレクション名の検証を `core/domain` に置く。フィールドは 8 種類（テキスト・テキストエリア・数値・日付・日時・セレクト・真偽値・画像）と、それぞれの設定（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3、[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）、すべての種類に共通の ID・表示名・必須・説明文。コレクション名の規則と予約語（`media`）、フィールドの ID の予約語（システムの項目）も、ここで `core` に 1 か所で持つ（[ADR 0016](docs/decisions/0016-public-api.md)）。JSON の形（種類の識別子・設定のキー名）は、ADR の表から実装の細部として決める（[ADR 0015](docs/decisions/0015-admin-api.md) で項目の細部は実装に任されている）
+    > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）。`valibot` は admin-ui のために catalog に戻してあるので、`core` の依存に足すだけでよい
+  - [ ] コレクションのモデル（`Collection`）とリポジトリ（一覧・名前で引く・作成・`version` 付きの更新・削除）。読むときに `fields` を検証し、壊れた値をサービスに渡さない（[ADR 0013](docs/decisions/0013-backend-structure.md)）。名前の重なりは `name_taken`、版の食い違いは `version_conflict` を返す。libSQL と D1 の両方でテストする
+  - [ ] API の一覧・作成・取得（`GET /api/collections`・`POST /api/collections`・`GET /api/collections/:collection`）。入力は Valibot で検証する（`@hono/standard-validator` を catalog に戻す）。サービスは最初に `can()` を呼び、拒否したら 403 にする（「バックエンドの基盤」の `can()` のタスクの仕組みとテストの形を、ここで作る）
+  - [ ] API の更新（`PATCH`。`version` を送る。表示名・名前・フィールド定義を変えられ、形式・フィールドの ID と種類は変えられない）と削除（`DELETE`。中身ごと）。公開中の記事と食い違う変更の拒否（下の論点 5 のタスク）は、コンテンツを作ってから足す
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
 - [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）。形式は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
