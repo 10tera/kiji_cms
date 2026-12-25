@@ -285,6 +285,7 @@
   > 決定: [ADR 0022](docs/decisions/0022-shadcn-ui-setup.md)（2026-12-25 に人間が会話で決定。土台は Base UI、トーストは Sonner、アイコンは lucide-react、今はライトだけ、`src/` の組み替えを先に行う）
   - [ ] 初期設定: `components.json`（置き場所は `shared/ui`）、`shared/lib` の `cn()`、`src/app/styles.css` のテーマの色（`@theme`）。ルートのレイアウト（`src/routes/__root.tsx`）に Tailwind の導入のときに当てた仮の色（`bg-white`・`text-gray-900`・`border-gray-200`）を、テーマのトークン（`bg-background`・`text-foreground`・`border-border` など）に置き換える
     > 決定: [ADR 0023](docs/decisions/0023-shadcn-ui-style-and-font.md)（2026-12-25 に人間が会話で決定。スタイルは Nova、フォントは OS のフォントで Web フォントを使わない、`shadcn` を devDependencies に入れて `@import "shadcn/tailwind.css"` で読み込む）
+    > 決定: [ADR 0024](docs/decisions/0024-cn-package.md)（2026-12-25 に人間が会話で決定。`cn()` は `clsx` と `tailwind-merge` ではなく `cn` パッケージを使う）
   - [ ] ボタンとフォーム部品（ボタン・入力欄・ラベル・複数行の入力欄・選択・チェックボックス・スイッチ）
   - [ ] テーブル
   - [ ] ダイアログ（ふつうのダイアログと、削除などの確認のダイアログ）
