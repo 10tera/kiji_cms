@@ -32,6 +32,24 @@ describe("public-worker (workerd)", () => {
     expect(response.status).toBe(401);
   });
 
+  // DB にマイグレーションを当てていないので、画像を返すのに DB を読まないことも確かめている
+  it("R2 の画像を、API キーなしで返す", async () => {
+    const image = new Uint8Array(3_000_000).fill(1);
+    const key = `${"a".repeat(32)}.webp`;
+    await env.MEDIA.put(key, image, {
+      httpMetadata: { contentType: "image/webp" },
+    });
+
+    const response = await exports.default.fetch(
+      `https://api.example.com/v1/media/${key}`,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("Content-Length")).toBe("3000000");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(image);
+  });
+
   it("書き込みのメソッドは 405 を返す（公開 API は読み取り専用）", async () => {
     const response = await exports.default.fetch(
       "https://api.example.com/v1/posts",

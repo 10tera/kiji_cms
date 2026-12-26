@@ -26,3 +26,4 @@ export { err, ok } from "./domain/result";
 // public-worker が PublicAdapters を組み立てるときにだけ使う部品。どの環境でも同じ実装だが、管理側では使わないのでここに置く
 export { noEditorAuth } from "./infrastructure/no-editor-auth";
 export { readOnlyStorage } from "./infrastructure/read-only-storage";
+export { isMediaKey } from "./domain/media";
