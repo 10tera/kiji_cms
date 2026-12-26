@@ -28,6 +28,18 @@ describe("createQueryClient", () => {
     expect(onUnauthenticated).toHaveBeenCalledTimes(1);
   });
 
+  it("読み込み直さないと決めた保存で 401 を受けても、認証切れの処理を呼ばない（ADR 0030）", async () => {
+    const onUnauthenticated = vi.fn<() => void>();
+    const client = createQueryClient({ onUnauthenticated });
+    const mutation = client.getMutationCache().build(client, {
+      mutationFn: () => Promise.reject(new ApiError(401, undefined, "x")),
+      meta: { keepPageOnUnauthenticated: true },
+    });
+
+    await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(ApiError);
+    expect(onUnauthenticated).not.toHaveBeenCalled();
+  });
+
   it("取得の既定のやり直しに shouldRetry を使う（fetchQuery は既定でやり直さないので、設定そのものを確かめる）", () => {
     expect(createQueryClient().getDefaultOptions().queries?.retry).toBe(
       shouldRetry,

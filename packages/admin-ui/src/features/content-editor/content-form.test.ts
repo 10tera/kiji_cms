@@ -3,6 +3,7 @@ import type { CollectionDetail } from "@/data/collections";
 import {
   fieldHint,
   findProblems,
+  hasChanges,
   isEditable,
   selectOptions,
   toContentData,
@@ -252,5 +253,15 @@ describe("selectOptions", () => {
       value: "Z",
       label: "Z（今の選択肢にありません）",
     });
+  });
+});
+
+describe("hasChanges", () => {
+  const saved = { title: "題", pinned: false };
+
+  it("値が 1 つでも違えば true、元に戻せば false", () => {
+    expect(hasChanges({ ...saved, title: "題名" }, saved)).toBe(true);
+    expect(hasChanges({ ...saved, pinned: true }, saved)).toBe(true);
+    expect(hasChanges({ ...saved }, saved)).toBe(false);
   });
 });

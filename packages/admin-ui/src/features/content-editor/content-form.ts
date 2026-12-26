@@ -17,6 +17,14 @@ type ContentData = NonNullable<ContentDetail["draft"]>;
 /** 入力欄の値。必須の真偽値（チェックボックス）のほかは文字列で持ち、数は打ったままの文字列にする */
 export type FormValues = Record<string, string | boolean>;
 
+/** 欄の値が違うか。どちらも同じ定義から作ったもので、欄の数と名前は同じ */
+export function hasChanges(
+  values: Readonly<FormValues>,
+  saved: Readonly<FormValues>,
+): boolean {
+  return Object.keys(values).some((id) => values[id] !== saved[id]);
+}
+
 /** 入力欄のある種類か。日時はタイムゾーンの設定の読み取りが、画像はメディアができてから足す（TODO.md） */
 export function isEditable(field: Field): field is EditableField {
   return field.type !== "datetime" && field.type !== "image";

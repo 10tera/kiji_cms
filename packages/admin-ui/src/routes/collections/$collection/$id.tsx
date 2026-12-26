@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useRef } from "react";
 import { collectionQueryOptions } from "@/data/collections";
 import { contentQueryOptions } from "@/data/contents";
-import { ContentEditor, useSaveContent } from "@/features/content-editor";
+import {
+  ContentEditor,
+  type ContentEditorHandle,
+  useSaveContent,
+} from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
+import { LeaveGuard } from "./-LeaveGuard";
 import { requireCollectionName, requireContentId } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/$id")({
@@ -28,6 +34,7 @@ function EditContent() {
     refetchOnReconnect: false,
   });
   const saveContent = useSaveContent();
+  const editorRef = useRef<ContentEditorHandle>(null);
   // フォームは開いたときの中身と版で始めるので、前に取った古いもので始めると、保存で必ず競合する。取り直しの成功を待つ
   // （isFetchedAfterMount は失敗でも true になる）
   const ready =
@@ -44,7 +51,9 @@ function EditContent() {
       >
         {text.backToContents}
       </Link>
+      <LeaveGuard editorRef={editorRef} saveFailed={saveContent.isError} />
       <ContentEditor
+        ref={editorRef}
         collection={ready ? collection.data : undefined}
         content={ready ? content.data : undefined}
         error={collection.error ?? content.error}

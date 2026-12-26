@@ -178,6 +178,7 @@ test("ほかの人が先に更新していたら上書きせず、開き直す�
   expect(server.contents[0]?.version).toBe(2);
 
   await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await page.getByRole("button", { name: "保存せずに移動" }).click();
   await page.getByRole("link", { name: "題名" }).click();
   await expect(page.getByLabel("本文")).toHaveValue("ほかの人の変更");
   await page.getByRole("button", { name: "下書きを保存" }).click();
@@ -314,4 +315,258 @@ test("前からある記事に値のない真偽値は、ほかの欄だけを�
     body: "直しました",
     pinned: null,
   });
+});
+
+const saved: Content = {
+  id: "0194a000-0000-7000-8000-0000000000d1",
+  slug: "hello",
+  version: 1,
+  draft: { title: "はじめまして", body: null },
+  published: null,
+};
+
+test("保存していない変更があれば、移動する前に確認する。変更がなければ確認しない", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto("/collections/blogs");
+  const open = () => page.getByRole("link", { name: "はじめまして" }).click();
+  const back = page.getByRole("link", { name: "コンテンツの一覧に戻る" });
+  const dialog = page.getByRole("alertdialog", {
+    name: "保存していない変更があります",
+  });
+  const body = page.getByLabel("本文");
+
+  // 打ってから元に戻したものは、変更とみなさない
+  await open();
+  await body.fill("書きかけ");
+  await body.fill("");
+  await back.click();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+
+  await open();
+  await body.fill("書きかけ");
+  await back.click();
+  await dialog.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(body).toHaveValue("書きかけ");
+
+  // 戻るボタンでも確認し、残るときは URL も入力も変えない
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(body).toHaveValue("書きかけ");
+
+  // 保存したあとは確認しない
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+
+  await open();
+  await body.fill("捨てる");
+  await back.click();
+  await dialog.getByRole("button", { name: "保存せずに移動" }).click();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  expect(server.contents[0]?.draft).toMatchObject({ body: "書きかけ" });
+
+  // 戻るボタンからでも、捨てて移動できる
+  await open();
+  await body.fill("捨てる");
+  await page.goBack();
+  await dialog.getByRole("button", { name: "保存せずに移動" }).click();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+});
+
+test("保存していない変更があれば、再読み込みの前にブラウザの確認を出す", async ({
+  page,
+}) => {
+  await serveBlogs(page);
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.goto("/collections/blogs/new");
+  await page.getByLabel("タイトル").click();
+  await page.reload();
+  expect(asked).toEqual([]);
+
+  await page.getByLabel("タイトル").fill("書きかけ");
+  await page.reload();
+  expect(asked).toEqual(["beforeunload"]);
+});
+
+test("保存のときにログインが切れていても、読み込み直さずに入力を残し、もう一度保存できる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await page.getByLabel("本文").fill("書きかけ");
+  let loggedIn = false;
+  await page.route("**/contents/*/draft", (route) =>
+    loggedIn
+      ? route.fallback()
+      : route.fulfill({
+          status: 401,
+          json: { error: { code: "unauthenticated", message: "x" } },
+        }),
+  );
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "ログインが切れたため、保存しませんでした。",
+  );
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+
+  loggedIn = true;
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  expect(server.contents[0]?.draft).toMatchObject({ body: "書きかけ" });
+});
+
+/** `finish` を呼ぶまで、当てはまるリクエストに応答しない */
+async function holdRequests(page: Page, url: string, method: string) {
+  const gate = new EventTarget();
+  const finished = new Promise((resolve) => {
+    gate.addEventListener("finish", resolve, { once: true });
+  });
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) {
+      await finished;
+    }
+    await route.fallback();
+  });
+  return { finish: () => gate.dispatchEvent(new Event("finish")) };
+}
+
+test("作成を送っている間に戻ろうとして残ったら、作り終えてから編集の画面に移り、戻ると一覧に着く", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "コンテンツを作成" }).click();
+  await page.getByLabel("タイトル").fill("題名");
+  const creating = await holdRequests(
+    page,
+    "**/api/collections/blogs/contents",
+    "POST",
+  );
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await page.goBack();
+  const dialog = page.getByRole("alertdialog", {
+    name: "まだ保存が終わっていません",
+  });
+  await expect(dialog).toBeVisible();
+
+  // 確認している間に作り終えても、答えるまで移らない
+  creating.finish();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "この画面で待つ" }).click();
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(page.getByLabel("タイトル")).toHaveValue("題名");
+  expect(server.contents).toHaveLength(1);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+});
+
+test("作成を送っている間にリンクで離れようとして残ったら、作り終えてから編集の画面に移る", async ({
+  page,
+}) => {
+  await serveBlogs(page);
+  await page.goto("/collections/blogs/new");
+  await page.getByLabel("タイトル").fill("題名");
+  const creating = await holdRequests(
+    page,
+    "**/api/collections/blogs/contents",
+    "POST",
+  );
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  const dialog = page.getByRole("alertdialog", {
+    name: "まだ保存が終わっていません",
+  });
+  await expect(dialog).toBeVisible();
+  creating.finish();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  await expect(page).toHaveURL(/\/new$/);
+  await dialog.getByRole("button", { name: "この画面で待つ" }).click();
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(page.getByLabel("タイトル")).toHaveValue("題名");
+});
+
+test("確認している間に保存が失敗したら、保存していない変更があると伝え直す", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await page.getByLabel("本文").fill("書きかけ");
+  await page.route("**/contents/*/draft", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: "unauthenticated", message: "x" } },
+    }),
+  );
+  const saving = await holdRequests(page, "**/contents/*/draft", "PUT");
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await expect(
+    page.getByRole("alertdialog", { name: "まだ保存が終わっていません" }),
+  ).toBeVisible();
+
+  saving.finish();
+  const dialog = page.getByRole("alertdialog", {
+    name: "保存していない変更があります",
+  });
+  await dialog.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "ログインが切れたため、保存しませんでした。",
+  );
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+});
+
+test("保存を送っている間に打ち足した分は、保存が終わっても変更として残る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  const body = page.getByLabel("本文");
+  await body.fill("送る分");
+  const saving = await holdRequests(page, "**/contents/*/draft", "PUT");
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await body.fill("送る分と、打ち足した分");
+  saving.finish();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  expect(server.contents[0]?.draft).toMatchObject({ body: "送る分" });
+
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await expect(
+    page.getByRole("alertdialog", { name: "保存していない変更があります" }),
+  ).toBeVisible();
+});
+
+test("途中まで打った日付も、保存していない変更とみなす", async ({ page }) => {
+  await serveBlogs(page, [
+    {
+      id: "day",
+      label: "開催日",
+      type: "date",
+      required: false,
+      description: "",
+    },
+  ]);
+  await page.goto("/collections/blogs/new");
+  await page.getByLabel("開催日").focus();
+  await page.keyboard.type("1");
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await expect(
+    page.getByRole("alertdialog", { name: "保存していない変更があります" }),
+  ).toBeVisible();
 });

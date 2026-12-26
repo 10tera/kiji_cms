@@ -1,9 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useRef } from "react";
 import { collectionQueryOptions } from "@/data/collections";
-import { ContentEditor, useSaveContent } from "@/features/content-editor";
+import {
+  ContentEditor,
+  type ContentEditorHandle,
+  useSaveContent,
+} from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
+import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 import { requireCollectionName } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/new")({
@@ -21,6 +27,8 @@ function NewContent() {
     refetchOnReconnect: false,
   });
   const saveContent = useSaveContent();
+  const editorRef = useRef<ContentEditorHandle>(null);
+  const guardRef = useRef<LeaveGuardHandle>(null);
   return (
     <div className="grid gap-4">
       <Link
@@ -30,7 +38,13 @@ function NewContent() {
       >
         {text.backToContents}
       </Link>
+      <LeaveGuard
+        ref={guardRef}
+        editorRef={editorRef}
+        saveFailed={saveContent.isError}
+      />
       <ContentEditor
+        ref={editorRef}
         // フォームは開いたときの定義で作るので、前に取った古い定義では始めない
         collection={
           collection.isFetchedAfterMount && collection.isSuccess
@@ -42,12 +56,15 @@ function NewContent() {
         onRetry={() => void collection.refetch()}
         onSave={saveContent.mutateAsync}
         onCreated={(id) =>
-          void navigate({
-            to: "/collections/$collection/$id",
-            params: { collection: name, id },
-            // 戻るボタンで、作り終えた作成の画面に戻らないようにする
-            replace: true,
-          })
+          guardRef.current?.moveWhenSettled(
+            () =>
+              void navigate({
+                to: "/collections/$collection/$id",
+                params: { collection: name, id },
+                // 戻るボタンで、作り終えた作成の画面に戻らないようにする
+                replace: true,
+              }),
+          )
         }
       />
     </div>
