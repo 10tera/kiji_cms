@@ -354,7 +354,7 @@
 
 ### スキーマ管理
 
-- [ ] コレクション CRUD API（`/api/collections`・`/api/collections/:collection`。更新は `PATCH` で `version` を送る。[ADR 0015](docs/decisions/0015-admin-api.md)）
+- [x] コレクション CRUD API（`/api/collections`・`/api/collections/:collection`。更新は `PATCH` で `version` を送る。[ADR 0015](docs/decisions/0015-admin-api.md)）
   > メモ: 1 コミットに収まらないので、下のサブタスクに分けた（2026-12-26）。前提になる「フィールド定義の Valibot スキーマ」のタスクは、最初のサブタスクに組み込んだ
   - [x] フィールド定義の Valibot スキーマ（フィールド種別ごと）と、コレクション名の検証を `core/domain` に置く。フィールドは 8 種類（テキスト・テキストエリア・数値・日付・日時・セレクト・真偽値・画像）と、それぞれの設定（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3、[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）、すべての種類に共通の ID・表示名・必須・説明文。コレクション名の規則と予約語（`media`）、フィールドの ID の予約語（システムの項目）も、ここで `core` に 1 か所で持つ（[ADR 0016](docs/decisions/0016-public-api.md)）。JSON の形（種類の識別子・設定のキー名）は、ADR の表から実装の細部として決める（[ADR 0015](docs/decisions/0015-admin-api.md) で項目の細部は実装に任されている）
     > メモ: `valibot`・`@hono/standard-validator` は、使うコードがなくなったので依存と catalog から一度外した（Phase 0「現行コードの整理」）。最初に使うパッケージで catalog に入れ直す（ADR 0001）。`valibot` は admin-ui のために catalog に戻してあるので、`core` の依存に足すだけでよい
@@ -364,15 +364,19 @@
     > 対応: `core/domain/collection.ts` に `Collection`（`id`・`name`・`label`・`kind`・`fields`・`version`・`createdAt`・`updatedAt`）と、更新で変えられるものだけを持つ `CollectionChanges`（名前・表示名・フィールド定義・更新日時。形式は型の上でも渡せない）を置き、`collectionKinds` を db から core に移した（マイグレーションの差分は出ないことを `pnpm db:generate` で確かめた）。リポジトリ（`list`・`findByName`・`insert`・`update`・`delete`）を `packages/db/src/collection-repository.ts` で実装した。`insert` は版を受け取らず、必ず 1 で作る。`update` は版を「読んだ版 + 1」にして食い違いをトリガーで弾き（`version_conflict`）、名前の重なりは `name_taken`、行がなければ `not_found` を返す。一意制約の違反は、楽観ロックと同じく `cause` をたどって見分ける `isUniqueViolation`（`unique-violation.ts`。名前の先頭が同じ別の列や、複数の列の制約の違反は取り違えない）を足した。読むときに `fieldsSchema` で検証し、壊れていれば例外にする（そのために db の依存に `valibot` を足した）。一覧は作った順。削除は 1 つの文で、コンテンツは外部キーの CASCADE で消える（制約のテストで確かめ済み）。リポジトリのテストを `repository-suite.ts` に足して libSQL と D1 の両方で流し、壊れた `fields` を例外にすることは、行を直接書き換えて libSQL でだけ確かめる
   - [x] API の一覧・作成・取得（`GET /api/collections`・`POST /api/collections`・`GET /api/collections/:collection`）。入力は Valibot で検証する（`@hono/standard-validator` を catalog に戻す）。サービスは最初に `can()` を呼び、拒否したら 403 にする（「バックエンドの基盤」の `can()` のタスクの仕組みとテストの形を、ここで作る）
     > 対応: サービスを `core/application/collections.ts`（`listCollections`・`getCollection`・`createCollection`）、ルートを `api-admin/src/routes/collections.ts` に置いた。応答の細部は実装の細部として決めた（ADR 0015）。一覧は `{ collections: [...] }` で、フィールド定義は含めない。作成は 201 で、取得と同じ形（フィールド定義を含む）を返す。日時は保存する形（ミリ秒 3 桁）にそろえる。作成の入力は `core/domain/collection.ts` の `newCollectionSchema`（`name`・`label`・`kind`・`fields`。知らない項目は受け付けない）で、管理画面のフォームでも使える。本文の検証は `api-admin/src/validate-json.ts` の `validateJson()` にまとめた。合わなければ 400 の `invalid_request` にし、`details.issues` に項目の場所（`path`）と理由（`message`）を入れる。JSON として読めない本文も同じ形の 400 にする（Hono に任せるとプレーンテキストになるため）。422 の `validation_failed` は、コンテンツの中身がコレクションのスキーマに合わないときに使う（作成の入力の誤りをすべて 400 にすることは、2026-12-26 に人間が確認した）
-  - [ ] API の更新（`PATCH`。`version` を送る。表示名・名前・フィールド定義を変えられ、形式・フィールドの ID と種類は変えられない）と削除（`DELETE`。中身ごと）。公開中の記事と食い違う変更の拒否（下の論点 5 のタスク）は、コンテンツを作ってから足す
+  - [x] API の更新（`PATCH`。`version` を送る。表示名・名前・フィールド定義を変えられ、形式・フィールドの ID と種類は変えられない）と削除（`DELETE`。中身ごと）。公開中の記事と食い違う変更の拒否（下の論点 5 のタスク）は、コンテンツを作ってから足す
+    > 対応: サービス（`updateCollection`・`deleteCollection`）とルートを、一覧・作成・取得と同じファイルに足した。更新の入力は `core/domain/collection.ts` の `collectionUpdateSchema`。`version` は必須で、ほかは変えるものだけを送る（`fields` は送ったもので全体を置き換える）。形式（`kind`）を送ると、知らない項目として 400 にする。応答は取得と同じ形。版の食い違いは 409 の `version_conflict`、名前の重なりは 409 の `name_taken`。今あるフィールドの種類を変えようとしたら、入力の誤りと同じ 400 の `invalid_request` にして、`details.issues` に場所を入れる（`findFieldTypeChanges`）。フィールドの ID を変えることは「消して足す」のと見分けられず、どちらも許される変更なので、そのまま消して足したものとして扱う（種類の変更を 400 にすることと、ID の変更を API で拒否しないことは、2026-12-26 に人間が確認した）。削除は本文のない 204 で、なければ 404
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
+  > メモ: 既存のフィールドの ID と種類は編集できないようにする。API は種類の変更を拒否するが、ID の変更は「消して足す」と見分けられずに受け付けるので、画面で守る
 - [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）。形式は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] コレクションの URL に使う名前は変えられる。変えると古い URL が 404 になることを画面で警告する（[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] 予約語: コレクション名に `media` を使えないようにし、フィールドの ID にシステムの項目（`id`・`slug`・`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` など）を使えないようにする。一覧は `core` に 1 か所で持つ。コレクション名は英小文字で始まり、英小文字・数字・`-`・`_` だけ（[ADR 0016](docs/decisions/0016-public-api.md)）
-  > メモ: 予約語の一覧と名前の規則は `core` に置いた（`collectionNameSchema`・`fieldIdSchema`。上のフィールド定義のサブタスク）。API で弾くのは、作成と更新のサブタスクで行う
-- [ ] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
+- [x] 予約語: コレクション名に `media` を使えないようにし、フィールドの ID にシステムの項目（`id`・`slug`・`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` など）を使えないようにする。一覧は `core` に 1 か所で持つ。コレクション名は英小文字で始まり、英小文字・数字・`-`・`_` だけ（[ADR 0016](docs/decisions/0016-public-api.md)）
+  > メモ: 予約語の一覧と名前の規則は `core` に置いた（`collectionNameSchema`・`fieldIdSchema`。上のフィールド定義のサブタスク）。API で弾くのは、作成と更新のサブタスクで行った
+- [x] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
+  > 対応: 種類の変更は、更新の API で拒否する（上の「API の更新」のサブタスク）。ID を変えると元のフィールドを消して足したことになり、記事の値は引き継がれないので、画面で既存のフィールドの ID と種類を編集できないようにする（「管理画面: フィールドの追加・編集・削除・並べ替え」で行う）
 - [ ] 公開中の記事と食い違うスキーマの変更を、保存するときに拒否する。必須のフィールドを足すときは既定値を求める。既存のフィールドを必須にする・条件を厳しくするときは、満たさない公開中の記事の一覧を返す（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
+  > メモ: フィールドを消しても記事の JSON に値が残る（ADR 0011）ので、2 回に分けて「消す → 同じ ID で足す」と、残っていた古い値が復活し、新しい種類や条件に合わないことがある（種類の変更の拒否も、直前の定義と比べるだけなので通る）。足すときに残っている値を確かめて拒否する、消すときに値も消す、などの扱いは ADR 0011 で決まっていないので、このタスクの実装の前に人間が決める
 - [ ] コレクションの削除は中身ごと行い、確認のときにコレクションの名前を入力させる（[ADR 0011](docs/decisions/0011-domain-model.md)）
 
 ### コンテンツ管理

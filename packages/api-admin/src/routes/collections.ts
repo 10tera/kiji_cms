@@ -1,20 +1,34 @@
 import {
   type Collection,
+  collectionUpdateSchema,
   formatInstant,
   newCollectionSchema,
 } from "@kiji/core";
 import {
   createCollection,
+  deleteCollection,
   getCollection,
   listCollections,
+  updateCollection,
 } from "@kiji/core/admin";
 import { Hono } from "hono";
 import { forbiddenError } from "../common-errors";
 import type { AdminEnv } from "../env";
-import { serviceErrorResponse } from "../error-response";
+import { type ErrorMapping, serviceErrorResponse } from "../error-response";
 import { validateJson } from "../validate-json";
 
-/** `/api/collections`: コレクションの一覧・作成・取得（ADR 0015）。`:collection` は URL に使う名前 */
+const nameTakenError: ErrorMapping<"name_taken"> = {
+  name_taken: {
+    status: 409,
+    message: "The collection name is already taken.",
+  },
+};
+
+const notFoundError: ErrorMapping<"not_found"> = {
+  not_found: { status: 404, message: "The collection was not found." },
+};
+
+/** `/api/collections`: コレクションの一覧・作成・取得・更新・削除（ADR 0015）。`:collection` は URL に使う名前 */
 export const collectionRoutes = new Hono<AdminEnv>()
   .get("/", async (c) => {
     const result = await listCollections(c.get("adapters"), c.get("editor"));
@@ -32,10 +46,7 @@ export const collectionRoutes = new Hono<AdminEnv>()
     if (!result.ok) {
       return serviceErrorResponse(c, result.error, {
         ...forbiddenError,
-        name_taken: {
-          status: 409,
-          message: "The collection name is already taken.",
-        },
+        ...nameTakenError,
       });
     }
     return c.json(toCollectionJson(result.value), 201);
@@ -49,10 +60,48 @@ export const collectionRoutes = new Hono<AdminEnv>()
     if (!result.ok) {
       return serviceErrorResponse(c, result.error, {
         ...forbiddenError,
-        not_found: { status: 404, message: "The collection was not found." },
+        ...notFoundError,
       });
     }
     return c.json(toCollectionJson(result.value), 200);
+  })
+  .patch("/:collection", validateJson(collectionUpdateSchema), async (c) => {
+    const result = await updateCollection(
+      c.get("adapters"),
+      c.get("editor"),
+      c.req.param("collection"),
+      c.req.valid("json"),
+    );
+    if (!result.ok) {
+      return serviceErrorResponse(c, result.error, {
+        ...forbiddenError,
+        ...notFoundError,
+        ...nameTakenError,
+        version_conflict: {
+          status: 409,
+          message: "The collection was updated elsewhere.",
+        },
+        invalid_request: {
+          status: 400,
+          message: "The request body is invalid.",
+        },
+      });
+    }
+    return c.json(toCollectionJson(result.value), 200);
+  })
+  .delete("/:collection", async (c) => {
+    const result = await deleteCollection(
+      c.get("adapters"),
+      c.get("editor"),
+      c.req.param("collection"),
+    );
+    if (!result.ok) {
+      return serviceErrorResponse(c, result.error, {
+        ...forbiddenError,
+        ...notFoundError,
+      });
+    }
+    return c.body(null, 204);
   });
 
 /** 一覧の 1 件。フィールド定義は 1 つを取るときにだけ返す（ADR 0015） */

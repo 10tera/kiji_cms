@@ -1,5 +1,10 @@
 import type { Clock } from "../domain/adapters";
-import type { Collection, NewCollection } from "../domain/collection";
+import {
+  type Collection,
+  type CollectionUpdate,
+  findFieldTypeChanges,
+  type NewCollection,
+} from "../domain/collection";
 import type { Editor } from "../domain/editor";
 import { can } from "../domain/permissions";
 import type { Repositories } from "../domain/repositories";
@@ -55,4 +60,79 @@ export async function createCollection(
   }
   // 作ったときの版は必ず 1（ADR 0014）
   return ok({ ...collection, version: 1 });
+}
+
+/**
+ * 表示名・名前・フィールド定義を変える。入力は `collectionUpdateSchema` を通したものを渡す。
+ * フィールドの種類を変えようとしたら、入力の誤りとして `invalid_request` を返す（ADR 0011 の論点 2）
+ */
+export async function updateCollection(
+  { repositories, clock }: { repositories: Repositories; clock: Clock },
+  editor: Editor,
+  name: string,
+  { version, ...changes }: CollectionUpdate,
+): Promise<
+  Result<
+    Collection,
+    ServiceError<
+      | "forbidden"
+      | "not_found"
+      | "version_conflict"
+      | "name_taken"
+      | "invalid_request"
+    >
+  >
+> {
+  if (!can(editor, "collection:update")) {
+    return err({ code: "forbidden" });
+  }
+  const current = await repositories.collections.findByName(name);
+  if (!current) {
+    return err({ code: "not_found" });
+  }
+  // 省いた項目を今の値で埋め、種類も今の値と比べるので、編集者が見ていた版と違えば先に止める。
+  // このあとで先に更新されたときは、リポジトリが同じ version_conflict を返す
+  if (current.version !== version) {
+    return err({ code: "version_conflict" });
+  }
+  const fields = changes.fields ?? current.fields;
+  const typeChanges = findFieldTypeChanges(current.fields, fields);
+  if (typeChanges.length > 0) {
+    return err({
+      code: "invalid_request",
+      details: {
+        issues: typeChanges.map((index) => ({
+          path: ["fields", index, "type"],
+          message: "The type of an existing field cannot be changed.",
+        })),
+      },
+    });
+  }
+  return repositories.collections.update(
+    current.id,
+    {
+      name: changes.name ?? current.name,
+      label: changes.label ?? current.label,
+      fields,
+      updatedAt: clock.now(),
+    },
+    version,
+  );
+}
+
+/** 中身（コンテンツ）ごと消す（ADR 0011）。名前の入力による確認は画面で行う（ADR 0015） */
+export async function deleteCollection(
+  { repositories }: { repositories: Repositories },
+  editor: Editor,
+  name: string,
+): Promise<Result<void, ServiceError<"forbidden" | "not_found">>> {
+  if (!can(editor, "collection:delete")) {
+    return err({ code: "forbidden" });
+  }
+  const collection = await repositories.collections.findByName(name);
+  if (!collection) {
+    return err({ code: "not_found" });
+  }
+  await repositories.collections.delete(collection.id);
+  return ok(undefined);
 }
