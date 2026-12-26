@@ -623,9 +623,10 @@ export function describeRepositories(
           await publish(1, T3);
           await publish(2, T3, true);
 
+          // 公開中での絞り込みは、サイトに出ているものすべて（下書きがあるものも）を返す
           expect(await listContents({ status: "published" })).toEqual({
-            slugs: ["post-1"],
-            totalCount: 1,
+            slugs: ["post-1", "post-2"],
+            totalCount: 2,
           });
           expect(
             await listContents({ status: "published_with_draft" }),
