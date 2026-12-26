@@ -11,5 +11,8 @@ pre-commit:
 
 pre-push:
   jobs:
+    - name: no-push-to-main
+      use_stdin: true
+      run: bash scripts/check-push-target.sh
     - name: verify
       run: bash scripts/verify.sh
