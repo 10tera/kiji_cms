@@ -26,6 +26,42 @@ export const messages = defineMessages({
     },
     required: "必須",
     optional: "任意",
+    add: {
+      open: "フィールドを追加",
+      title: "フィールドを追加",
+      // 設定を変えられるようにしたら、この案内も直す（TODO.md のフィールドのサブタスク 5・7）
+      fixed:
+        "種類と ID は、追加したあとで変えられません。最大文字数や選択肢などの設定も、今はまだ変えられません。",
+      idHint:
+        "公開 API の項目の名前になります。英字で始め、英字・数字・「_」だけを使えます。",
+      idPattern: "英字で始め、英字・数字・「_」だけで入力してください。",
+      idReserved: "この ID は使えません。別の ID を入力してください。",
+      idTaken: "この ID はすでに使われています。",
+      idRetired:
+        "前に削除したフィールドの ID なので使えません。別の ID を入力してください。",
+      maxLength: "最大文字数",
+      maxLengthInvalid: "1 以上の整数で入力してください。",
+      limitHint: "空にすると、制限しません。",
+      integer: "整数だけにする",
+      min: "最小値",
+      max: "最大値",
+      numberInvalid: "数で入力してください。",
+      numberTooLarge: "桁が多すぎます。",
+      integerInvalid: "整数だけにするときは、整数で入力してください。",
+      rangeInvalid: "最小値以上の数で入力してください。",
+      options: "選択肢",
+      optionsHint: "1 行に 1 つずつ入力してください。",
+      optionsRequired: "選択肢を 1 つ以上入力してください。",
+      optionsDuplicated: "同じ選択肢があります。",
+      optionsTooMany: "選択肢は {max} 個までです。",
+      optionTooLong: "選択肢は 1 つ {max} 文字以内で入力してください。",
+      default: "新しいコンテンツでは、はじめからオンにする",
+      tooMany: "フィールドは {max} 個までです。",
+      versionConflict:
+        "ほかの人が先に更新したため、追加しませんでした。入力はそのままなので、もう一度「追加」を押してください。",
+      submit: "追加",
+      added: "「{label}」を追加しました",
+    },
     edit: {
       open: "編集",
       /** 同じ文言のボタンが並ぶので、どのフィールドのボタンかを読み上げで伝える */

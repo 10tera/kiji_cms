@@ -10,6 +10,7 @@ const initial = {
   version: 1,
   createdAt: "2026-12-24T00:00:00.000Z",
   updatedAt: "2026-12-24T00:00:00.000Z",
+  retiredFieldIds: [],
   fields: [
     {
       id: "title",
@@ -231,5 +232,73 @@ test("ほかの人が先に変えていたら、動かさずに最新の並び�
     "ほかの人が先に更新したため、移動しませんでした。",
   );
   await expect(page.getByRole("row").nth(1)).toContainText("タイトル（新）");
+  expect(server.collection.version).toBe(2);
+});
+
+test("フィールドを足すとすぐ保存し、最後に出る。ほかの人が先に変えていても、入力を残したままやり直せる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "フィールドを追加" }).click();
+  // 開いたあとで、ほかの人が本文の表示名を変えた
+  const [title, body] = initial.fields;
+  const theirs = [title, { ...body, label: "中身" }] as typeof initial.fields;
+  server.collection = { ...initial, version: 2, fields: theirs };
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("カバー画像");
+  await dialog.getByLabel("ID").fill("cover");
+  await dialog.getByRole("combobox", { name: "種類" }).click();
+  await page.getByRole("option", { name: "画像" }).click();
+  await dialog.getByRole("button", { name: "追加" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "ほかの人が先に更新したため、追加しませんでした。",
+  );
+  await dialog.getByRole("button", { name: "追加" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("row").last()).toContainText("カバー画像");
+  // ほかの人の変更を残したまま、最後に足している
+  expect(server.collection.fields).toEqual([
+    ...theirs,
+    {
+      id: "cover",
+      label: "カバー画像",
+      type: "image",
+      required: false,
+      description: "",
+    },
+  ]);
+});
+
+test("ほかの人が先に同じ ID のフィールドを足していたら、やり直したときに ID の欄で伝える", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "フィールドを追加" }).click();
+  const theirs = {
+    id: "cover",
+    label: "表紙",
+    type: "image",
+    required: false,
+    description: "",
+  };
+  server.collection = {
+    ...initial,
+    version: 2,
+    fields: [...initial.fields, theirs],
+  };
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("カバー画像");
+  await dialog.getByLabel("ID").fill("cover");
+  await dialog.getByRole("button", { name: "追加" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("もう一度「追加」");
+  await dialog.getByRole("button", { name: "追加" }).click();
+
+  // やり直しても進まないので、「もう一度」の案内は残さない
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "この ID はすでに使われています。",
+  );
   expect(server.collection.version).toBe(2);
 });

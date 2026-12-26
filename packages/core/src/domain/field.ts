@@ -191,7 +191,7 @@ export const fieldSchema = v.variant("type", [
 export type Field = v.InferOutput<typeof fieldSchema>;
 
 // 1 つのコレクションのフィールドの数の上限は ADR にはなく、実装の細部として決めた
-const MAX_FIELDS = 100;
+export const maxFields = 100;
 
 /**
  * コレクションのフィールド定義の一覧の検証。フィールドの ID はコンテンツの JSON のキーなので、重なりを許さない。
@@ -199,7 +199,7 @@ const MAX_FIELDS = 100;
  */
 export const fieldsSchema = v.pipe(
   v.array(fieldSchema),
-  v.maxLength(MAX_FIELDS),
+  v.maxLength(maxFields),
   v.check(
     (fields) => new Set(fields.map((field) => field.id)).size === fields.length,
     "Field IDs must be unique.",
