@@ -43,7 +43,11 @@ export function useSaveFields() {
       // 進んでいる取得は古い内容で上書きしうるので、止めておく
       await queryClient.cancelQueries({ queryKey: listKey });
       queryClient.setQueryData(collectionQueryOptions(name).queryKey, updated);
-      const { fields: _fields, ...summary } = updated;
+      const {
+        fields: _fields,
+        retiredFieldIds: _retiredFieldIds,
+        ...summary
+      } = updated;
       queryClient.setQueryData(listKey, (collections) =>
         collections?.map((collection) =>
           collection.id === summary.id ? summary : collection,

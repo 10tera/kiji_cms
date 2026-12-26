@@ -23,7 +23,11 @@ export function useUpdateCollection() {
   const { queryKey } = collectionsQueryOptions();
   return useMutation({
     mutationFn: async ({ name, changes }: UpdateCollectionInput) => {
-      const { fields: _fields, ...summary } = await parseResponse(
+      const {
+        fields: _fields,
+        retiredFieldIds: _retiredFieldIds,
+        ...summary
+      } = await parseResponse(
         adminApi.api.collections[":collection"].$patch({
           param: { collection: name },
           json: changes,

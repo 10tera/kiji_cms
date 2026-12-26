@@ -126,5 +126,10 @@ function toSummaryJson(collection: Collection) {
 }
 
 function toCollectionJson(collection: Collection) {
-  return { ...toSummaryJson(collection), fields: collection.fields };
+  return {
+    ...toSummaryJson(collection),
+    fields: collection.fields,
+    // 追加の画面で、使えない ID だと保存する前に伝えるために返す
+    retiredFieldIds: collection.retiredFieldIds,
+  };
 }

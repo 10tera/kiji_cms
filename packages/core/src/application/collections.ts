@@ -4,7 +4,9 @@ import {
   type CollectionDeletion,
   type CollectionUpdate,
   findFieldTypeChanges,
+  findRetiredFieldIds,
   type NewCollection,
+  retireFieldIds,
 } from "../domain/collection";
 import type { Editor } from "../domain/editor";
 import { can } from "../domain/permissions";
@@ -50,6 +52,7 @@ export async function createCollection(
   const now = clock.now();
   const collection = {
     ...input,
+    retiredFieldIds: [],
     id: createUuidV7(now),
     createdAt: now,
     updatedAt: now,
@@ -66,7 +69,8 @@ export async function createCollection(
 /**
  * 表示名・名前・フィールド定義を変える。入力は `collectionUpdateSchema` を通したものを渡す。
  * 名前で引いたものが、`id` のコレクションでなければ（名前が付け替えられていれば）`not_found` を返す。
- * フィールドの種類を変えようとしたら、入力の誤りとして `invalid_request` を返す（ADR 0011 の論点 2）
+ * フィールドの種類を変えようとしたときと、前に消したフィールドの ID を使おうとしたときは、入力の誤りとして
+ * `invalid_request` を返す（ADR 0011 の論点 2・5）
  */
 export async function updateCollection(
   { repositories, clock }: { repositories: Repositories; clock: Clock },
@@ -98,17 +102,18 @@ export async function updateCollection(
     return err({ code: "version_conflict" });
   }
   const fields = changes.fields ?? current.fields;
-  const typeChanges = findFieldTypeChanges(current.fields, fields);
-  if (typeChanges.length > 0) {
-    return err({
-      code: "invalid_request",
-      details: {
-        issues: typeChanges.map((index) => ({
-          path: ["fields", index, "type"],
-          message: "The type of an existing field cannot be changed.",
-        })),
-      },
-    });
+  const issues = [
+    ...findFieldTypeChanges(current.fields, fields).map((index) => ({
+      path: ["fields", index, "type"],
+      message: "The type of an existing field cannot be changed.",
+    })),
+    ...findRetiredFieldIds(current.retiredFieldIds, fields).map((index) => ({
+      path: ["fields", index, "id"],
+      message: "The ID of a deleted field cannot be reused.",
+    })),
+  ];
+  if (issues.length > 0) {
+    return err({ code: "invalid_request", details: { issues } });
   }
   return repositories.collections.update(
     current.id,
@@ -116,6 +121,7 @@ export async function updateCollection(
       name: changes.name ?? current.name,
       label: changes.label ?? current.label,
       fields,
+      retiredFieldIds: retireFieldIds(current, fields),
       updatedAt: clock.now(),
     },
     version,

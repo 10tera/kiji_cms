@@ -76,6 +76,7 @@ describe("/api/collections", () => {
       const created = await res.json();
       expect(created).toEqual({
         ...blogs,
+        retiredFieldIds: [],
         id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7/),
         version: 1,
         // 日時は保存する形（ミリ秒 3 桁）にそろえる（ADR 0014）
@@ -373,6 +374,71 @@ describe("/api/collections", () => {
       expect(
         await adapters.repositories.collections.findByName("blogs"),
       ).toMatchObject({ fields: blogs.fields, version: 1 });
+    });
+
+    it("消したフィールドの ID を記録し、足し直そうとしたら 400 で場所を返して、何も変えない", async () => {
+      const { client, created } = await openWithBlogs();
+      const day: NewCollection["fields"][number] = {
+        id: "day",
+        type: "date",
+        label: "日付",
+        required: false,
+        description: "",
+      };
+      const patch = (version: number, fields: NewCollection["fields"]) =>
+        client.api.collections[":collection"].$patch({
+          ...blogsParam,
+          json: { id: created.id, version, fields },
+        });
+      const removed = await patch(1, [day]);
+      expect(await removed.json()).toMatchObject({
+        fields: [day],
+        retiredFieldIds: ["title"],
+      });
+
+      // 種類が同じでも足し直せない
+      const res = await patch(2, [day, ...blogs.fields]);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "invalid_request",
+          message: "The request body is invalid.",
+          details: {
+            issues: [
+              {
+                path: ["fields", 1, "id"],
+                message: "The ID of a deleted field cannot be reused.",
+              },
+            ],
+          },
+        },
+      });
+      const found =
+        await client.api.collections[":collection"].$get(blogsParam);
+      expect(await found.json()).toMatchObject({
+        fields: [day],
+        retiredFieldIds: ["title"],
+        version: 2,
+      });
+    });
+
+    it("フィールドを変えない更新では、消したフィールドの ID の記録を失わない", async () => {
+      const { client, created } = await openWithBlogs();
+      await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { id: created.id, version: 1, fields: [] },
+      });
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { id: created.id, version: 2, label: "日記" },
+      });
+
+      expect(await res.json()).toMatchObject({
+        label: "日記",
+        retiredFieldIds: ["title"],
+      });
     });
 
     it("形式を変えようとしたら 400 にする", async () => {

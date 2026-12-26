@@ -47,6 +47,7 @@ function collection(overrides: Partial<Collection> = {}): Collection {
     label: "ブログ",
     kind: "list",
     fields: [titleField],
+    retiredFieldIds: [],
     version: 1,
     createdAt: T1,
     updatedAt: T1,
@@ -308,7 +309,7 @@ export function describeRepositories(
         expect(await collections.list()).toHaveLength(1);
       });
 
-      it("名前・表示名・フィールド定義を変え、版を 1 つ進めて、変えたあとのコレクションを返す（形式と作った日時は変わらない）", async () => {
+      it("名前・表示名・フィールド定義・消したフィールドの ID を変え、版を 1 つ進めて、変えたあとのコレクションを返す（形式と作った日時は変わらない）", async () => {
         const { collections } = opened.repositories;
         await collections.insert(collection());
         const changes = {
@@ -318,6 +319,7 @@ export function describeRepositories(
             titleField,
             { ...titleField, id: "body", type: "textarea" as const },
           ],
+          retiredFieldIds: ["summary"],
           updatedAt: T2,
         };
 
@@ -336,6 +338,7 @@ export function describeRepositories(
           name: "blogs",
           label: "1 人目",
           fields: [],
+          retiredFieldIds: [],
           updatedAt: T2,
         };
         await collections.update(collection().id, changes, 1);
@@ -363,7 +366,13 @@ export function describeRepositories(
 
         const result = await collections.update(
           collection().id,
-          { name: "news", label: "ブログ", fields: [], updatedAt: T2 },
+          {
+            name: "news",
+            label: "ブログ",
+            fields: [],
+            retiredFieldIds: [],
+            updatedAt: T2,
+          },
           1,
         );
 
@@ -378,7 +387,13 @@ export function describeRepositories(
 
         const result = await collections.update(
           collection().id,
-          { name: "blogs", label: "ブログ", fields: [], updatedAt: T2 },
+          {
+            name: "blogs",
+            label: "ブログ",
+            fields: [],
+            retiredFieldIds: [],
+            updatedAt: T2,
+          },
           1,
         );
 

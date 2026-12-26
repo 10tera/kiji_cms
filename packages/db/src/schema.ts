@@ -27,6 +27,12 @@ export const collections = sqliteTable(
     // フィールド定義の配列。並び順は配列の順。中身の型は core/domain が持ち、
     // リポジトリが読むときに検証する（DB の中身が壊れていても、検証していない値をサービスに渡さないため。ADR 0013）
     fields: text("fields", { mode: "json" }).$type<unknown>().notNull(),
+    // 消したフィールドの ID の配列。記事の JSON には消したフィールドの値が残るので、同じ ID を足し直して古い値が
+    // 復活しないように、使えない ID として覚えておく（ADR 0011 の論点 2・5）
+    retiredFieldIds: text("retired_field_ids", { mode: "json" })
+      .$type<unknown>()
+      .notNull()
+      .default([]),
     // 楽観ロック用の連番。更新のたびに 1 ずつ増やす（食い違いはトリガーで弾く。ADR 0014）
     version: integer("version").notNull().default(1),
     createdAt: text("created_at").notNull(),
@@ -43,6 +49,10 @@ export const collections = sqliteTable(
     check(
       "collections_fields_check",
       sql`json_valid(${table.fields}) AND json_type(${table.fields}) = 'array'`,
+    ),
+    check(
+      "collections_retired_field_ids_check",
+      sql`json_valid(${table.retiredFieldIds}) AND json_type(${table.retiredFieldIds}) = 'array'`,
     ),
   ],
 );

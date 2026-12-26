@@ -22,6 +22,13 @@
       "when": 1798124332607,
       "tag": "0002_seed_default_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798281542005,
+      "tag": "0003_add_retired_field_ids",
+      "breakpoints": true
     }
   ]
 }
