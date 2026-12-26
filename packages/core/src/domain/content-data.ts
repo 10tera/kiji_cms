@@ -131,6 +131,34 @@ export function createContentDataSchema(
   );
 }
 
+/**
+ * 新しく作るコンテンツの、送られてこなかった真偽値を、フィールド定義の既定値で埋める。
+ * 既定値は作るときの値なので、保存のときには使わない（`null` を送ったものは、値なしとして残す）
+ */
+export function fillInitialValues(
+  fields: readonly Field[],
+  data: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const initialValues = fields
+    .filter((field) => field.type === "boolean")
+    .filter((field) => !Object.hasOwn(data, field.id))
+    .map((field) => [field.id, field.default] as const);
+  return { ...data, ...Object.fromEntries(initialValues) };
+}
+
+/** 保存した中身から、今のフィールド定義にあるものだけを定義の順に取り出す。あとから足したフィールドは null になる */
+export function pickFields(
+  fields: readonly Field[],
+  data: ContentData,
+): ContentData {
+  return Object.fromEntries(
+    fields.map(({ id }) => [
+      id,
+      Object.hasOwn(data, id) ? (data[id] ?? null) : null,
+    ]),
+  );
+}
+
 const storedValueSchema = v.nullable(
   v.union([
     v.string(),

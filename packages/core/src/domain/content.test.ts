@@ -1,6 +1,10 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   type Content,
+  contentListParamsSchema,
+  contentStatus,
+  newContentSchema,
   publishContent,
   saveDraft,
   unpublishContent,
@@ -101,5 +105,76 @@ describe("unpublishContent", () => {
 
   it("公開していなければ null を返す", () => {
     expect(unpublishContent(draftOnly, operation)).toBeNull();
+  });
+});
+
+describe("contentStatus", () => {
+  it.each([
+    ["draft", draftOnly],
+    ["published", published],
+    ["published_with_draft", publishedWithDraft],
+  ])("中身の有無から %s と決める", (status, content) => {
+    expect(contentStatus(content)).toBe(status);
+  });
+});
+
+const isValid = (input: unknown) =>
+  v.safeParse(newContentSchema, input).success;
+
+describe("newContentSchema", () => {
+  it("中身と、あればスラッグを受け付ける", () => {
+    expect(isValid({ data: {} })).toBe(true);
+    expect(isValid({ slug: "first", data: { title: 1 } })).toBe(true);
+  });
+
+  it.each([
+    ["中身がない", { slug: "first" }],
+    ["中身が配列", { data: [] }],
+    ["中身が null", { data: null }],
+    ["スラッグの形が違う", { slug: "First", data: {} }],
+    ["知らない項目がある", { data: {}, status: "published" }],
+  ])("%s入力は受け付けない", (_label, input) => {
+    expect(isValid(input)).toBe(false);
+  });
+});
+
+describe("contentListParamsSchema", () => {
+  it("省くと、更新が新しい順の 1 ページ目を 20 件にする", () => {
+    expect(v.parse(contentListParamsSchema, {})).toEqual({
+      page: 1,
+      limit: 20,
+      orders: { orderBy: "updatedAt", direction: "desc" },
+    });
+  });
+
+  it("文字列で受け取った値を変換する", () => {
+    expect(
+      v.parse(contentListParamsSchema, {
+        page: "3",
+        limit: "100",
+        orders: "publishedAt",
+        status: "draft",
+      }),
+    ).toEqual({
+      page: 3,
+      limit: 100,
+      orders: { orderBy: "publishedAt", direction: "asc" },
+      status: "draft",
+    });
+  });
+
+  it.each([
+    { page: "0" },
+    { page: "1.5" },
+    { page: "-1" },
+    { page: "" },
+    { page: "1000001" },
+    { limit: "101" },
+    { limit: "0" },
+    { orders: "title" },
+    { status: "closed" },
+    { page: ["1", "2"] },
+  ])("%j は受け付けない", (params) => {
+    expect(v.safeParse(contentListParamsSchema, params).success).toBe(false);
   });
 });

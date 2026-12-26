@@ -248,14 +248,14 @@ export function createContentRepository(database: Database): ContentRepository {
   }
 }
 
-/** 状態は 2 つの JSON の列の有無で決まる（ADR 0014） */
+/** 一覧の絞り込みの条件。状態は 2 つの JSON の列の有無で決まる（ADR 0014）。`published` は下書きがあるものも含む */
 function statusCondition(status: ContentStatus): SQL | undefined {
   const { draftData, publishedData } = contentLocales;
   switch (status) {
     case "draft":
       return isNull(publishedData);
     case "published":
-      return and(isNotNull(publishedData), isNull(draftData));
+      return isNotNull(publishedData);
     case "published_with_draft":
       return and(isNotNull(publishedData), isNotNull(draftData));
     default:

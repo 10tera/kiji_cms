@@ -28,14 +28,19 @@ export {
 export type {
   Content,
   ContentChanges,
+  ContentListParams,
   ContentListQuery,
   ContentOrderKey,
   ContentPage,
   ContentStatus,
   NewContent,
+  NewContentInput,
 } from "./domain/content";
 export {
+  contentListParamsSchema,
+  contentStatus,
   contentStatuses,
+  newContentSchema,
   publishContent,
   saveDraft,
   unpublishContent,
@@ -71,6 +76,7 @@ export {
 } from "./domain/plain-date";
 export type { Result, ServiceError } from "./domain/result";
 export { err, ok } from "./domain/result";
+export { slugSchema } from "./domain/slug";
 export { createUuidV7 } from "./domain/uuid-v7";
 export { fixedClock } from "./infrastructure/fixed-clock";
 export { createMemoryStorage } from "./infrastructure/memory-storage";

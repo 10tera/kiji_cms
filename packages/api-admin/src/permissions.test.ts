@@ -30,6 +30,23 @@ const guardedRoutes: { route: string; path?: string; body?: object }[] = [
     route: "DELETE /api/collections/:collection",
     path: "/api/collections/missing",
   },
+  {
+    route: "GET /api/collections/:collection/contents",
+    path: "/api/collections/missing/contents",
+  },
+  {
+    route: "POST /api/collections/:collection/contents",
+    path: "/api/collections/missing/contents",
+    body: { data: {} },
+  },
+  {
+    route: "GET /api/collections/:collection/contents/:id",
+    path: "/api/collections/missing/contents/missing",
+  },
+  {
+    route: "DELETE /api/collections/:collection/contents/:id",
+    path: "/api/collections/missing/contents/missing",
+  },
 ];
 
 /** 権限を確かめないルート。自分の情報を読むだけ */

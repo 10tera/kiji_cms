@@ -18,6 +18,8 @@ const byCode: ReadonlyMap<string, MessageKey> = new Map([
   ["slug_taken", "slugTaken"],
   ["name_taken", "nameTaken"],
   ["media_in_use", "mediaInUse"],
+  ["media_not_found", "mediaNotFound"],
+  ["content_exists", "contentExists"],
   ["validation_failed", "validationFailed"],
   ["schema_change_rejected", "schemaChangeRejected"],
 ]);

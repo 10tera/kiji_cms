@@ -16,6 +16,12 @@ export {
   listCollections,
   updateCollection,
 } from "./application/collections";
+export {
+  createContent,
+  deleteContent,
+  getContent,
+  listContents,
+} from "./application/contents";
 export type { Me } from "./application/get-me";
 export { getMe } from "./application/get-me";
 export { resolveEditor } from "./application/resolve-editor";
