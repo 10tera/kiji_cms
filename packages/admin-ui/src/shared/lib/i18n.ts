@@ -3,7 +3,8 @@
 // - キーはネストしてよく、画面ではプロパティで引く（`t("a.b")` のような文字列のキーは使わない。存在しないキーは型エラーになる）
 // - 日本語の辞書が形の元になる。ほかのロケールの辞書は同じ形（キーの過不足なし）でなければ型エラーになる
 // - 空の文言は型で防げないので、すべての messages.ts をテストで確かめる（i18n.test.ts）
-// 変数の埋め込み・複数形・日付や数値の書式は、まだ仕組みを持たない。必要になったら、関数を値にするか Intl を使うかを決める
+// - 変数は文言に `{max}` のように書き、formatMessage で埋め込む（辞書の値を文字列だけに保ち、空の文言のテストをそのまま使うため）
+// 複数形・日付や数値の書式は、まだ仕組みを持たない。必要になったら Intl を使って足す
 
 /** UI で使えるロケール。Phase 2「管理画面の UI 文言を i18n 化する」で "en" を足す */
 export const LOCALES = ["ja"] as const;
@@ -78,6 +79,16 @@ export function useMessages<T extends MessageTree>(
   messages: Messages<T>,
 ): MessageShape<T> {
   return messagesFor(messages);
+}
+
+/** 文言の `{名前}` を値に置き換える。渡していない名前は、間違いに気づけるようにそのまま残す */
+export function formatMessage(
+  template: string,
+  values: Readonly<Record<string, string | number>>,
+): string {
+  return template.replaceAll(/\{(\w+)\}/g, (placeholder, name: string) =>
+    Object.hasOwn(values, name) ? String(values[name]) : placeholder,
+  );
 }
 
 /** 辞書の中の空の文言のパス（"a.b" の形）を返す。テストで、すべてのロケールの辞書を確かめるために使う */

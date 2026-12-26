@@ -13,6 +13,13 @@ import {
   FieldLabel,
 } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 
 // 管理画面のフォームの共通部品。TanStack Form の createFormHook で、欄の部品をフォームに結び付ける。
@@ -26,7 +33,7 @@ import { Textarea } from "@/shared/ui/textarea";
 //   変換した値を送るときは、onSubmit の中で v.parse(schema, value) を通す
 // - スキーマの issue は path で欄に振り分けられる。オブジェクト全体に付けた検証（v.check など）の issue は
 //   どの欄にも出ないので、v.forward で欄に向ける
-// - TextField・TextareaField は値が string の欄にだけ使う（型の上では欄の値の型を確かめられない）。
+// - TextField・TextareaField・SelectField は値が string の欄にだけ使う（型の上では欄の値の型を確かめられない）。
 //   数値・真偽値などの欄は、専用の部品を足す
 const { fieldContext, formContext, useFieldContext, useFormContext } =
   createFormHookContexts();
@@ -138,6 +145,44 @@ function TextareaField({
   );
 }
 
+interface SelectFieldProps extends FieldFrameProps {
+  /** 選択肢。`value` が欄の値になり、`label` を画面に出す */
+  options: readonly { readonly value: string; readonly label: string }[];
+}
+
+/** 選択肢から 1 つを選ぶ欄 */
+function SelectField({ label, description, options }: SelectFieldProps) {
+  const frame = useFieldFrame(description);
+  // 値と名前はフォームの部品（Select）に、ラベル・説明・エラーに結ぶ属性は、操作するボタン（SelectTrigger）に付ける
+  const { name, value, ...triggerProps } = frame.controlProps;
+  return (
+    <FieldFrame {...frame} label={label} description={description}>
+      <Select
+        items={options}
+        name={name}
+        value={value}
+        onValueChange={(next) => {
+          // 選択を外す操作は置いていないので、null は来ない
+          if (next !== null) {
+            frame.field.handleChange(next);
+          }
+        }}
+      >
+        <SelectTrigger {...triggerProps}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FieldFrame>
+  );
+}
+
 /** 送信のボタン。送信中は押せないようにして、二重に送らない */
 function SubmitButton(
   props: Omit<ComponentProps<typeof Button>, "type" | "disabled">,
@@ -150,6 +195,6 @@ function SubmitButton(
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, TextareaField },
+  fieldComponents: { TextField, TextareaField, SelectField },
   formComponents: { SubmitButton },
 });
