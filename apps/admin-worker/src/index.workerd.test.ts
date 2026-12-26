@@ -59,4 +59,40 @@ describe("admin-worker (workerd)", () => {
     );
     expect(response.status).toBe(401);
   });
+
+  // 先頭のバイトを確かめるために分けたストリームでも、長さが分かったまま R2 に渡る（長さが分からないと R2 が拒否する）
+  // ことは、本物の workerd でしか確かめられない。1 回で届く小さい本文と、何回かに分かれて届く大きい本文の両方で見る
+  it.each([100, 3_000_000])(
+    "%i バイトの画像をアップロードすると、R2 と D1 に残る",
+    async (size) => {
+      const image = new Uint8Array(size).fill(1);
+      image.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+      const response = await exports.default.fetch(
+        "http://localhost:8787/api/media?filename=a.png&width=1&height=1",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "image/png",
+            "Content-Length": String(size),
+          },
+          body: image,
+        },
+      );
+
+      expect(response.status).toBe(201);
+      const { id } = await response.json<{ id: string }>();
+      const row = await env.DB.prepare(
+        "SELECT key, size FROM media WHERE id = ?",
+      )
+        .bind(id)
+        .first<{ key: string; size: number }>();
+      expect(row?.size).toBe(size);
+      const stored = await env.MEDIA.get(row?.key ?? "");
+      expect(stored?.httpMetadata?.contentType).toBe("image/png");
+      expect(new Uint8Array((await stored?.arrayBuffer()) ?? [])).toEqual(
+        image,
+      );
+    },
+  );
 });

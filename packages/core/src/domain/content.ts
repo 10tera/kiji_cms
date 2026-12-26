@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { targetIdSchema } from "./collection";
 import type { ContentData } from "./content-data";
+import { positiveIntegerText } from "./positive-integer-text";
 import { err, ok, type Result, type ServiceError } from "./result";
 import { slugSchema } from "./slug";
 
@@ -151,15 +152,6 @@ export interface ContentListQuery {
 const MAX_PAGE = 1_000_000;
 const MAX_LIMIT = 100;
 
-/** クエリの文字列で受け取る、1 以上 `max` 以下の整数 */
-const positiveInteger = (max: number) =>
-  v.pipe(
-    v.string(),
-    v.regex(/^[1-9][0-9]*$/, "Must be a positive integer."),
-    v.transform(Number),
-    v.maxValue(max),
-  );
-
 /** `orders` に指定できる値。先頭に `-` を付けると降順（公開 API と同じ書き方。ADR 0016） */
 const contentOrders = [
   "createdAt",
@@ -198,8 +190,8 @@ const ordersSchema = (fallback: (typeof contentOrders)[number]) =>
 
 /** 管理 API の一覧のクエリの検証（ADR 0015 の論点 6）。省くと、更新が新しい順の 1 ページ目を 20 件返す */
 export const contentListParamsSchema = v.object({
-  page: v.optional(positiveInteger(MAX_PAGE), "1"),
-  limit: v.optional(positiveInteger(MAX_LIMIT), "20"),
+  page: v.optional(positiveIntegerText(MAX_PAGE), "1"),
+  limit: v.optional(positiveIntegerText(MAX_LIMIT), "20"),
   orders: ordersSchema("-updatedAt"),
   /** 絞り込みの意味は `ContentListQuery` の `status` と同じ */
   status: v.optional(v.picklist(contentStatuses)),
@@ -241,7 +233,7 @@ const publishedListParamsSchema = v.strictObject({
     ),
     "0",
   ),
-  limit: v.optional(positiveInteger(MAX_LIMIT), "10"),
+  limit: v.optional(positiveIntegerText(MAX_LIMIT), "10"),
   orders: ordersSchema("-publishedAt"),
 });
 export type PublishedListParams = v.InferOutput<
