@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { pageParamsEntries } from "./page-params";
 import { positiveIntegerText } from "./positive-integer-text";
 import { toRandomText } from "./random-text";
 
@@ -48,6 +49,10 @@ export function createMediaKey(extension: string): string {
   return `${toRandomText(random)}.${extension}`;
 }
 
+/** 一覧のクエリの検証。並びは新しい順だけ */
+export const mediaListParamsSchema = v.object(pageParamsEntries);
+export type MediaListParams = v.InferOutput<typeof mediaListParamsSchema>;
+
 /** 一覧の 1 ページと、ページ分けをする前の総件数 */
 export interface MediaPage {
   readonly media: readonly Media[];
@@ -63,4 +68,13 @@ export interface MediaUsage {
   /** オブジェクト形式は null */
   readonly slug: string | null;
   readonly collection: { readonly name: string; readonly label: string };
+}
+
+/** 一度に返す使用箇所の数の上限。共通の画像は多くのコンテンツで使われうるので、全件は返さない */
+export const MAX_LISTED_USAGES = 100;
+
+/** 使用箇所の先頭の `MAX_LISTED_USAGES` 件と、上限をかける前の総件数 */
+export interface MediaUsages {
+  readonly usages: readonly MediaUsage[];
+  readonly usageCount: number;
 }

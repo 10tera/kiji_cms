@@ -70,6 +70,9 @@ const guardedRoutes: {
     route: "DELETE /api/collections/:collection/contents/:id",
     path: "/api/collections/missing/contents/missing",
   },
+  { route: "GET /api/media" },
+  { route: "GET /api/media/:id", path: "/api/media/missing" },
+  { route: "DELETE /api/media/:id", path: "/api/media/missing" },
   {
     route: "POST /api/media",
     path: "/api/media?filename=a.png&width=1&height=1",
