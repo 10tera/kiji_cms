@@ -51,6 +51,15 @@ export function editField(
   });
 }
 
+/** `id` のフィールドを除いた、新しいフィールド定義の一覧を作る。もうなければ undefined を返す */
+export function removeField(
+  fields: readonly Field[],
+  id: string,
+): Field[] | undefined {
+  const rest = fields.filter((field) => field.id !== id);
+  return rest.length === fields.length ? undefined : rest;
+}
+
 /** 並べ替えで動かす向き */
 export type MoveDirection = "up" | "down";
 

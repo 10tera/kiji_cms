@@ -302,3 +302,51 @@ test("ほかの人が先に同じ ID のフィールドを足していたら、�
   );
   expect(server.collection.version).toBe(2);
 });
+
+test("フィールドを削除する。ほかの人が先に変えていたら、その変更を残したまま、もう一度確かめてから消す", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "「本文」を削除" }).click();
+  // 開いたあとで、ほかの人がタイトルの表示名を変えた
+  const theirs = initial.fields.map((field) =>
+    field.id === "title" ? { ...field, label: "題名" } : field,
+  );
+  server.collection = { ...initial, version: 2, fields: theirs };
+
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "ほかの人が先に更新したため、削除しませんでした。",
+  );
+  expect(server.collection.fields).toEqual(theirs);
+
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("cell", { name: "本文" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  expect(server.collection.fields).toEqual(
+    theirs.filter((field) => field.id === "title"),
+  );
+});
+
+test("ほかの人が先に同じフィールドを消していたら、もう一度押すようには案内しない", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "「本文」を削除" }).click();
+  server.collection = {
+    ...initial,
+    version: 2,
+    fields: initial.fields.filter((field) => field.id !== "body"),
+  };
+
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "このフィールドは、すでに削除されています。このダイアログを閉じてください。",
+  );
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  expect(server.collection.version).toBe(2);
+});

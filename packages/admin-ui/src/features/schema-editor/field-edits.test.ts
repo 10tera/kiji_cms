@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CollectionDetail } from "@/data/collections";
-import { editField, moveField } from "./field-edits";
+import { editField, moveField, removeField } from "./field-edits";
 
 const fields: CollectionDetail["fields"] = [
   {
@@ -116,5 +116,20 @@ describe("moveField", () => {
 
   it("ないフィールドは動かせない", () => {
     expect(moveField(three, "missing", "down")).toBeUndefined();
+  });
+});
+
+describe("removeField", () => {
+  it("そのフィールドだけを除き、元の一覧は変えない", () => {
+    expect(removeField(fields, "title")).toEqual([fields[1]]);
+    expect(fields).toHaveLength(2);
+  });
+
+  it("最後の 1 つも消せる", () => {
+    expect(removeField(fields.slice(0, 1), "title")).toEqual([]);
+  });
+
+  it("もうないフィールドなら undefined を返す", () => {
+    expect(removeField(fields, "missing")).toBeUndefined();
   });
 });
