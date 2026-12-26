@@ -154,6 +154,7 @@ apps/
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
 - Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
+- 管理画面の画像は、公開 API ではなく管理 API（`GET /api/media/:id/file`）から読む。ブラウザにはキャッシュさせない（[ADR 0028](decisions/0028-admin-media-url.md)）
 - 役割は決まった 3 つ（管理者・編集者・閲覧者）にし、使い分けは Phase 3 で始める。MVP から `editors.role`（全員が管理者）と、サービスが必ず呼ぶ判定の関数 `can()` を持っておく（[ADR 0020](decisions/0020-permissions.md)）
 
 ### 公開系（public-worker）

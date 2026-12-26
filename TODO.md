@@ -527,12 +527,11 @@
   > 対応: マイグレーションは `0004_add_media_usage_field_id.sql`。今あるフィールドを読む文は `db/src/current-field-ids.ts` にまとめ、記事の保存の `batch` の中で使う。フィールドを消したかどうかは、コレクションの更新の `deletesFields` でリポジトリに渡し、同じ `batch` で、今の定義にないフィールドの使用箇所をすべて消す。公開 API の画像は、公開中の中身の JSON から引く。D1 と libSQL の両方で、前からある行が正しく埋まることもテストした。マイグレーションを当ててから新しい admin-worker をデプロイするまでは、画像のある記事を保存できない
 - [ ] 管理画面: 画像を送る前に、写真の位置情報などのメタデータ（EXIF）をブラウザで消す。サーバーでは消さず、画像は API キーなしで公開されるので、消さないと撮影場所を誰でも読める（2026-12-26 に人間が決定）。画面からアップロードできるようにするときに、一緒に入れる
 - [ ] 管理画面: アップロードのエラー（`file_too_large`・`unsupported_media_type`・`length_required`）の文言を `shared/lib/error-message.ts` と `messages.ts` に足す。今は「問題が起きました」になる
-- [ ] 管理画面で画像を表示する URL を決める（管理 API は画像の中身も URL も返さず、管理画面は公開 API のホスト名を知らない）。API の設計なので、下の画面を作る前に ADR で提案する
-  > BLOCKED: 人間の判断待ち: docs/decisions/0028-admin-media-url.md
+- [x] 管理画面で画像を表示する URL を決める（管理 API は画像の中身も URL も返さず、管理画面は公開 API のホスト名を知らない）。API の設計なので、下の画面を作る前に ADR で提案する
+  > 対応: [ADR 0028](docs/decisions/0028-admin-media-url.md)（2026-12-26 に人間が承認）
+- [ ] 管理 API: 画像のファイルを返す `GET /api/media/:id/file` を足す（[ADR 0028](docs/decisions/0028-admin-media-url.md)）
 - [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
-  > BLOCKED: 人間の判断待ち: docs/decisions/0028-admin-media-url.md
 - [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
-  > BLOCKED: 人間の判断待ち: docs/decisions/0028-admin-media-url.md
 - [x] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）
 
 ### 公開 API
