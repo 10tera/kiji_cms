@@ -21,6 +21,7 @@
 - [x] 設計・重要方針は人間が決める運用（ADR の「提案」→ 人間が `/decide` で承認、`pnpm decisions` で判断待ちを一覧）
 - [x] テスト基盤: Vitest を導入し、`package.json` に `test` スクリプトを追加する（`scripts/verify.sh` が自動で実行する）
 - [x] git worktree で並列に開発できるようにする（`orca.yaml` の setup で依存・`.dev.vars`・ローカルの D1 を準備し、E2E のポートを worktree ごとに分ける）
+- [x] コミット・push・PR・マージを、CI が通れば自動で進める（人間が決定済み: 2026-12-26。重要な判断は人間に聞く。マージは CI の成功を確かめる `scripts/merge-pr.sh` で行う）
 
 ### 開発ツール: Biome から oxc 系への移行（人間が決定済み: 2026-12-21）
 
