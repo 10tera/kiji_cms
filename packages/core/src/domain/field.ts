@@ -61,8 +61,8 @@ export const fieldIdSchema = v.pipe(
   ),
 );
 
-/** 画面に出す名前。空白だけの名前は、画面で見分けられないので許さない */
-const labelSchema = v.pipe(
+/** 画面に出す名前（コレクションの表示名にも使う）。空白だけの名前は、画面で見分けられないので許さない */
+export const labelSchema = v.pipe(
   v.string(),
   v.trim(),
   v.nonEmpty(),

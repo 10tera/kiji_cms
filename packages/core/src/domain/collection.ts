@@ -1,4 +1,6 @@
-import type { Field } from "./field";
+import * as v from "valibot";
+import { collectionNameSchema } from "./collection-name";
+import { type Field, fieldsSchema, labelSchema } from "./field";
 
 /** コレクションの形式（ADR 0010）。作ったあとは変えられない（ADR 0011） */
 export const collectionKinds = ["list", "object"] as const;
@@ -28,3 +30,17 @@ export interface CollectionChanges {
   readonly fields: readonly Field[];
   readonly updatedAt: Temporal.Instant;
 }
+
+/**
+ * コレクションを作るときの入力の検証。管理 API のリクエストと、管理画面のフォームで同じものを使う（ADR 0013）。
+ * フィールド定義は省けず、フィールドなしで作るときは空の配列を送る
+ */
+export const newCollectionSchema = v.strictObject({
+  name: collectionNameSchema,
+  label: labelSchema,
+  kind: v.picklist(collectionKinds),
+  fields: fieldsSchema,
+});
+
+/** コレクションを作るときの入力（検証を通ったもの） */
+export type NewCollection = v.InferOutput<typeof newCollectionSchema>;

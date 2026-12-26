@@ -11,6 +11,7 @@ type MessageKey = keyof (typeof messages)["ja"];
 const byCode: ReadonlyMap<string, MessageKey> = new Map([
   ["invalid_request", "invalidRequest"],
   ["unauthenticated", "unauthenticated"],
+  ["forbidden", "forbidden"],
   ["not_found", "notFound"],
   ["version_conflict", "versionConflict"],
   ["slug_taken", "slugTaken"],
@@ -23,7 +24,6 @@ const byCode: ReadonlyMap<string, MessageKey> = new Map([
 const byStatus: ReadonlyMap<number, MessageKey> = new Map([
   [400, "invalidRequest"],
   [401, "unauthenticated"],
-  // 403 の code は ADR 0015 の表にまだないので、ステータスで決める（TODO.md「バックエンドの基盤」）
   [403, "forbidden"],
   [404, "notFound"],
 ]);

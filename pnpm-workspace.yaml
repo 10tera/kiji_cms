@@ -6,6 +6,8 @@ packages:
 catalog:
   # API・バリデーション・DB
   hono: ^4.12.25
+  # Hono のルートの入力の検証（ADR 0001）。Valibot のスキーマを Standard Schema として渡す
+  "@hono/standard-validator": ^0.4.3
   drizzle-orm: ^0.45.2
   drizzle-kit: ^0.31.10
   # テスト用のメモリ上の DB（@kiji/db/testing。ADR 0012・0019）。drizzle-orm の optional peer なので、入れたあと drizzle-orm が 2 つに分かれていないかを lockfile で確かめる

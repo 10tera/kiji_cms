@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@hono/standard-validator": "catalog:",
     "@kiji/core": "workspace:*",
     "hono": "catalog:"
   },

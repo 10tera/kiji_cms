@@ -2,6 +2,7 @@ import { type Adapters, resolveEditor } from "@kiji/core/admin";
 import { Hono } from "hono";
 import type { AdminEnv } from "./env";
 import { errorResponse } from "./error-response";
+import { collectionRoutes } from "./routes/collections";
 import { meRoutes } from "./routes/me";
 
 /**
@@ -31,7 +32,7 @@ export function createAdminApp(adapters: Adapters) {
   });
 
   // ルートは .route() でつないだ戻り値を返す。管理画面の hc のクライアントは、この型（AdminApp）からルートの型を知る（ADR 0017）
-  return app.route("/me", meRoutes);
+  return app.route("/me", meRoutes).route("/collections", collectionRoutes);
 }
 
 export type AdminApp = ReturnType<typeof createAdminApp>;
