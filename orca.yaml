@@ -1,0 +1,13 @@
+# Orca で worktree を作ったときの準備（依存・ローカル開発の環境変数・ローカルの D1）。
+# worktree ごとに node_modules と .wrangler/state が分かれるので、毎回作り直す
+scripts:
+  setup: |
+    set -eu
+    mise trust
+    mise exec -- pnpm install --frozen-lockfile
+    # .dev.vars は Git の対象外なので、元のチェックアウトから写す（なければ雛形から作る）
+    src="$ORCA_ROOT_PATH/apps/admin-worker/.dev.vars"
+    [ -f "$src" ] || src=apps/admin-worker/.dev.vars.example
+    cp "$src" apps/admin-worker/.dev.vars
+    # CI=1 は、wrangler がマイグレーションを当てる前の確認で止まらないようにするため
+    CI=1 mise exec -- pnpm db:migrate:local
