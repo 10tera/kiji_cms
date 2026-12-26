@@ -480,6 +480,13 @@
 
 ### メディア（[ADR 0010](docs/decisions/0010-overview.md)）
 
+- [ ] メディアの API を、次の順に分けて進める（2026-12-26 に分割。下のタスクは、終わったところでチェックを付ける）
+  - [x] 1. メディアのモデルとリポジトリ（登録・一覧と総件数・1 件の取得・使用箇所・削除）。使われていれば DB の外部キーで弾き、`media_in_use` と使用箇所を返す。libSQL と D1 の両方でテストする
+    > 対応: `core/domain/media.ts` と `db/src/media-repository.ts`。使用箇所はコンテンツの ID・スラッグ・コレクションの名前と表示名。削除は、呼ぶ側がストレージのファイルを消せるように、消したものを返す
+  - [ ] 2. 管理 API のアップロード（`POST /api/media`）。種類と大きさの検証、ランダムなキー、ストレージと DB の書き込みの順と、途中で失敗したときの後始末
+  - [ ] 3. 管理 API の一覧・1 件の取得（使用箇所を含む）・削除
+    > 着手時に人間に確認する: 使用箇所の件数に上限がない。共通の画像を多くの記事で使っていると、1 件の取得と削除の 409 で全件を返す
+  - [ ] 4. 公開 API の `GET /v1/media/:key`（API キーの認証より前にルートを置く）
 - [ ] メディアのアップロード・一覧・取得（使用箇所を含む）・削除の API（`/api/media`。R2 のキーは推測できないランダムな名前にする。使われていれば 409 の `media_in_use` と使用箇所を返す）
 - [ ] アップロードは `POST /api/media` に 1 枚につき 1 回、本文にファイルをそのまま入れて送る。ファイル名・幅・高さはクエリで送る（幅と高さはブラウザで測る）。種類は Content-Type とファイルの先頭のバイトの両方で確かめる（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 管理画面: 複数の画像を選んだら、同時に 3 本程度までにして 1 枚ずつ送り、ファイルごとに成功・失敗を見せる（[ADR 0015](docs/decisions/0015-admin-api.md)）
@@ -524,8 +531,10 @@
 - [x] 画像のフィールドは `{ url, alt, width, height }` の形で返す。`url` はリクエストを受けたホストをもとにした絶対 URL。`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` も UTC の ISO 8601 で返す（[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0016](docs/decisions/0016-public-api.md)）
   > 対応: 記事と画像の情報を 1 回の `batch` で読む（間に画像の差し替えと削除が入っても食い違わないように）。`/v1/media/:key` そのものは「メディア」のタスク
 - [x] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
-- [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
-- [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
+- [x] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
+  > 対応: 401 は認証のミドルウェア、404 と 400 は記事のルートと `app.notFound` で返す（API キー・1 件の取得・一覧のサブタスクで作った）
+- [x] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
+  > 対応: CORS のヘッダーを付ける処理を置かず、成功・401・404・405・プリフライトのどの応答にも `Access-Control-*` が付かないことを `api-public/src/app.test.ts` で確かめる
 - [x] `pnpm dev:admin` と `pnpm dev:public` を同時に動かし、管理画面で公開した記事を、動かしたままの public-worker から読めることを確かめる（2 つの workerd のプロセスが `.wrangler/state` の同じ D1 のファイルを開く。読めない・古い値が返るなら、`@cloudflare/vite-plugin` の `auxiliaryWorkers` などで 2 つの Worker を 1 つのプロセスで動かす形に切り替える）
   > 対応: 2 つのプロセスのままで読めることを確かめた（2026-12-26。構成は変えていない）。記事の画面がまだないので、公開は管理 API を直接呼んで行った。公開・非公開・コレクションの削除・API キーの発行と失効は、どれも直後の公開 API の応答に出た。「公開 → 読み取り」を 50 回くり返して古い値は 0 件、8 並列で一覧を読みながら 150 回公開しても、どちらも失敗しなかった。手順は README の「記事を公開して、公開 API で読む」に書いた
   > メモ: アクセスが集中すると、両方のログに `error exporting spans to the OTLP collector … SQLITE_BUSY` が出る。開発サーバーが実行の記録を書き出すときのエラーで、記事の D1 とは別のファイル（`.wrangler/state/v3/observability`）を使う。応答には影響せず、1 秒に 1 回ほどの操作では出なかった

@@ -151,6 +151,39 @@ describe("API キーの認証", () => {
     }
   });
 
+  // ブラウザから呼べるようにすると、キーがサイトの JavaScript に入って誰でも見られる（ADR 0016 の論点 5）
+  it.each([
+    ["成功", "GET", "/v1/test/a/ping", true, 200],
+    ["キーがない", "GET", "/v1/test/a/ping", false, 401],
+    ["ルートがない", "GET", "/v1/test/a/missing", true, 404],
+    ["書き込みのメソッド", "POST", "/v1/test/a/ping", true, 405],
+    ["プリフライト", "OPTIONS", "/v1/test/a/ping", false, 401],
+  ])(
+    "ほかのオリジンからのリクエストに、CORS のヘッダーを付けない（%s）",
+    async (_label, method, path, hasKey, status) => {
+      const res = await opened.app.request(path, {
+        method,
+        headers: {
+          Origin: "https://example.com",
+          ...(method === "OPTIONS" && {
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization",
+          }),
+          ...(hasKey && {
+            Authorization: `Bearer ${await opened.insertApiKey()}`,
+          }),
+        },
+      });
+
+      expect(res.status).toBe(status);
+      expect(
+        [...res.headers.keys()].filter((name) =>
+          name.startsWith("access-control-"),
+        ),
+      ).toEqual([]);
+    },
+  );
+
   it("クエリに書いたキーは受け付けない（URL はログに残るため）", async () => {
     const key = await opened.insertApiKey();
 

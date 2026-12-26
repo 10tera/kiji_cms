@@ -8,6 +8,7 @@
 import {
   createMemoryStorage,
   fixedClock,
+  type Media,
   noOpResponseCache,
   type Storage,
 } from "@kiji/core";
@@ -22,7 +23,6 @@ import {
   createTestAdminRepositories,
   createTestDatabase,
   insertTestApiKey,
-  insertTestMedia,
 } from "@kiji/db/testing";
 import { createPublicApp, type PublicApp } from "./app";
 
@@ -44,8 +44,10 @@ export interface TestPublicApp {
   insertApiKey: (revokedAt?: Temporal.Instant) => Promise<string>;
   /** 記事などを用意するための管理用のリポジトリの束。アプリには渡していない */
   adminRepositories: Repositories;
-  /** 画像をメディア一覧に入れる */
-  insertMedia: (media: Parameters<typeof insertTestMedia>[1]) => Promise<void>;
+  /** 幅 1200・高さ 630 の画像をメディア一覧に入れる。ファイルは置かない */
+  insertMedia: (
+    media: Pick<Media, "id" | "key" | "createdBy">,
+  ) => Promise<void>;
   /** DB を閉じる。テストの終わり（afterEach）で呼ぶ */
   close: () => void;
 }
@@ -72,6 +74,7 @@ export async function createTestPublicApp(
     ...overrides,
   };
   const app = createPublicApp(adapters);
+  const adminRepositories = createTestAdminRepositories(db);
   const insertApiKey = (revokedAt?: Temporal.Instant) =>
     insertTestApiKey(db, TEST_NOW, revokedAt);
   const headers = { Authorization: `Bearer ${await insertApiKey()}` };
@@ -81,8 +84,17 @@ export async function createTestPublicApp(
     storage,
     get: async (path) => app.request(path, { headers }),
     insertApiKey,
-    adminRepositories: createTestAdminRepositories(db),
-    insertMedia: (media) => insertTestMedia(db, media),
+    adminRepositories,
+    insertMedia: (media) =>
+      adminRepositories.media.insert({
+        ...media,
+        filename: "test.webp",
+        contentType: "image/webp",
+        size: 1,
+        width: 1200,
+        height: 630,
+        createdAt: TEST_NOW,
+      }),
     close,
   };
 }

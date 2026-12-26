@@ -61,21 +61,3 @@ export async function insertTestApiKey(
 export function createTestAdminRepositories(db: TestDatabase): Repositories {
   return createRepositories({ db, batch: (queries) => db.batch(queries) });
 }
-
-/** 幅 1200・高さ 630 の画像をメディア一覧に入れる（メディアのリポジトリがまだないので、行を直接入れる） */
-export async function insertTestMedia(
-  db: TestDatabase,
-  { id, key, createdBy }: { id: string; key: string; createdBy: string },
-): Promise<void> {
-  await db.insert(schema.media).values({
-    id,
-    key,
-    filename: "test.webp",
-    contentType: "image/webp",
-    size: 1,
-    width: 1200,
-    height: 630,
-    createdAt: "2026-12-24T00:00:00.000Z",
-    createdBy,
-  });
-}

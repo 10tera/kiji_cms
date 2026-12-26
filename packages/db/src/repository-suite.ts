@@ -10,6 +10,7 @@ import {
   type Editor,
   type Field,
   maxContentDataBytes,
+  type Media,
   type NewContent,
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
@@ -22,7 +23,7 @@ export interface OpenedTestRepositories {
   repositories: Repositories;
   /** 公開 API 用の、読み取りだけの束。同じ DB を読む */
   publicRepositories: PublicRepositories;
-  /** リポジトリがまだないもの（メディアなど）を用意したり、書いた結果を確かめたりするための生の SQL */
+  /** 行をまとめて用意したり、書いた結果を確かめたりするための生の SQL */
   query: (statement: string) => Promise<unknown[]>;
   close?: () => void;
 }
@@ -109,6 +110,21 @@ function newContent(n = 1, overrides: Partial<NewContent> = {}): NewContent {
     locale: "ja",
     draft: { title: `記事 ${n}` },
     ...overrides,
+  };
+}
+
+/** `n` 番目のメディア。ID は `mediaId(n)` */
+function mediaItem(n: number, createdAt = T1): Media {
+  return {
+    id: mediaId(n),
+    key: `k${n}.webp`,
+    filename: `写真 ${n}.webp`,
+    contentType: "image/webp",
+    size: 1000 + n,
+    width: 1200,
+    height: 630,
+    createdAt,
+    createdBy: editor().id,
   };
 }
 
@@ -936,6 +952,108 @@ export function describeRepositories(
           await opened.query("SELECT content_id FROM content_locales"),
         ).toEqual([{ content_id: newContent(2).id }]);
         expect(await opened.query("SELECT id FROM media")).toHaveLength(1);
+      });
+    });
+
+    describe("media", () => {
+      beforeEach(async () => {
+        await opened.repositories.editors.insertIfAbsent(editor());
+      });
+
+      it("入れたものを ID で引ける。なければ null", async () => {
+        const { media } = opened.repositories;
+        await media.insert(mediaItem(1));
+
+        expect(await media.findById(mediaId(1))).toEqual(mediaItem(1));
+        expect(await media.findById(mediaId(2))).toBeNull();
+      });
+
+      it("一覧は新しい順（同じ日時なら ID の逆順）で、総件数はページによらない", async () => {
+        const { media } = opened.repositories;
+        await media.insert(mediaItem(3));
+        await media.insert(mediaItem(1, T2));
+        await media.insert(mediaItem(2));
+
+        expect(await media.list({ limit: 2, offset: 0 })).toEqual({
+          media: [mediaItem(1, T2), mediaItem(3)],
+          totalCount: 3,
+        });
+        expect(await media.list({ limit: 2, offset: 2 })).toEqual({
+          media: [mediaItem(2)],
+          totalCount: 3,
+        });
+      });
+
+      it("使われていなければ消し、消したものを返す。もう一度消すと not_found", async () => {
+        const { media } = opened.repositories;
+        await media.insert(mediaItem(1));
+        await media.insert(mediaItem(2));
+
+        expect(await media.delete(mediaId(1))).toEqual({
+          ok: true,
+          value: mediaItem(1),
+        });
+        expect(await media.delete(mediaId(1))).toEqual({
+          ok: false,
+          error: { code: "not_found" },
+        });
+        expect((await media.list({ limit: 10, offset: 0 })).media).toEqual([
+          mediaItem(2),
+        ]);
+      });
+
+      it("下書きや公開中の中身で使われていれば消さずに、使用箇所を返す", async () => {
+        const { collections, contents, media } = opened.repositories;
+        await collections.insert(collection());
+        await collections.insert(otherCollection());
+        await media.insert(mediaItem(1));
+        await media.insert(mediaItem(2));
+        await contents.insert(newContent(1, { draft: cover(1) }));
+        await contents.insert(
+          newContent(2, {
+            collectionId: otherCollection().id,
+            slug: null,
+            draft: cover(1),
+          }),
+        );
+        await contents.insert(newContent(3, { draft: cover(2) }));
+        // 1 は公開中の中身だけ、2 は下書きだけで使っている
+        await contents.update(
+          newContent(1).id,
+          "ja",
+          contentChanges({
+            draft: null,
+            published: cover(1),
+            publishedAt: T2,
+            revisedAt: T2,
+          }),
+          1,
+        );
+        const expected = [
+          {
+            contentId: newContent(1).id,
+            slug: "post-1",
+            collection: { name: "blogs", label: "ブログ" },
+          },
+          {
+            contentId: newContent(2).id,
+            slug: null,
+            collection: { name: "news", label: "お知らせ" },
+          },
+        ];
+
+        expect(await media.listUsages(mediaId(1))).toEqual(expected);
+        expect(await media.delete(mediaId(1))).toEqual({
+          ok: false,
+          error: { code: "media_in_use", details: { usages: expected } },
+        });
+        expect(await media.findById(mediaId(1))).toEqual(mediaItem(1));
+
+        // 使っていたコンテンツを消せば、使われていない扱いになる（ADR 0011）
+        await contents.delete(newContent(1).id);
+        await contents.delete(newContent(2).id);
+        expect(await media.listUsages(mediaId(1))).toEqual([]);
+        expect(await media.delete(mediaId(1))).toMatchObject({ ok: true });
       });
     });
 
