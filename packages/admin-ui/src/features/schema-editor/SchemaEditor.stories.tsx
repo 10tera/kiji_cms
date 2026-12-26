@@ -297,3 +297,42 @@ export const MoveConflict: Story = {
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
   },
 };
+
+// 今あるフィールドの最後に足す。閉じると、押したボタンに戻る
+export const Add: Story = {
+  play: async ({ canvasElement, args }) => {
+    const button = within(canvasElement).getByRole("button", {
+      name: "フィールドを追加",
+    });
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("ID"), "lead");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(button).toHaveFocus();
+
+    // 途中で閉じたら入力を捨て、開き直すと空から始まる
+    await userEvent.click(button);
+    const reopened = within(await screen.findByRole("dialog"));
+    await expect(reopened.getByLabelText("ID")).toHaveValue("");
+    await userEvent.type(reopened.getByLabelText("表示名"), "リード文");
+    await userEvent.type(reopened.getByLabelText("ID"), "lead");
+    await userEvent.click(reopened.getByRole("button", { name: "追加" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(args.onSave).toHaveBeenCalledExactlyOnceWith({
+      id: collection.id,
+      name: "blogs",
+      version: 1,
+      fields: [
+        ...collection.fields,
+        {
+          id: "lead",
+          label: "リード文",
+          type: "text",
+          required: false,
+          description: "",
+        },
+      ],
+    });
+  },
+};

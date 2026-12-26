@@ -18,6 +18,7 @@ const articleSchema = v.object({
     v.maxLength(200, "概要は 200 文字以内で入力してください"),
   ),
   category: v.picklist(["news", "blog"]),
+  pinned: v.boolean(),
 });
 
 type Article = v.InferOutput<typeof articleSchema>;
@@ -63,6 +64,9 @@ function ArticleForm({ defaultValues }: { defaultValues: Article }) {
             />
           )}
         </form.AppField>
+        <form.AppField name="pinned">
+          {(field) => <field.CheckboxField label="一覧の上に固定する" />}
+        </form.AppField>
       </FieldGroup>
       <form.AppForm>
         <form.SubmitButton className="justify-self-start">
@@ -81,7 +85,9 @@ function ArticleForm({ defaultValues }: { defaultValues: Article }) {
 const meta = {
   title: "shared/ui/Form",
   component: ArticleForm,
-  args: { defaultValues: { title: "", summary: "", category: "news" } },
+  args: {
+    defaultValues: { title: "", summary: "", category: "news", pinned: false },
+  },
 } satisfies Meta<typeof ArticleForm>;
 
 export default meta;
@@ -94,7 +100,12 @@ export const Default: Story = {};
 // 欄を編集するか「保存」を押すと出る
 export const TooLong: Story = {
   args: {
-    defaultValues: { title: "あ".repeat(101), summary: "", category: "news" },
+    defaultValues: {
+      title: "あ".repeat(101),
+      summary: "",
+      category: "news",
+      pinned: false,
+    },
   },
 };
 
@@ -117,6 +128,25 @@ export const SelectOption: Story = {
 
     await expect(await canvas.findByText(/送信した値/)).toHaveTextContent(
       '"category":"blog"',
+    );
+  },
+};
+
+// ラベルを押しても切り替わり、真偽値で送られる
+export const CheckOption: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const checkbox = canvas.getByRole("checkbox", {
+      name: "一覧の上に固定する",
+    });
+    await expect(checkbox).not.toBeChecked();
+    await userEvent.click(canvas.getByText("一覧の上に固定する"));
+    await expect(checkbox).toBeChecked();
+
+    await userEvent.type(canvas.getByLabelText("タイトル"), "年末のお知らせ");
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(await canvas.findByText(/送信した値/)).toHaveTextContent(
+      '"pinned":true',
     );
   },
 };

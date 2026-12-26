@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
+import { AddFieldDialog } from "./AddFieldDialog";
 import { EditFieldDialog } from "./EditFieldDialog";
 import type { MoveDirection } from "./field-edits";
 import { messages } from "./messages";
@@ -101,6 +102,7 @@ function FieldTable({
     collection: CollectionDetail;
     field: CollectionDetail["fields"][number];
   }>();
+  const addDialog = useRowDialog<{ collectionId: string }>();
   const { moving, status, error, clearError, move } = useMoveField(
     collection,
     onSave,
@@ -110,6 +112,18 @@ function FieldTable({
       <FieldError>{error}</FieldError>
       {/* 変わったときに読み上げられるように、入れ物は最初から置いておく */}
       <output className="sr-only">{status}</output>
+      <Button
+        className="justify-self-start"
+        // 並べ替えを保存している間に足すと、古い版を送って自分の更新と競合する
+        disabled={moving}
+        focusableWhenDisabled
+        onClick={() => {
+          clearError();
+          addDialog.openFor({ collectionId: collection.id });
+        }}
+      >
+        {text.add.open}
+      </Button>
       <Table>
         {/* 見出しと同じ内容なので、画面には出さずに読み上げにだけ使う */}
         <TableCaption className="sr-only">{text.caption}</TableCaption>
@@ -178,6 +192,16 @@ function FieldTable({
           )}
         </TableBody>
       </Table>
+      {addDialog.target && (
+        <AddFieldDialog
+          key={addDialog.target.session}
+          collection={collection}
+          collectionId={addDialog.target.item.collectionId}
+          open={addDialog.open}
+          onOpenChange={addDialog.setOpen}
+          onSave={onSave}
+        />
+      )}
       {editDialog.target && (
         <EditFieldDialog
           key={editDialog.target.session}

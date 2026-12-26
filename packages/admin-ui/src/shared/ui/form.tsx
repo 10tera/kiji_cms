@@ -6,6 +6,7 @@ import {
 import { type ComponentProps, useId } from "react";
 import { fieldErrorView } from "@/shared/lib/field-error";
 import { Button } from "@/shared/ui/button";
+import { Checkbox } from "@/shared/ui/checkbox";
 import {
   Field,
   FieldDescription,
@@ -34,7 +35,7 @@ import { Textarea } from "@/shared/ui/textarea";
 // - スキーマの issue は path で欄に振り分けられる。オブジェクト全体に付けた検証（v.check など）の issue は
 //   どの欄にも出ないので、v.forward で欄に向ける
 // - TextField・TextareaField・SelectField は値が string の欄にだけ使う（型の上では欄の値の型を確かめられない）。
-//   数値・真偽値などの欄は、専用の部品を足す
+//   真偽値の欄には CheckboxField を使う。ほかの型の欄は、専用の部品を足す
 const { fieldContext, formContext, useFieldContext, useFormContext } =
   createFormHookContexts();
 
@@ -183,6 +184,24 @@ function SelectField({ label, description, options }: SelectFieldProps) {
   );
 }
 
+/** オン・オフの欄。値が真偽値の欄にだけ使う */
+function CheckboxField({ label }: { label: string }) {
+  const field = useFieldContext<boolean>();
+  const id = useId();
+  return (
+    <Field orientation="horizontal">
+      <Checkbox
+        id={id}
+        name={field.name}
+        checked={field.state.value}
+        onCheckedChange={(checked) => field.handleChange(checked)}
+        onBlur={field.handleBlur}
+      />
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    </Field>
+  );
+}
+
 /** 送信のボタン。送信中は押せないようにして、二重に送らない */
 function SubmitButton(
   props: Omit<ComponentProps<typeof Button>, "type" | "disabled">,
@@ -195,6 +214,6 @@ function SubmitButton(
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, TextareaField, SelectField },
+  fieldComponents: { TextField, TextareaField, SelectField, CheckboxField },
   formComponents: { SubmitButton },
 });
