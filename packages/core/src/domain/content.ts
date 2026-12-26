@@ -1,4 +1,6 @@
+import * as v from "valibot";
 import type { ContentData } from "./content-data";
+import { slugSchema } from "./slug";
 
 /**
  * コンテンツの状態（ADR 0011 の論点 4）。DB に状態の列はなく、下書きと公開中の中身の有無で決まる（ADR 0014）。
@@ -43,6 +45,29 @@ export interface Content {
   readonly revisedAt: Temporal.Instant | null;
 }
 
+/** コンテンツの状態を決める */
+export function contentStatus({
+  draft,
+  published,
+}: Pick<Content, "draft" | "published">): ContentStatus {
+  if (published === null) return "draft";
+  return draft === null ? "published" : "published_with_draft";
+}
+
+/**
+ * コンテンツを作るときの入力の検証。管理 API のリクエストと、管理画面で同じものを使う（ADR 0013）。
+ * `data`（中身）がフィールド定義に沿っているかは、コレクションを引いてから `createContentDataSchema` で確かめる
+ */
+export const newContentSchema = v.strictObject({
+  /** 省くと自動で振る。オブジェクト形式では指定できない */
+  slug: v.optional(slugSchema),
+  data: v.custom<Readonly<Record<string, unknown>>>(
+    (data) => typeof data === "object" && data !== null && !Array.isArray(data),
+    "Content data must be an object.",
+  ),
+});
+export type NewContentInput = v.InferOutput<typeof newContentSchema>;
+
 /** 作るコンテンツ。必ず下書きとして作り（ADR 0015）、版・更新日時・更新者は作ったときの値から決まるので渡さない */
 export type NewContent = Pick<
   Content,
@@ -61,13 +86,70 @@ export interface ContentListQuery {
   readonly collectionId: string;
   /** このロケールの中身を持つコンテンツだけを返す */
   readonly locale: string;
-  /** 省くと、すべての状態を返す */
+  /**
+   * 省くと、すべての状態を返す。`published` は、サイトに出ているものすべて（`published_with_draft` も含む）を返す
+   * （2026-12-26 に人間が決定）。ほかの 2 つは、その状態のものだけを返す
+   */
   readonly status?: ContentStatus;
   readonly orderBy: ContentOrderKey;
   readonly direction: "asc" | "desc";
   readonly limit: number;
   readonly offset: number;
 }
+
+const MAX_PAGE = 1_000_000;
+const MAX_LIMIT = 100;
+
+/** クエリの文字列で受け取る、1 以上 `max` 以下の整数 */
+const positiveInteger = (max: number) =>
+  v.pipe(
+    v.string(),
+    v.regex(/^[1-9][0-9]*$/, "Must be a positive integer."),
+    v.transform(Number),
+    v.maxValue(max),
+  );
+
+/** `orders` に指定できる値。先頭に `-` を付けると降順（公開 API と同じ書き方。ADR 0016） */
+const contentOrders = [
+  "createdAt",
+  "-createdAt",
+  "updatedAt",
+  "-updatedAt",
+  "publishedAt",
+  "-publishedAt",
+  "revisedAt",
+  "-revisedAt",
+] as const satisfies readonly (ContentOrderKey | `-${ContentOrderKey}`)[];
+
+function parseOrder(
+  order: (typeof contentOrders)[number],
+): Pick<ContentListQuery, "orderBy" | "direction"> {
+  switch (order) {
+    case "-createdAt":
+      return { orderBy: "createdAt", direction: "desc" };
+    case "-updatedAt":
+      return { orderBy: "updatedAt", direction: "desc" };
+    case "-publishedAt":
+      return { orderBy: "publishedAt", direction: "desc" };
+    case "-revisedAt":
+      return { orderBy: "revisedAt", direction: "desc" };
+    default:
+      return { orderBy: order, direction: "asc" };
+  }
+}
+
+/** 管理 API の一覧のクエリの検証（ADR 0015 の論点 6）。省くと、更新が新しい順の 1 ページ目を 20 件返す */
+export const contentListParamsSchema = v.object({
+  page: v.optional(positiveInteger(MAX_PAGE), "1"),
+  limit: v.optional(positiveInteger(MAX_LIMIT), "20"),
+  orders: v.pipe(
+    v.optional(v.picklist(contentOrders), "-updatedAt"),
+    v.transform(parseOrder),
+  ),
+  /** 絞り込みの意味は `ContentListQuery` の `status` と同じ */
+  status: v.optional(v.picklist(contentStatuses)),
+});
+export type ContentListParams = v.InferOutput<typeof contentListParamsSchema>;
 
 /** 一覧の 1 ページと、ページ分けをする前の総件数 */
 export interface ContentPage {

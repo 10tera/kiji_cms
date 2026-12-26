@@ -12,6 +12,10 @@ export const messages = defineMessages({
     slugTaken: "このスラッグはすでに使われています。",
     nameTaken: "この名前はすでに使われています。",
     mediaInUse: "このファイルはコンテンツで使われているため、削除できません。",
+    mediaNotFound:
+      "選んだ画像が見つかりませんでした。削除された可能性があります。画像を選び直してください。",
+    contentExists:
+      "このコレクションのコンテンツはすでに作られています。読み込み直してください。",
     validationFailed: "入力に誤りがあります。各欄の表示を確かめてください。",
     schemaChangeRejected:
       "公開中のコンテンツと合わない変更のため、保存できませんでした。",

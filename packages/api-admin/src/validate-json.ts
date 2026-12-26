@@ -1,5 +1,6 @@
 import { sValidator } from "@hono/standard-validator";
 import { errorResponse } from "./error-response";
+import { toIssues } from "./validation-issues";
 
 type StandardSchema = Parameters<typeof sValidator>[1];
 
@@ -19,12 +20,7 @@ export function validateJson<S extends StandardSchema>(schema: S) {
           "invalid_request",
           "The request body is invalid.",
           {
-            issues: result.error.map(({ path = [], message }) => ({
-              path: path.map((segment) =>
-                typeof segment === "object" ? segment.key : segment,
-              ),
-              message,
-            })),
+            issues: toIssues(result.error),
           },
         ),
   );

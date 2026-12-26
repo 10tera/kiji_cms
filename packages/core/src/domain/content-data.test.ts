@@ -4,6 +4,8 @@ import {
   collectMediaIds,
   type ContentStage,
   createContentDataSchema,
+  fillInitialValues,
+  pickFields,
   storedContentDataSchema,
 } from "./content-data";
 import { type Field, fieldsSchema, fieldTypes } from "./field";
@@ -269,5 +271,39 @@ describe("collectMediaIds", () => {
 
   it("画像がなければ空", () => {
     expect(collectMediaIds({ title: "a" }, null)).toEqual([]);
+  });
+});
+
+describe("fillInitialValues", () => {
+  const fields = defineFields(
+    { id: "pinned", type: "boolean", default: true },
+    { id: "hidden", type: "boolean" },
+    { id: "title", type: "text" },
+  );
+
+  it("送られてこなかった真偽値だけを、既定値で埋める", () => {
+    expect(fillInitialValues(fields, { title: "a" })).toEqual({
+      title: "a",
+      pinned: true,
+      hidden: false,
+    });
+  });
+
+  it("送られてきた値は、null でも変えない", () => {
+    const data = { pinned: false, hidden: null };
+    expect(fillInitialValues(fields, data)).toEqual(data);
+  });
+});
+
+describe("pickFields", () => {
+  it("消したフィールドの値を除き、あとから足したフィールドは null にする", () => {
+    const fields = defineFields(
+      { id: "title", type: "text" },
+      { id: "added", type: "number" },
+    );
+    expect(pickFields(fields, { title: "a", removed: "b" })).toEqual({
+      title: "a",
+      added: null,
+    });
   });
 });
