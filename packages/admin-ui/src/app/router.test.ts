@@ -27,6 +27,13 @@ describe("createAppRouter", () => {
     expect(ids).toEqual(["__root__", "/collections/"]);
   });
 
+  it("/collections/:collection/schema でフィールドの定義のルートに一致する", async () => {
+    const router = await loadAt("/collections/blogs/schema");
+    const match = router.state.matches.at(-1);
+    expect(match?.routeId).toBe("/collections/$collection/schema");
+    expect(match?.params).toEqual({ collection: "blogs" });
+  });
+
   it("存在しないパスではルートのレイアウトにだけ一致する", async () => {
     const router = await loadAt("/no-such-page");
     // 子のルートに一致しないので、ルートの notFoundComponent が表示される
