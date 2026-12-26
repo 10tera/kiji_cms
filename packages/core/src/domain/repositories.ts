@@ -1,4 +1,10 @@
 import type { Collection, CollectionChanges } from "./collection";
+import type {
+  Content,
+  ContentListQuery,
+  ContentPage,
+  NewContent,
+} from "./content";
 import type { Editor } from "./editor";
 import type { Result, ServiceError } from "./result";
 
@@ -12,6 +18,7 @@ import type { Result, ServiceError } from "./result";
 export interface Repositories {
   editors: EditorRepository;
   collections: CollectionRepository;
+  contents: ContentRepository;
 }
 
 /** コレクションのリポジトリ（ADR 0011・0013・0014） */
@@ -41,6 +48,40 @@ export interface CollectionRepository {
     >
   >;
   /** 中身（コンテンツ）ごと消す（ADR 0011）。なければ何もしない */
+  delete(id: string): Promise<void>;
+}
+
+/**
+ * コンテンツのリポジトリ（ADR 0011・0013・0014・0018）。中身はロケールごとに持つので、読むときはロケールを渡す。
+ * 中身がフィールド定義に沿っているかは確かめないので、書くときは検証を通ったものを渡す
+ */
+export interface ContentRepository {
+  /** コレクションの中の一覧と総件数。日時が同じもの（公開日時がないものどうしを含む）は ID の順に並べる */
+  list(query: ContentListQuery): Promise<ContentPage>;
+  /** コレクションの中から ID で引く。ほかのコレクションのものや、そのロケールの中身がないものは null */
+  findById(
+    collectionId: string,
+    id: string,
+    locale: string,
+  ): Promise<Content | null>;
+  /**
+   * 下書きとして作り、使っている画像を `media_usages` に記録する。失敗したら何も残らない。
+   * - 同じコレクションに同じスラッグがあれば `slug_taken`
+   * - スラッグなし（オブジェクト形式）で、すでに 1 件あれば `content_exists`
+   * - 中身の画像がメディア一覧になければ `media_not_found`（`details.mediaIds` に、ないものの ID）
+   * - コレクションが消されていれば `not_found`
+   */
+  insert(
+    content: NewContent,
+  ): Promise<
+    Result<
+      void,
+      ServiceError<
+        "slug_taken" | "content_exists" | "media_not_found" | "not_found"
+      >
+    >
+  >;
+  /** すべてのロケールの中身ごと消す（ADR 0011）。使っていたメディアは「使われていない」扱いになる。なければ何もしない */
   delete(id: string): Promise<void>;
 }
 

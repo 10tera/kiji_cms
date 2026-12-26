@@ -1,6 +1,7 @@
 import type { Repositories } from "@kiji/core/admin";
 import type { PublicRepositories } from "@kiji/core/public";
 import { createCollectionRepository } from "./collection-repository";
+import { createContentRepository } from "./content-repository";
 import type { Database } from "./database";
 import { createEditorRepository } from "./editor-repository";
 
@@ -13,6 +14,7 @@ export function createRepositories(database: Database): Repositories {
   return {
     editors: createEditorRepository(database),
     collections: createCollectionRepository(database),
+    contents: createContentRepository(database),
   };
 }
 

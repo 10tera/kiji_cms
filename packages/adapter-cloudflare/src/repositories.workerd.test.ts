@@ -15,5 +15,8 @@ describeRepositories("D1", async () => {
       env.DB.prepare(`DELETE FROM ${table}`),
     ),
   );
-  return { repositories: createD1Repositories(env.DB) };
+  return {
+    repositories: createD1Repositories(env.DB),
+    query: async (statement) => (await env.DB.prepare(statement).all()).results,
+  };
 });

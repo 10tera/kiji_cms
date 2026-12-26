@@ -30,6 +30,12 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
         update: unused("collections.update"),
         delete: unused("collections.delete"),
       },
+      contents: {
+        list: unused("contents.list"),
+        findById: unused("contents.findById"),
+        insert: unused("contents.insert"),
+        delete: unused("contents.delete"),
+      },
     },
     storage: {
       put: unused("storage.put"),

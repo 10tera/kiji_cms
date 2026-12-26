@@ -2,7 +2,13 @@
 // リポジトリの束を開く関数を受け取る形にしてある（DB の制約のテストの constraint-suite.ts と同じ考え方）。呼ぶ側は次の 2 つ。
 // - libSQL: packages/db/src/repositories.test.ts
 // - D1: packages/adapter-cloudflare/src/repositories.workerd.test.ts
-import type { Collection, Editor, Field } from "@kiji/core";
+import type {
+  Collection,
+  ContentListQuery,
+  Editor,
+  Field,
+  NewContent,
+} from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rejection } from "./constraint-suite";
@@ -10,6 +16,8 @@ import { rejection } from "./constraint-suite";
 /** 開いたリポジトリの束。`close` は、使い終わったら閉じる必要がある DB（libSQL）だけが持つ */
 export interface OpenedTestRepositories {
   repositories: Repositories;
+  /** リポジトリがまだないもの（メディアなど）を用意したり、書いた結果を確かめたりするための生の SQL */
+  query: (statement: string) => Promise<unknown[]>;
   close?: () => void;
 }
 
@@ -64,6 +72,23 @@ function editor(overrides: Partial<Editor> = {}): Editor {
   };
 }
 
+const mediaId = (n: number) =>
+  `0194a000-0000-7000-8000-${n.toString(16).padStart(12, "0")}`;
+
+/** `n` 番目のコンテンツ。ID・スラッグ・作った日時は `n` の順に並ぶ */
+function newContent(n = 1, overrides: Partial<NewContent> = {}): NewContent {
+  return {
+    id: `0194a000-0000-7000-8000-0000000a000${n}`,
+    collectionId: collection().id,
+    slug: `post-${n}`,
+    createdAt: T1.add({ minutes: n }),
+    createdBy: editor().id,
+    locale: "ja",
+    draft: { title: `記事 ${n}` },
+    ...overrides,
+  };
+}
+
 /**
  * リポジトリのテストを定義する。`open` は、編集者などの行がない DB のリポジトリの束を返す
  */
@@ -81,6 +106,46 @@ export function describeRepositories(
     afterEach(() => {
       opened.close?.();
     });
+
+    // contents のテストで使う補助
+    const addMedia = (...numbers: number[]) =>
+      opened.query(
+        `INSERT INTO media (id, key, filename, content_type, size, width, height, created_at, created_by) VALUES ${numbers
+          .map(
+            (n) =>
+              `('${mediaId(n)}', 'k${n}.webp', 'a.webp', 'image/webp', 1, 1, 1, '2026-12-24T00:00:00.000Z', '${editor().id}')`,
+          )
+          .join(", ")}`,
+      );
+    const usages = () =>
+      opened.query(
+        "SELECT content_id, media_id FROM media_usages ORDER BY media_id",
+      );
+    const countContents = () =>
+      opened.query("SELECT id FROM contents").then((rows) => rows.length);
+
+    /** 保存・公開はまだリポジトリにないので、公開した状態は SQL で作る */
+    const publish = (n: number, at: string, keepsDraft = false) =>
+      opened.query(
+        `UPDATE content_locales SET published_data = draft_data, draft_data = ${keepsDraft ? "draft_data" : "NULL"}, version = version + 1, published_at = '${at}', revised_at = '${at}', updated_at = '${at}' WHERE content_id = '${newContent(n).id}'`,
+      );
+
+    /** 一覧のスラッグの並びと総件数 */
+    const listContents = async (overrides: Partial<ContentListQuery> = {}) => {
+      const page = await opened.repositories.contents.list({
+        collectionId: collection().id,
+        locale: "ja",
+        orderBy: "createdAt",
+        direction: "asc",
+        limit: 10,
+        offset: 0,
+        ...overrides,
+      });
+      return {
+        slugs: page.contents.map((content) => content.slug),
+        totalCount: page.totalCount,
+      };
+    };
 
     describe("editors", () => {
       it("登録した編集者を authId で引ける（日時は Temporal で戻る）", async () => {
@@ -289,6 +354,274 @@ export function describeRepositories(
 
         expect(await collections.findByName("blogs")).toBeNull();
         expect(await collections.findByName("news")).toEqual(otherCollection());
+      });
+    });
+
+    describe("contents", () => {
+      beforeEach(async () => {
+        const { editors, collections } = opened.repositories;
+        await editors.insertIfAbsent(editor());
+        await collections.insert(collection());
+        await collections.insert(otherCollection());
+      });
+
+      describe("作成と 1 件の取得", () => {
+        it("下書きとして作り、ID で引ける（版は 1、更新日時と更新者は作ったときと同じ）", async () => {
+          const { contents } = opened.repositories;
+          const created = newContent();
+          expect(await contents.insert(created)).toEqual({
+            ok: true,
+            value: undefined,
+          });
+
+          const found = await contents.findById(
+            created.collectionId,
+            created.id,
+            "ja",
+          );
+
+          expect(found).toEqual({
+            ...created,
+            published: null,
+            version: 1,
+            updatedAt: created.createdAt,
+            updatedBy: created.createdBy,
+            publishedAt: null,
+            revisedAt: null,
+          });
+          expect(found?.createdAt.equals(created.createdAt)).toBe(true);
+        });
+
+        it("ない ID・ほかのコレクション・中身のないロケールなら null を返す", async () => {
+          const { contents } = opened.repositories;
+          const { id, collectionId } = newContent();
+          await contents.insert(newContent());
+
+          expect(
+            await contents.findById(collectionId, newContent(2).id, "ja"),
+          ).toBeNull();
+          expect(
+            await contents.findById(otherCollection().id, id, "ja"),
+          ).toBeNull();
+          expect(await contents.findById(collectionId, id, "en")).toBeNull();
+        });
+
+        it("同じコレクションに同じスラッグでは作れず、slug_taken を返す。ほかのコレクションなら作れる", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent(1));
+
+          expect(
+            await contents.insert(newContent(2, { slug: "post-1" })),
+          ).toEqual({ ok: false, error: { code: "slug_taken" } });
+          expect(
+            await contents.insert(
+              newContent(3, {
+                slug: "post-1",
+                collectionId: otherCollection().id,
+              }),
+            ),
+          ).toMatchObject({ ok: true });
+          expect(await countContents()).toBe(2);
+        });
+
+        it("スラッグのないコンテンツ（オブジェクト形式）は 1 件だけ作れ、2 件目は content_exists を返す", async () => {
+          const { contents } = opened.repositories;
+          const object = { collectionId: otherCollection().id, slug: null };
+          expect(await contents.insert(newContent(1, object))).toMatchObject({
+            ok: true,
+          });
+
+          expect(await contents.insert(newContent(2, object))).toEqual({
+            ok: false,
+            error: { code: "content_exists" },
+          });
+          expect(await countContents()).toBe(1);
+        });
+
+        it("中身の画像を使用箇所として、重なりなく記録する", async () => {
+          await addMedia(1, 2, 3);
+          await opened.repositories.contents.insert(
+            newContent(1, {
+              draft: {
+                cover: { mediaId: mediaId(2), alt: "表紙" },
+                icon: { mediaId: mediaId(1), alt: "" },
+                again: { mediaId: mediaId(2), alt: "" },
+              },
+            }),
+          );
+
+          expect(await usages()).toEqual([
+            { content_id: newContent().id, media_id: mediaId(1) },
+            { content_id: newContent().id, media_id: mediaId(2) },
+          ]);
+        });
+
+        // D1 は 1 つの文のパラメータが 100 個までなので、フィールドの上限（100 個）まで画像があっても分けて書けることを確かめる
+        it("画像が 100 枚あっても作れる", async () => {
+          const numbers = Array.from({ length: 100 }, (_, index) => index + 1);
+          await addMedia(...numbers);
+          const draft = Object.fromEntries(
+            numbers.map((n) => [`f${n}`, { mediaId: mediaId(n), alt: "" }]),
+          );
+
+          expect(
+            await opened.repositories.contents.insert(newContent(1, { draft })),
+          ).toMatchObject({ ok: true });
+          expect(await usages()).toHaveLength(100);
+        });
+
+        it("メディア一覧にない画像があれば、その ID と media_not_found を返し、何も残さない", async () => {
+          await addMedia(1);
+          const result = await opened.repositories.contents.insert(
+            newContent(1, {
+              draft: {
+                cover: { mediaId: mediaId(1), alt: "" },
+                icon: { mediaId: mediaId(2), alt: "" },
+              },
+            }),
+          );
+
+          expect(result).toEqual({
+            ok: false,
+            error: {
+              code: "media_not_found",
+              details: { mediaIds: [mediaId(2)] },
+            },
+          });
+          expect(await countContents()).toBe(0);
+          expect(await usages()).toEqual([]);
+        });
+
+        it("コレクションが消されていれば not_found を返す", async () => {
+          const { contents, collections } = opened.repositories;
+          await collections.delete(collection().id);
+
+          expect(await contents.insert(newContent())).toEqual({
+            ok: false,
+            error: { code: "not_found" },
+          });
+        });
+
+        it("いない編集者で作ろうとしたときは、予想できる失敗にせず例外にする", async () => {
+          expect(
+            await rejection(
+              opened.repositories.contents.insert(
+                newContent(1, { createdBy: "nobody" }),
+              ),
+            ),
+          ).toMatch(/FOREIGN KEY constraint failed/);
+        });
+      });
+
+      describe("一覧", () => {
+        beforeEach(async () => {
+          const { contents } = opened.repositories;
+          for (const n of [2, 1, 3]) await contents.insert(newContent(n));
+          await contents.insert(
+            newContent(4, { collectionId: otherCollection().id }),
+          );
+        });
+
+        it("コレクションの中のものだけを、1 件の取得と同じ形で返す", async () => {
+          const { contents } = opened.repositories;
+          const { collectionId, id } = newContent(1);
+          const page = await contents.list({
+            collectionId,
+            locale: "ja",
+            orderBy: "createdAt",
+            direction: "asc",
+            limit: 1,
+            offset: 0,
+          });
+
+          expect(page).toEqual({
+            contents: [await contents.findById(collectionId, id, "ja")],
+            totalCount: 3,
+          });
+        });
+
+        it("作成日時の昇順・降順に並べる", async () => {
+          expect((await listContents()).slugs).toEqual([
+            "post-1",
+            "post-2",
+            "post-3",
+          ]);
+          expect((await listContents({ direction: "desc" })).slugs).toEqual([
+            "post-3",
+            "post-2",
+            "post-1",
+          ]);
+        });
+
+        it("ページに分けても、総件数は全体の数を返す", async () => {
+          expect(await listContents({ limit: 2, offset: 2 })).toEqual({
+            slugs: ["post-3"],
+            totalCount: 3,
+          });
+          expect(await listContents({ limit: 2, offset: 4 })).toEqual({
+            slugs: [],
+            totalCount: 3,
+          });
+        });
+
+        it("中身のないロケールでは空になる", async () => {
+          expect(await listContents({ locale: "en" })).toEqual({
+            slugs: [],
+            totalCount: 0,
+          });
+        });
+
+        it.each(["updatedAt", "publishedAt", "revisedAt"] as const)(
+          "%s で並べ、同じ日時（公開していないものどうし）は ID の順にする",
+          async (orderBy) => {
+            await publish(1, "2026-12-26T00:00:00.000Z");
+            const slugs = (await listContents({ orderBy, direction: "desc" }))
+              .slugs;
+            expect(slugs).toEqual(["post-1", "post-3", "post-2"]);
+          },
+        );
+
+        it("状態で絞り込み、総件数も絞り込んだ数になる", async () => {
+          await publish(1, "2026-12-26T00:00:00.000Z");
+          await publish(2, "2026-12-26T00:00:00.000Z", true);
+
+          expect(await listContents({ status: "published" })).toEqual({
+            slugs: ["post-1"],
+            totalCount: 1,
+          });
+          expect(
+            await listContents({ status: "published_with_draft" }),
+          ).toEqual({
+            slugs: ["post-2"],
+            totalCount: 1,
+          });
+          expect(await listContents({ status: "draft" })).toEqual({
+            slugs: ["post-3"],
+            totalCount: 1,
+          });
+        });
+      });
+
+      it("消すと中身と使用箇所も消え、メディアとほかのコンテンツは残る。ないものを消しても失敗しない", async () => {
+        const { contents } = opened.repositories;
+        await addMedia(1);
+        const { id, collectionId } = newContent(1);
+        await contents.insert(
+          newContent(1, {
+            draft: { cover: { mediaId: mediaId(1), alt: "" } },
+          }),
+        );
+        await contents.insert(newContent(2));
+
+        await contents.delete(id);
+        await contents.delete(id);
+
+        expect(await contents.findById(collectionId, id, "ja")).toBeNull();
+        expect(await usages()).toEqual([]);
+        expect(
+          await opened.query("SELECT content_id FROM content_locales"),
+        ).toEqual([{ content_id: newContent(2).id }]);
+        expect(await opened.query("SELECT id FROM media")).toHaveLength(1);
       });
     });
   });

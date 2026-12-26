@@ -8,6 +8,7 @@ const MAX_CAUSE_DEPTH = 10;
 
 /**
  * `column`（`collections.name` のようにテーブル名を付けて書く）の一意制約の違反なら true を返す。
+ * 複数の列の制約は、メッセージと同じ順に `, ` で並べて書く（`contents.collection_id, contents.slug`）。
  * SQLite のメッセージは `UNIQUE constraint failed: collections.name` の形で、D1 と libSQL ではその前後に文字列が付く
  */
 export function isUniqueViolation(error: unknown, column: string): boolean {

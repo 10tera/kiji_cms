@@ -14,6 +14,7 @@ async function open() {
       db,
       batch: (queries) => db.batch(queries),
     }),
+    query: (statement: string) => db.all(sql.raw(statement)),
     close,
   };
 }
@@ -46,6 +47,36 @@ describe("collections: DB の中身が壊れているとき（libSQL）", () => 
         await expect(repositories.collections.list()).rejects.toThrow(
           /フィールド定義が壊れています/,
         );
+      } finally {
+        close();
+      }
+    },
+  );
+});
+
+describe("contents: DB の中身が壊れているとき（libSQL）", () => {
+  it.each(["draft_data", "published_data"])(
+    "%s に知らない形の値があれば、検証していない値を返さずに例外にする",
+    async (column) => {
+      const { query, repositories, close } = await open();
+      try {
+        const now = "2026-12-24T00:00:00.000Z";
+        await query(
+          `INSERT INTO editors (id, auth_id, email, role, created_at) VALUES ('e1', 'auth-1', 'a@example.com', 'admin', '${now}')`,
+        );
+        await query(
+          `INSERT INTO collections (id, name, label, kind, fields, created_at, updated_at) VALUES ('c1', 'blogs', 'ブログ', 'list', '[]', '${now}', '${now}')`,
+        );
+        await query(
+          `INSERT INTO contents (id, collection_id, slug, created_at, created_by) VALUES ('a1', 'c1', 'first', '${now}', 'e1')`,
+        );
+        await query(
+          `INSERT INTO content_locales (content_id, locale, ${column}, updated_at, updated_by, published_at, revised_at) VALUES ('a1', 'ja', '{"title":["a"]}', '${now}', 'e1', '${now}', '${now}')`,
+        );
+
+        await expect(
+          repositories.contents.findById("c1", "a1", "ja"),
+        ).rejects.toThrow(/コンテンツの中身が壊れています: a1（ja）/);
       } finally {
         close();
       }
