@@ -370,6 +370,293 @@ describe("/api/collections/:collection/contents", () => {
     expect("contents" in body && body.contents[0]?.draft).toEqual(draft);
   });
 
+  /** 題名だけを入れたコンテンツを作り、保存・公開・非公開を呼べるようにする */
+  async function openWithContent(data: Record<string, unknown> = {}) {
+    const result = await open();
+    const created = await result.create({
+      slug: "first",
+      data: { title: "最初", ...data },
+    });
+    const param = { ...blogsParam, id: created.id };
+    const byId = result.contents[":id"];
+    return {
+      ...result,
+      created,
+      save: (json: { version: number; data: Record<string, unknown> }) =>
+        byId.draft.$put({ param, json }),
+      publish: (json: { version: number; data?: Record<string, unknown> }) =>
+        byId.publish.$post({ param, json }),
+      unpublish: (json: { version: number }) =>
+        byId.unpublish.$post({ param, json }),
+      get: async () => (await byId.$get({ param })).json(),
+    };
+  }
+
+  const empty = { count: null, pinned: null, cover: null };
+
+  describe("PUT /:id/draft", () => {
+    it("下書き全体を置き換え、版を進めて返す。省いた項目は、真偽値も含めて値なしになる", async () => {
+      const { created, get, save } = await openWithContent({ count: 1 });
+
+      const res = await save({ version: 1, data: { title: "直した" } });
+
+      expect(res.status).toBe(200);
+      const saved = await res.json();
+      expect(saved).toEqual({
+        ...created,
+        draft: { ...empty, title: "直した" },
+        version: 2,
+        updatedAt: expect.any(String),
+      });
+      expect(saved).not.toMatchObject({ updatedAt: created.updatedAt });
+      expect(await get()).toEqual(saved);
+    });
+
+    it("公開中のものを保存すると、公開中の中身は変わらず、下書きに入る", async () => {
+      const { publish, save } = await openWithContent();
+      await publish({ version: 1 });
+
+      const res = await save({ version: 2, data: { title: "編集中" } });
+
+      expect(await res.json()).toMatchObject({
+        status: "published_with_draft",
+        draft: { title: "編集中" },
+        published: { title: "最初" },
+        version: 3,
+      });
+    });
+
+    it("必須の値がなくても保存できるが、型が違う値と定義にない項目は 422 にして、何も変えない", async () => {
+      const { get, save } = await openWithContent();
+      expect((await save({ version: 1, data: {} })).status).toBe(200);
+      const before = await get();
+
+      const res = await save({ version: 2, data: { title: 1, titel: "a" } });
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "validation_failed",
+          details: { issues: [{ path: ["title"] }, { path: ["titel"] }] },
+        },
+      });
+      expect(await get()).toEqual(before);
+    });
+
+    it("メディア一覧にない画像があれば 422 の media_not_found にして、何も変えない", async () => {
+      const { created, get, save } = await openWithContent();
+
+      const res = await save({
+        version: 1,
+        data: { cover: { mediaId: MISSING_ID, alt: "" } },
+      });
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({
+        error: { code: "media_not_found" },
+      });
+      expect(await get()).toEqual(created);
+    });
+  });
+
+  describe("POST /:id/publish", () => {
+    it("中身を省くと、今の下書きを公開し、下書きをなくす", async () => {
+      const { publish } = await openWithContent();
+
+      const res = await publish({ version: 1 });
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body).toMatchObject({
+        status: "published",
+        draft: null,
+        published: { title: "最初", pinned: true },
+        version: 2,
+      });
+      if (!("publishedAt" in body)) throw new Error("unreachable");
+      expect(body.publishedAt).toBe(body.updatedAt);
+      expect(body.revisedAt).toBe(body.updatedAt);
+    });
+
+    it("中身を送ると、保存と公開を 1 回で行う。公開日時は変わらず、改訂日時が変わる", async () => {
+      const { publish } = await openWithContent();
+      const first = await (await publish({ version: 1 })).json();
+      if (!("publishedAt" in first)) throw new Error("unreachable");
+
+      const res = await publish({ version: 2, data: { title: "改訂" } });
+
+      const body = await res.json();
+      expect(body).toMatchObject({
+        status: "published",
+        draft: null,
+        published: { ...empty, title: "改訂" },
+        version: 3,
+        publishedAt: first.publishedAt,
+      });
+      expect(body).not.toMatchObject({ revisedAt: first.revisedAt });
+    });
+
+    it.each([
+      ["必須の値がない", {}],
+      ["文字数の上限を超える", { title: "長すぎる題名" }],
+      ["定義にない項目がある", { title: "題名", titel: "a" }],
+    ])(
+      "送った中身が条件に合わなければ（%s）422 にし、下書きも保存しない",
+      async (_label, data) => {
+        const { created, get, publish } = await openWithContent();
+
+        const res = await publish({ version: 1, data });
+
+        expect(res.status).toBe(422);
+        expect(await res.json()).toMatchObject({
+          error: { code: "validation_failed" },
+        });
+        expect(await get()).toEqual(created);
+      },
+    );
+
+    it("中身を省いたときも、今の下書きが条件に合わなければ 422 にする", async () => {
+      const { publish, save } = await openWithContent();
+      await save({ version: 1, data: {} });
+
+      const res = await publish({ version: 2 });
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({
+        error: { details: { issues: [{ path: ["title"] }] } },
+      });
+    });
+
+    it("消したフィールドの値が残った下書きも、その値を除いて公開できる", async () => {
+      const { adapters, collections, created, publish } = await openWithContent(
+        { count: 1 },
+      );
+      await collections[":collection"].$patch({
+        param: blogsParam,
+        json: {
+          version: 1,
+          fields: [{ ...field, id: "title", type: "text" }],
+        },
+      });
+
+      const res = await publish({ version: 1 });
+
+      expect(res.status).toBe(200);
+      const collection =
+        await adapters.repositories.collections.findByName("blogs");
+      const stored = await adapters.repositories.contents.findById(
+        collection?.id ?? "",
+        created.id,
+        "ja",
+      );
+      expect(stored?.published).toEqual({ title: "最初" });
+    });
+
+    it("中身を省いたのに下書きがなければ、409 の no_draft にする", async () => {
+      const { get, publish } = await openWithContent();
+      await publish({ version: 1 });
+      const before = await get();
+
+      const res = await publish({ version: 2 });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: { code: "no_draft" } });
+      expect(await get()).toEqual(before);
+    });
+  });
+
+  describe("POST /:id/unpublish", () => {
+    it("公開中の中身を下書きに戻す", async () => {
+      const { publish, unpublish } = await openWithContent();
+      await publish({ version: 1 });
+
+      const res = await unpublish({ version: 2 });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        status: "draft",
+        draft: { title: "最初" },
+        published: null,
+        version: 3,
+      });
+    });
+
+    it("編集中の下書きがあれば、下書きを残す", async () => {
+      const { publish, save, unpublish } = await openWithContent();
+      await publish({ version: 1 });
+      await save({ version: 2, data: { title: "編集中" } });
+
+      const res = await unpublish({ version: 3 });
+
+      expect(await res.json()).toMatchObject({
+        status: "draft",
+        draft: { title: "編集中" },
+        published: null,
+      });
+    });
+
+    it("公開していなければ 409 の not_published にする", async () => {
+      const { created, get, unpublish } = await openWithContent();
+
+      const res = await unpublish({ version: 1 });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        error: { code: "not_published" },
+      });
+      expect(await get()).toEqual(created);
+    });
+  });
+
+  it("保存・公開・非公開は、読んだときの版が古ければ 409 の version_conflict にし、何も変えない", async () => {
+    const { get, publish, save, unpublish } = await openWithContent();
+    await save({ version: 1, data: { title: "先の人" } });
+    const before = await get();
+
+    const responses = [
+      await save({ version: 1, data: { title: "後の人" } }),
+      await publish({ version: 1 }),
+      await publish({ version: 1, data: { title: "後の人" } }),
+      await unpublish({ version: 1 }),
+    ];
+
+    for (const res of responses) {
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        error: { code: "version_conflict" },
+      });
+    }
+    expect(await get()).toEqual(before);
+  });
+
+  it.each([
+    ["PUT", "draft", { version: 1 }],
+    ["PUT", "draft", { data: {} }],
+    ["POST", "publish", {}],
+    ["POST", "publish", { version: 1, data: null }],
+    ["POST", "unpublish", { version: "1" }],
+    ["POST", "unpublish", { version: 1, data: {} }],
+  ])(
+    "%s /:id/%s は、本文の形が正しくなければ（%j）400 の invalid_request にする",
+    async (method, action, body) => {
+      const { app, created } = await openWithContent();
+
+      const res = await app.request(
+        `/api/collections/blogs/contents/${created.id}/${action}`,
+        {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: { code: "invalid_request" },
+      });
+    },
+  );
+
   describe("DELETE", () => {
     it("204 を返し、取れなくなる。もう一度消すと 404 になる", async () => {
       const { contents, create } = await open();
@@ -405,6 +692,18 @@ describe("/api/collections/:collection/contents", () => {
       await contents.$post({ param: missing, json: { data: {} } }),
       await contents[":id"].$get({ param: { ...blogsParam, id: MISSING_ID } }),
       await contents[":id"].$delete({ param: { ...missing, id: MISSING_ID } }),
+      await contents[":id"].draft.$put({
+        param: { ...blogsParam, id: MISSING_ID },
+        json: { version: 1, data: {} },
+      }),
+      await contents[":id"].publish.$post({
+        param: { ...blogsParam, id: MISSING_ID },
+        json: { version: 1 },
+      }),
+      await contents[":id"].unpublish.$post({
+        param: { ...blogsParam, id: MISSING_ID },
+        json: { version: 1 },
+      }),
     ];
     for (const res of responses) {
       expect(res.status).toBe(404);
