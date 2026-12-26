@@ -7,6 +7,7 @@ import {
 import {
   deleteMedia,
   getMedia,
+  getMediaFile,
   listMedia,
   uploadMedia,
 } from "@kiji/core/admin";
@@ -56,6 +57,29 @@ export const mediaRoutes = new Hono<AdminEnv>()
     }
     const { usages, usageCount } = result.value;
     return c.json({ ...toMediaJson(result.value), usages, usageCount }, 200);
+  })
+  // 管理画面の `<img>` が読む。画面は公開 API のホスト名を知らないので、管理 API からも返す（ADR 0028）
+  .get("/:id/file", async (c) => {
+    const result = await getMediaFile(
+      c.get("adapters"),
+      c.get("editor"),
+      c.req.param("id"),
+    );
+    if (!result.ok) {
+      return serviceErrorResponse(c, result.error, {
+        ...forbiddenError,
+        ...notFoundError,
+      });
+    }
+    const { body, contentType, size } = result.value;
+    return c.body(body, 200, {
+      "Content-Type": contentType,
+      "Content-Length": String(size),
+      // 削除した画像やログアウトしたあとの画像を、ブラウザに残さない（2026-12-26 に人間が決定）
+      "Cache-Control": "private, no-store",
+      // アップロードで確かめるのは先頭のバイトだけなので、ブラウザに中身から HTML などと推測させない
+      "X-Content-Type-Options": "nosniff",
+    });
   })
   .delete("/:id", async (c) => {
     const result = await deleteMedia(

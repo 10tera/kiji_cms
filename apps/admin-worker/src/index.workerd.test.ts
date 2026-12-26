@@ -63,7 +63,7 @@ describe("admin-worker (workerd)", () => {
   // 先頭のバイトを確かめるために分けたストリームでも、長さが分かったまま R2 に渡る（長さが分からないと R2 が拒否する）
   // ことは、本物の workerd でしか確かめられない。1 回で届く小さい本文と、何回かに分かれて届く大きい本文の両方で見る
   it.each([100, 3_000_000])(
-    "%i バイトの画像をアップロードすると、R2 と D1 に残る",
+    "%i バイトの画像をアップロードすると、R2 と D1 に残り、管理 API から読める",
     async (size) => {
       const image = new Uint8Array(size).fill(1);
       image.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -93,6 +93,11 @@ describe("admin-worker (workerd)", () => {
       expect(new Uint8Array((await stored?.arrayBuffer()) ?? [])).toEqual(
         image,
       );
+      const file = await exports.default.fetch(
+        `http://localhost:8787/api/media/${id}/file`,
+      );
+      expect(file.headers.get("Content-Length")).toBe(String(size));
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(image);
     },
   );
 });

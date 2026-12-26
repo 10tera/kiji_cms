@@ -72,6 +72,7 @@ const guardedRoutes: {
   },
   { route: "GET /api/media" },
   { route: "GET /api/media/:id", path: "/api/media/missing" },
+  { route: "GET /api/media/:id/file", path: "/api/media/missing/file" },
   { route: "DELETE /api/media/:id", path: "/api/media/missing" },
   {
     route: "POST /api/media",

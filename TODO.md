@@ -529,7 +529,7 @@
 - [ ] 管理画面: アップロードのエラー（`file_too_large`・`unsupported_media_type`・`length_required`）の文言を `shared/lib/error-message.ts` と `messages.ts` に足す。今は「問題が起きました」になる
 - [x] 管理画面で画像を表示する URL を決める（管理 API は画像の中身も URL も返さず、管理画面は公開 API のホスト名を知らない）。API の設計なので、下の画面を作る前に ADR で提案する
   > 対応: [ADR 0028](docs/decisions/0028-admin-media-url.md)（2026-12-26 に人間が承認）
-- [ ] 管理 API: 画像のファイルを返す `GET /api/media/:id/file` を足す（[ADR 0028](docs/decisions/0028-admin-media-url.md)）
+- [x] 管理 API: 画像のファイルを返す `GET /api/media/:id/file` を足す（[ADR 0028](docs/decisions/0028-admin-media-url.md)）
 - [ ] 管理画面: メディア一覧の画面（アップロード・削除・使用箇所の表示）
 - [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
 - [x] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）

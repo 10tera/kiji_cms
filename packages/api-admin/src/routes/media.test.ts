@@ -456,11 +456,37 @@ describe("/api/media", () => {
     expect((await routes()[":id"].$delete({ param: { id } })).status).toBe(204);
   });
 
+  it("画像のファイルを、ブラウザに残させずに返す", async () => {
+    const { id } = await addMedia(1);
+
+    const res = await routes()[":id"].file.$get({ param: { id } });
+
+    expect(res.status).toBe(200);
+    expect(Object.fromEntries(res.headers)).toEqual({
+      "content-type": "image/png",
+      "content-length": String(png.byteLength),
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    });
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
+  });
+
+  it("登録があってもファイルがなければ、ファイルの取得は 404 にする", async () => {
+    const { id, key } = await addMedia(1);
+    await opened.adapters.storage.delete(key);
+
+    const res = await routes()[":id"].file.$get({ param: { id } });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+  });
+
   it("ないメディアの取得と削除は 404 にする", async () => {
     const param = { id: "missing" };
 
     for (const res of [
       await routes()[":id"].$get({ param }),
+      await routes()[":id"].file.$get({ param }),
       await routes()[":id"].$delete({ param }),
     ]) {
       expect(res.status).toBe(404);
