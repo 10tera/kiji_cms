@@ -204,3 +204,103 @@ test("一覧の取り直しが終わらなくても、続けて編集すると�
   await page.getByRole("button", { name: "「ブログ」を編集" }).click();
   await expect(page.getByLabel("名前", { exact: true })).toHaveValue("posts");
 });
+
+test("名前を入力してコレクションを削除すると、取り直しが終わらなくても一覧から消える", async ({
+  page,
+}) => {
+  const dates = {
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  };
+  const collections = [
+    {
+      id: "0194a000-0000-7000-8000-0000000000c1",
+      name: "blogs",
+      label: "ブログ",
+      kind: "list",
+      version: 1,
+      ...dates,
+    },
+    {
+      id: "0194a000-0000-7000-8000-0000000000c2",
+      name: "about",
+      label: "サイトの概要",
+      kind: "object",
+      version: 1,
+      ...dates,
+    },
+  ];
+  const deletions: string[] = [];
+  await page.route("**/api/collections", async (route) => {
+    // 削除したあとの取り直しには応答しない
+    if (deletions.length === 0) {
+      await route.fulfill({ json: { collections } });
+    }
+  });
+  await page.route("**/api/collections/blogs", async (route) => {
+    deletions.push(route.request().method());
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/collections");
+  await page.getByRole("button", { name: "「ブログ」を削除" }).click();
+
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(
+    dialog.getByText("コレクションの名前と一致しません。"),
+  ).toBeVisible();
+  expect(deletions).toEqual([]);
+  await dialog.getByRole("textbox").fill("blogs");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("row", { name: /blogs/ })).toBeHidden();
+  await expect(page.getByRole("row", { name: /about/ })).toBeVisible();
+  expect(deletions).toEqual(["DELETE"]);
+  // 押したボタンは行ごと消えるので、見出しに移す
+  await expect(
+    page.getByRole("heading", { level: 1, name: "コレクション" }),
+  ).toBeFocused();
+});
+
+test("ほかの人が先に消していたら、理由を出したまま一覧を取り直す", async ({
+  page,
+}) => {
+  let collections = [
+    {
+      id: "0194a000-0000-7000-8000-0000000000c1",
+      name: "blogs",
+      label: "ブログ",
+      kind: "list",
+      version: 1,
+      createdAt: "2026-12-24T00:00:00.000Z",
+      updatedAt: "2026-12-24T00:00:00.000Z",
+    },
+  ];
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections } }),
+  );
+  await page.route("**/api/collections/blogs", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "not_found", message: "x", details: {} } },
+    }),
+  );
+  await page.goto("/collections");
+  await page.getByRole("button", { name: "「ブログ」を削除" }).click();
+  collections = [];
+
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("textbox").fill("blogs");
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "見つかりませんでした。",
+  );
+  await expect(page.getByText("コレクションはまだありません")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "コレクション" }),
+  ).toBeFocused();
+});

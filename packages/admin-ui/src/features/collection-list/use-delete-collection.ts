@@ -1,0 +1,32 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { collectionsQueryOptions } from "@/data/collections";
+import { adminApi } from "@/shared/infrastructure/admin-api";
+import { ApiError } from "@/shared/lib/api-error";
+
+/** コレクションを中身ごと削除し、一覧から外す。引数はコレクションの名前 */
+export function useDeleteCollection() {
+  const queryClient = useQueryClient();
+  const { queryKey } = collectionsQueryOptions();
+  return useMutation({
+    mutationFn: async (name: string) => {
+      await adminApi.api.collections[":collection"].$delete({
+        param: { collection: name },
+      });
+    },
+    onSuccess: async (_, name) => {
+      // 取り直しを待つ間も、消したコレクションを操作できないように、先に一覧から外す。
+      // 進んでいる取得は古い内容で上書きしうるので、止めておく
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, (collections) =>
+        collections?.filter((collection) => collection.name !== name),
+      );
+      void queryClient.invalidateQueries({ queryKey });
+    },
+    onError: async (error) => {
+      // 一覧の内容が古かった（ほかの人が名前を変えた・消した）。失敗を見せる前に取り直しておく
+      if (error instanceof ApiError && error.code === "not_found") {
+        await queryClient.invalidateQueries({ queryKey });
+      }
+    },
+  });
+}
