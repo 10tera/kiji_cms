@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { expect, screen, userEvent, within } from "storybook/test";
 import * as v from "valibot";
 import { FieldGroup } from "./field";
 import { useAppForm } from "./form";
@@ -16,6 +17,7 @@ const articleSchema = v.object({
     v.string(),
     v.maxLength(200, "概要は 200 文字以内で入力してください"),
   ),
+  category: v.picklist(["news", "blog"]),
 });
 
 type Article = v.InferOutput<typeof articleSchema>;
@@ -49,6 +51,18 @@ function ArticleForm({ defaultValues }: { defaultValues: Article }) {
             />
           )}
         </form.AppField>
+        <form.AppField name="category">
+          {(field) => (
+            <field.SelectField
+              label="分類"
+              description="一覧の絞り込みに使います。"
+              options={[
+                { value: "news", label: "お知らせ" },
+                { value: "blog", label: "ブログ" },
+              ]}
+            />
+          )}
+        </form.AppField>
       </FieldGroup>
       <form.AppForm>
         <form.SubmitButton className="justify-self-start">
@@ -67,7 +81,7 @@ function ArticleForm({ defaultValues }: { defaultValues: Article }) {
 const meta = {
   title: "shared/ui/Form",
   component: ArticleForm,
-  args: { defaultValues: { title: "", summary: "" } },
+  args: { defaultValues: { title: "", summary: "", category: "news" } },
 } satisfies Meta<typeof ArticleForm>;
 
 export default meta;
@@ -79,5 +93,30 @@ export const Default: Story = {};
 // 値が条件を満たさないときの見た目。触ったあとにだけエラーを出すので、開いた直後はまだ出ない。
 // 欄を編集するか「保存」を押すと出る
 export const TooLong: Story = {
-  args: { defaultValues: { title: "あ".repeat(101), summary: "" } },
+  args: {
+    defaultValues: { title: "あ".repeat(101), summary: "", category: "news" },
+  },
+};
+
+// 選択の欄は、ラベルと説明が読み上げに伝わり、選んだ値が送られる
+export const SelectOption: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = canvas.getByRole("combobox", { name: "分類" });
+    await expect(select).toHaveTextContent("お知らせ");
+    await expect(select).toHaveAccessibleDescription(
+      "一覧の絞り込みに使います。",
+    );
+
+    await userEvent.type(canvas.getByLabelText("タイトル"), "年末のお知らせ");
+    await userEvent.click(select);
+    await userEvent.click(
+      await screen.findByRole("option", { name: "ブログ" }),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+
+    await expect(await canvas.findByText(/送信した値/)).toHaveTextContent(
+      '"category":"blog"',
+    );
+  },
 };

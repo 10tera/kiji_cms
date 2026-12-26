@@ -20,6 +20,11 @@ export const messages = defineMessages({
     schemaChangeRejected:
       "公開中のコンテンツと合わない変更のため、保存できませんでした。",
     forbidden: "この操作をする権限がありません。",
+    validation: {
+      required: "入力してください。",
+      maxLength: "{max} 文字以内で入力してください。",
+      invalid: "正しい値を入力してください。",
+    },
     network: "通信できませんでした。ネットワークの状態を確かめてください。",
     unknown: "問題が起きました。時間をおいてやり直してください。",
   },
