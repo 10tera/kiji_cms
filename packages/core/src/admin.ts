@@ -21,6 +21,9 @@ export {
   deleteContent,
   getContent,
   listContents,
+  publishContent,
+  saveContentDraft,
+  unpublishContent,
 } from "./application/contents";
 export type { Me } from "./application/get-me";
 export { getMe } from "./application/get-me";

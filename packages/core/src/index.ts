@@ -33,17 +33,23 @@ export type {
   ContentOrderKey,
   ContentPage,
   ContentStatus,
+  DraftInput,
   NewContent,
   NewContentInput,
+  PublishInput,
+  UnpublishInput,
 } from "./domain/content";
 export {
   contentListParamsSchema,
   contentStatus,
   contentStatuses,
+  draftInputSchema,
   newContentSchema,
   publishContent,
+  publishInputSchema,
   saveDraft,
   unpublishContent,
+  unpublishInputSchema,
 } from "./domain/content";
 export type {
   ContentData,

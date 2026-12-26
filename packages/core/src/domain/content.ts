@@ -55,18 +55,44 @@ export function contentStatus({
 }
 
 /**
+ * リクエストで受け取る中身。ここでは JSON のオブジェクトであることだけを見る。
+ * フィールド定義に沿っているかは、コレクションを引いてから `createContentDataSchema` で確かめる
+ */
+const sentDataSchema = v.custom<Readonly<Record<string, unknown>>>(
+  (data) => typeof data === "object" && data !== null && !Array.isArray(data),
+  "Content data must be an object.",
+);
+
+/** 読んだときの版（楽観ロック。ADR 0014・0015） */
+const versionSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
+
+/**
  * コンテンツを作るときの入力の検証。管理 API のリクエストと、管理画面で同じものを使う（ADR 0013）。
- * `data`（中身）がフィールド定義に沿っているかは、コレクションを引いてから `createContentDataSchema` で確かめる
  */
 export const newContentSchema = v.strictObject({
   /** 省くと自動で振る。オブジェクト形式では指定できない */
   slug: v.optional(slugSchema),
-  data: v.custom<Readonly<Record<string, unknown>>>(
-    (data) => typeof data === "object" && data !== null && !Array.isArray(data),
-    "Content data must be an object.",
-  ),
+  data: sentDataSchema,
 });
 export type NewContentInput = v.InferOutput<typeof newContentSchema>;
+
+/** 下書きを保存するときの入力の検証。`data` で下書き全体を置き換える（省いた項目は値なしになる） */
+export const draftInputSchema = v.strictObject({
+  version: versionSchema,
+  data: sentDataSchema,
+});
+export type DraftInput = v.InferOutput<typeof draftInputSchema>;
+
+/** 公開するときの入力の検証。`data` があればそれを保存して公開し、省けば今の下書きを公開する（ADR 0015 の論点 3） */
+export const publishInputSchema = v.strictObject({
+  version: versionSchema,
+  data: v.optional(sentDataSchema),
+});
+export type PublishInput = v.InferOutput<typeof publishInputSchema>;
+
+/** 非公開にするときの入力の検証 */
+export const unpublishInputSchema = v.strictObject({ version: versionSchema });
+export type UnpublishInput = v.InferOutput<typeof unpublishInputSchema>;
 
 /** 作るコンテンツ。必ず下書きとして作り（ADR 0015）、版・更新日時・更新者は作ったときの値から決まるので渡さない */
 export type NewContent = Pick<
