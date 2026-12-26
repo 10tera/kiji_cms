@@ -756,7 +756,7 @@ export const Delete: Story = {
   },
 };
 
-// 公開していなければ、非公開のボタンは出さず、サイトのことも書かない
+// 公開していなければ、非公開のボタンは出さない。開いたあとで公開されていた場合のことは伝える
 export const DeleteDraftNotFound: Story = {
   args: { actions },
   play: async ({ canvasElement, args }) => {

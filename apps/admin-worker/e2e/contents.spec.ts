@@ -693,5 +693,7 @@ test("非公開を送っている間に離れたあとで失敗したら、移�
   // ほかの人が先に更新していた
   server.contents = [{ ...saved, version: 2, published: saved.draft }];
   unpublishing.finish();
-  await expect(page.getByText("非公開にできませんでした。")).toBeVisible();
+  await expect(
+    page.getByText("非公開にできたかを確かめられませんでした。"),
+  ).toBeVisible();
 });
