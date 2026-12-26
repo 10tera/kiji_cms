@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import * as v from "valibot";
 import { collectionQueryOptions } from "@/data/collections";
-import { SchemaEditor } from "@/features/schema-editor";
+import { SchemaEditor, useSaveFields } from "@/features/schema-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
 
@@ -21,6 +21,7 @@ function Schema() {
   const text = useMessages(messages);
   const { collection: name } = Route.useParams();
   const { data, error, refetch } = useQuery(collectionQueryOptions(name));
+  const saveFields = useSaveFields();
   return (
     <div className="grid gap-4">
       <Link
@@ -33,6 +34,7 @@ function Schema() {
         collection={data}
         error={error}
         onRetry={() => void refetch()}
+        onSave={saveFields.mutateAsync}
       />
     </div>
   );

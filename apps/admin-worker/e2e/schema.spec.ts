@@ -1,0 +1,191 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// フィールドの定義の画面。管理 API の応答は差し替える（理由は collections.spec.ts）
+
+const initial = {
+  id: "0194a000-0000-7000-8000-0000000000c1",
+  name: "blogs",
+  label: "ブログ",
+  kind: "list",
+  version: 1,
+  createdAt: "2026-12-24T00:00:00.000Z",
+  updatedAt: "2026-12-24T00:00:00.000Z",
+  fields: [
+    {
+      id: "title",
+      label: "タイトル",
+      type: "text",
+      required: true,
+      description: "",
+    },
+    {
+      id: "body",
+      label: "本文",
+      type: "textarea",
+      required: false,
+      description: "",
+    },
+  ],
+};
+
+const errorBody = (code: string) => ({
+  error: { code, message: "x", details: {} },
+});
+
+/** 版を確かめて更新する、本物と同じふるまいの blogs。`server.collection` を変えると、ほかの人が更新したことになる */
+async function serveBlogs(page: Page) {
+  const server = {
+    collection: initial,
+    exists: true,
+    respondToGet: true,
+    patches: [] as (typeof initial)[],
+  };
+  await page.route("**/api/collections/blogs", async (route) => {
+    if (!server.exists) {
+      await route.fulfill({ status: 404, json: errorBody("not_found") });
+      return;
+    }
+    if (route.request().method() === "PATCH") {
+      const changes = route.request().postDataJSON();
+      server.patches.push(changes);
+      if (changes.version !== server.collection.version) {
+        await route.fulfill({
+          status: 409,
+          json: errorBody("version_conflict"),
+        });
+        return;
+      }
+      server.collection = {
+        ...server.collection,
+        ...changes,
+        version: changes.version + 1,
+      };
+      await route.fulfill({ json: server.collection });
+      return;
+    }
+    if (server.respondToGet) {
+      await route.fulfill({ json: server.collection });
+    }
+  });
+  await page.goto("/collections/blogs/schema");
+  return server;
+}
+
+test("フィールドを続けて編集すると、取り直しが終わらなくても、保存した内容と新しい版から始まる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "「タイトル」を編集" }).click();
+  server.respondToGet = false;
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("題名");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("row", { name: "題名 title テキスト 必須" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "「本文」を編集" }).click();
+  await dialog.getByLabel("説明文").fill("記事の中身");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+
+  const [title, body] = initial.fields;
+  const { id } = initial;
+  expect(server.patches).toEqual([
+    { id, version: 1, fields: [{ ...title, label: "題名" }, body] },
+    {
+      id,
+      version: 2,
+      fields: [
+        { ...title, label: "題名" },
+        { ...body, description: "記事の中身" },
+      ],
+    },
+  ]);
+});
+
+test("ほかの人が先にフィールドを変えていたら、上書きせず、開き直すと最新の内容から編集できる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "「タイトル」を編集" }).click();
+  server.collection = {
+    ...initial,
+    version: 2,
+    fields: initial.fields.map((field) => ({
+      ...field,
+      label: `${field.label}（新）`,
+    })),
+  };
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("題名");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "ほかの人が先に更新しました。",
+  );
+  // このとき画面はもう取り直してあるが、開いたままもう一度保存しても上書きしない
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect.poll(() => server.patches.length).toBe(2);
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  expect(server.collection.version).toBe(2);
+
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await page.getByRole("button", { name: "「タイトル（新）」を編集" }).click();
+  await dialog.getByLabel("表示名").fill("題名");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("row", { name: "題名 title" })).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: "本文（新） body" }),
+  ).toBeVisible();
+});
+
+test("編集している間にコレクションがなくなっていたら、見つからないと伝える", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await page.getByRole("button", { name: "「タイトル」を編集" }).click();
+  server.exists = false;
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("題名");
+  await dialog.getByRole("button", { name: "保存" }).click();
+
+  await expect(page.getByRole("alert")).toContainText(
+    "コレクションが見つかりませんでした。",
+  );
+  await expect(dialog).toBeHidden();
+});
+
+test("フィールドを保存してすぐ一覧に戻っても、コレクションを新しい版から編集できる", async ({
+  page,
+}) => {
+  const { fields: _fields, ...summary } = initial;
+  let respondToList = true;
+  await page.route("**/api/collections", async (route) => {
+    if (respondToList) {
+      await route.fulfill({ json: { collections: [summary] } });
+    }
+  });
+  const server = await serveBlogs(page);
+  const backLink = page.getByRole("link", { name: "コレクションの一覧に戻る" });
+  // 一覧をキャッシュに入れてから、定義の画面に戻る
+  await backLink.click();
+  await page.getByRole("link", { name: "「ブログ」のフィールド" }).click();
+  respondToList = false;
+
+  await page.getByRole("button", { name: "「タイトル」を編集" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("題名");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  await backLink.click();
+  await page.getByRole("button", { name: "「ブログ」を編集" }).click();
+  await dialog.getByLabel("表示名").fill("日記");
+  await dialog.getByRole("button", { name: "保存" }).click();
+
+  await expect(dialog).toBeHidden();
+  expect(server.collection).toMatchObject({ label: "日記", version: 3 });
+});

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError, NetworkError } from "@/shared/lib/api-error";
 import { SchemaEditor } from "./SchemaEditor";
@@ -41,7 +41,7 @@ const collection: CollectionDetail = {
 const meta = {
   title: "features/schema-editor/SchemaEditor",
   component: SchemaEditor,
-  args: { collection, error: null, onRetry: fn() },
+  args: { collection, error: null, onRetry: fn(), onSave: fn(async () => {}) },
 } satisfies Meta<typeof SchemaEditor>;
 
 export default meta;
@@ -65,14 +65,14 @@ export const Default: Story = {
           .map((cell) => cell.textContent),
       ),
     ).toEqual([
-      ["タイトル", "title", "テキスト", "必須"],
-      ["本文", "body", "テキストエリア", "任意"],
-      ["価格", "price", "数値", "任意"],
-      ["開催日", "eventDate", "日付", "任意"],
-      ["開場", "opensAt", "日時", "任意"],
-      ["カテゴリ", "category", "セレクト", "任意"],
-      ["上に固定", "pinned", "真偽値", "任意"],
-      ["カバー画像", "cover", "画像", "任意"],
+      ["タイトル", "title", "テキスト", "必須", "編集"],
+      ["本文", "body", "テキストエリア", "任意", "編集"],
+      ["価格", "price", "数値", "任意", "編集"],
+      ["開催日", "eventDate", "日付", "任意", "編集"],
+      ["開場", "opensAt", "日時", "任意", "編集"],
+      ["カテゴリ", "category", "セレクト", "任意", "編集"],
+      ["上に固定", "pinned", "真偽値", "任意", "編集"],
+      ["カバー画像", "cover", "画像", "任意", "編集"],
     ]);
   },
 };
@@ -129,5 +129,36 @@ export const NotFound: Story = {
       "コレクションが見つかりませんでした。",
     );
     await expect(canvas.queryByRole("table")).toBeNull();
+  },
+};
+
+// 行のボタンから、そのフィールドを編集する。閉じると、押したボタンに戻る
+export const Edit: Story = {
+  play: async ({ canvasElement, args }) => {
+    const button = within(canvasElement).getByRole("button", {
+      name: "「本文」を編集",
+    });
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("表示名"), "2");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(button).toHaveFocus();
+
+    // 途中で閉じたら入力を捨て、開き直すと今の値から始まる
+    await userEvent.click(button);
+    const reopened = within(await screen.findByRole("dialog"));
+    await expect(reopened.getByLabelText("表示名")).toHaveValue("本文");
+    await userEvent.type(reopened.getByLabelText("説明文"), "記事の中身");
+    await userEvent.click(reopened.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(args.onSave).toHaveBeenCalledExactlyOnceWith({
+      id: collection.id,
+      name: "blogs",
+      version: 1,
+      fields: collection.fields.map((field) =>
+        field.id === "body" ? { ...field, description: "記事の中身" } : field,
+      ),
+    });
   },
 };

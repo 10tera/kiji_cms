@@ -69,16 +69,20 @@ export const labelSchema = v.pipe(
   v.maxLength(MAX_LABEL_LENGTH),
 );
 
+/** 入力欄の下に出す説明文 */
+export const fieldDescriptionSchema = v.pipe(
+  v.string(),
+  v.trim(),
+  v.maxLength(MAX_DESCRIPTION_LENGTH),
+);
+
 // すべての種類に共通の項目（ADR 0011 の論点 3）
 const commonEntries = {
   id: fieldIdSchema,
   label: labelSchema,
   required: v.boolean(),
-  /** 入力欄の下に出す説明文。なければ空文字 */
-  description: v.optional(
-    v.pipe(v.string(), v.trim(), v.maxLength(MAX_DESCRIPTION_LENGTH)),
-    "",
-  ),
+  /** なければ空文字 */
+  description: v.optional(fieldDescriptionSchema, ""),
 };
 
 /** 文字数の上限。1 以上の整数。なければ上限なし */
