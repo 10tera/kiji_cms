@@ -248,10 +248,11 @@ export const media = sqliteTable(
 );
 
 /**
- * どの記事がどのメディアを使っているか（ADR 0014）。使われているメディアを削除できないようにするためと、
+ * どの記事が、どのフィールドで、どのメディアを使っているか（ADR 0014・0026）。使われているメディアを削除できないようにするためと、
  * メディアの使用箇所を見せる（`GET /api/media/:id`・削除できないときの 409 の `details`。ADR 0015）ために持つ。
  * 記事のどれかのロケールの下書きの中身か公開中の中身で使っていれば 1 組とする（ADR 0011・0018）。
- * 記事を保存するとき、この記事の組を同じ `batch` で書き直す。
+ * 記録するのは、コレクションに今あるフィールドの分だけ。記事を保存するとき、この記事の組を同じ `batch` で書き直し、
+ * フィールドを消すとき、そのフィールドの組を同じ `batch` で消す（記事の JSON には値が残る）。
  */
 export const mediaUsages = sqliteTable(
   "media_usages",
@@ -260,15 +261,23 @@ export const mediaUsages = sqliteTable(
     contentId: text("content_id")
       .notNull()
       .references(() => contents.id, { onDelete: "cascade" }),
+    // フィールドは `collections.fields` の JSON の要素なので、外部キーは張れない
+    fieldId: text("field_id").notNull(),
     // 使われているメディアは DB が消させない（ADR 0014）
     mediaId: text("media_id")
       .notNull()
       .references(() => media.id, { onDelete: "restrict" }),
   },
   (table) => [
-    primaryKey({ columns: [table.contentId, table.mediaId] }),
-    // 主キーは `content_id` が先頭なので、メディアから使用箇所を引くとき（一覧・削除のときの RESTRICT の確認）のために別に持つ
-    index("media_usages_media_id_idx").on(table.mediaId),
+    // 1 つのフィールドでも、下書きと公開中や、ロケールごとで違う画像を使えるので、`media_id` も含める
+    primaryKey({ columns: [table.contentId, table.fieldId, table.mediaId] }),
+    // 主キーは `content_id` が先頭なので、メディアから使用箇所を引くとき（一覧・削除のときの RESTRICT の確認）のために別に持つ。
+    // 記事単位で数えるときにインデックスだけで済むように、`content_id` も入れる
+    index("media_usages_media_id_content_id_idx").on(
+      table.mediaId,
+      table.contentId,
+    ),
+    check("media_usages_field_id_check", sql`${table.fieldId} <> ''`),
   ],
 );
 

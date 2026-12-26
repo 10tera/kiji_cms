@@ -2,6 +2,7 @@ import * as schema from "@kiji/db/schema";
 // DB の制約のテストを、Miniflare のローカルの D1 で流す（libSQL では packages/db/src/constraints.test.ts）。
 // D1 と libSQL で同じテストが通ることで、制約やトリガーの挙動の差を見つける（ADR 0019）
 import {
+  describeMediaUsageFieldMigration,
   describeSchemaConstraints,
   TABLES_IN_DELETE_ORDER,
 } from "@kiji/db/testing/constraints";
@@ -10,7 +11,7 @@ import { env } from "cloudflare:workers";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 
-describeSchemaConstraints("D1", async () => {
+async function open() {
   // 当て済みのマイグレーションは d1_migrations に記録されて飛ばされるので、毎回呼んでよい
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   // テストごとのストレージの分離に頼らず、行のない状態から始める
@@ -20,6 +21,16 @@ describeSchemaConstraints("D1", async () => {
     ),
   );
   return { db: drizzle(env.DB, { schema }) };
+}
+
+describeSchemaConstraints("D1", open);
+
+describeMediaUsageFieldMigration("D1", open, (prefix) => {
+  const migration = env.TEST_MIGRATIONS.find(({ name }) =>
+    name.startsWith(prefix),
+  );
+  if (!migration) throw new Error(`${prefix} のマイグレーションがない`);
+  return migration.queries;
 });
 
 describe("制約のテストの準備（D1）", () => {

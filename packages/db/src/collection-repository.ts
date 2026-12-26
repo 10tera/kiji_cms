@@ -7,10 +7,11 @@ import {
   storedFieldsSchema,
 } from "@kiji/core";
 import type { CollectionRepository } from "@kiji/core/admin";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import * as v from "valibot";
+import { selectCurrentFieldIds } from "./current-field-ids";
 import type { Database } from "./database";
-import { collections } from "./schema";
+import { collections, contents, mediaUsages } from "./schema";
 import { isUniqueViolation } from "./unique-violation";
 import { isVersionConflictError } from "./version-conflict";
 
@@ -19,9 +20,10 @@ const NAME_COLUMN = "collections.name";
 const retiredFieldIdsSchema = v.array(v.string());
 
 /** コレクションのリポジトリの Drizzle による実装（ADR 0011・0013・0014） */
-export function createCollectionRepository({
-  db,
-}: Database): CollectionRepository {
+export function createCollectionRepository(
+  database: Database,
+): CollectionRepository {
+  const { db } = database;
   return {
     async list() {
       // id は UUID v7 で作った時刻の順に並ぶので、作った日時が同じものも作った順になる
@@ -68,7 +70,7 @@ export function createCollectionRepository({
       try {
         // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
         // 競合と「消されていた」を見分けられない。版は「読んだ版 + 1」にし、食い違いはトリガーが弾く（ADR 0014）
-        const row = await db
+        const update = db
           .update(collections)
           .set({
             name: changes.name,
@@ -79,8 +81,10 @@ export function createCollectionRepository({
             updatedAt: formatInstant(changes.updatedAt),
           })
           .where(eq(collections.id, id))
-          .returning()
-          .get();
+          .returning();
+        const [[row]] = changes.deletesFields
+          ? await database.batch([update, deleteUsagesOfMissingFields(id)])
+          : [await update];
         return row ? ok(toCollection(row)) : err({ code: "not_found" });
       } catch (error) {
         if (isVersionConflictError(error)) {
@@ -98,6 +102,30 @@ export function createCollectionRepository({
       await db.delete(collections).where(eq(collections.id, id));
     },
   };
+
+  /**
+   * コレクションの全記事から、今の定義にないフィールドの画像の使用箇所を消す文（ADR 0026）。`batch` の中で、定義の更新の
+   * あとに置く。記事の JSON は読まず、書き換えもしない
+   */
+  function deleteUsagesOfMissingFields(collectionId: string) {
+    return db
+      .delete(mediaUsages)
+      .where(
+        and(
+          inArray(
+            mediaUsages.contentId,
+            db
+              .select({ id: contents.id })
+              .from(contents)
+              .where(eq(contents.collectionId, collectionId)),
+          ),
+          notInArray(
+            mediaUsages.fieldId,
+            sql`(${selectCurrentFieldIds(sql`${collectionId}`)})`,
+          ),
+        ),
+      );
+  }
 }
 
 function toCollection(row: typeof collections.$inferSelect): Collection {

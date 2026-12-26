@@ -29,6 +29,13 @@
       "when": 1798281542005,
       "tag": "0003_add_retired_field_ids",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798291428751,
+      "tag": "0004_add_media_usage_field_id",
+      "breakpoints": true
     }
   ]
 }

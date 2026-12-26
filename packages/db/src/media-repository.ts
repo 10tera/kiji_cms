@@ -8,7 +8,7 @@ import {
   parseInstant,
 } from "@kiji/core";
 import type { MediaRepository } from "@kiji/core/admin";
-import { asc, count, desc, eq } from "drizzle-orm";
+import { asc, count, countDistinct, desc, eq, inArray } from "drizzle-orm";
 import type { Database } from "./database";
 import { isForeignKeyViolation } from "./foreign-key-violation";
 import { collections, contents, media, mediaUsages } from "./schema";
@@ -25,14 +25,22 @@ export function createMediaRepository(database: Database): MediaRepository {
           slug: contents.slug,
           collection: { name: collections.name, label: collections.label },
         })
-        .from(mediaUsages)
-        .innerJoin(contents, eq(contents.id, mediaUsages.contentId))
+        .from(contents)
         .innerJoin(collections, eq(collections.id, contents.collectionId))
-        .where(eq(mediaUsages.mediaId, id))
+        // 1 件の記事が複数のフィールドで使っていても、記事単位で 1 件にする（ADR 0026）
+        .where(
+          inArray(
+            contents.id,
+            db
+              .select({ id: mediaUsages.contentId })
+              .from(mediaUsages)
+              .where(eq(mediaUsages.mediaId, id)),
+          ),
+        )
         .orderBy(asc(collections.name), asc(contents.id))
         .limit(MAX_LISTED_USAGES),
       db
-        .select({ value: count() })
+        .select({ value: countDistinct(mediaUsages.contentId) })
         .from(mediaUsages)
         .where(eq(mediaUsages.mediaId, id)),
     ]);

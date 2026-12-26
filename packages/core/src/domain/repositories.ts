@@ -86,10 +86,10 @@ export interface ContentRepository {
     locale: string,
   ): Promise<Content | null>;
   /**
-   * 下書きとして作り、使っている画像を `media_usages` に記録する。失敗したら何も残らない。
+   * 下書きとして作り、今あるフィールドで使っている画像を `media_usages` に記録する（ADR 0026）。失敗したら何も残らない。
    * - 同じコレクションに同じスラッグがあれば `slug_taken`
    * - スラッグなし（オブジェクト形式）で、すでに 1 件あれば `content_exists`
-   * - 中身の画像がメディア一覧になければ `media_not_found`（`details.mediaIds` に、ないものの ID）
+   * - 今あるフィールドの画像がメディア一覧になければ `media_not_found`（`details.mediaIds` に、ないものの ID）
    * - コレクションが消されていれば `not_found`
    */
   insert(
@@ -107,7 +107,7 @@ export interface ContentRepository {
    * 同じ `batch` で `media_usages` を入れ直すので、失敗したらどちらも変わらない。
    * - 読んだあとで、ほかの人が先に更新していれば `version_conflict`
    * - 読んだあとで消されていれば `not_found`
-   * - 中身の画像がメディア一覧になければ `media_not_found`（`details.mediaIds` に、ないものの ID）
+   * - 今あるフィールドの画像がメディア一覧になければ `media_not_found`（`details.mediaIds` に、ないものの ID）
    */
   update(
     id: string,

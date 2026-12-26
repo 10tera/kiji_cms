@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   collectionDeletionSchema,
   collectionUpdateSchema,
+  findDeletedFieldIds,
   findFieldTypeChanges,
   findRetiredFieldIds,
   newCollectionSchema,
-  retireFieldIds,
 } from "./collection";
 import type { Field } from "./field";
 
@@ -123,26 +123,22 @@ describe("findRetiredFieldIds", () => {
   });
 });
 
-describe("retireFieldIds", () => {
-  const current = {
-    fields: [field("title", "text"), field("body", "textarea")],
-    retiredFieldIds: ["old"],
-  };
+describe("findDeletedFieldIds", () => {
+  const current = [field("title", "text"), field("body", "textarea")];
 
-  it("今回なくなったフィールドの ID を、前からの記録に足す", () => {
-    expect(retireFieldIds(current, [field("title", "text")])).toEqual([
-      "old",
+  it("なくなったフィールドの ID を返す", () => {
+    expect(findDeletedFieldIds(current, [field("title", "text")])).toEqual([
       "body",
     ]);
   });
 
-  it("並べ替え・追加・設定の変更では増えない", () => {
+  it("並べ替え・追加・設定の変更では空になる", () => {
     expect(
-      retireFieldIds(current, [
+      findDeletedFieldIds(current, [
         field("day", "date"),
         field("body", "textarea"),
         { ...field("title", "text"), label: "題名" },
       ]),
-    ).toEqual(["old"]);
+    ).toEqual([]);
   });
 });
