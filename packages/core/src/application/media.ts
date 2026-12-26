@@ -1,4 +1,4 @@
-import type { Clock, Storage } from "../domain/adapters";
+import type { Clock, Storage, StoredObject } from "../domain/adapters";
 import type { Editor } from "../domain/editor";
 import {
   detectImageType,
@@ -51,6 +51,20 @@ export async function getMedia(
     return err({ code: "not_found" });
   }
   return ok({ ...media, ...(await repositories.media.listUsages(id)) });
+}
+
+/** 画像のファイルを読む。登録があってもファイルがなければ `not_found` にする（ADR 0028） */
+export async function getMediaFile(
+  { repositories, storage }: { repositories: Repositories; storage: Storage },
+  editor: Editor,
+  id: string,
+): Promise<Result<StoredObject, ServiceError<"forbidden" | "not_found">>> {
+  if (!can(editor, "media:read")) {
+    return err({ code: "forbidden" });
+  }
+  const media = await repositories.media.findById(id);
+  const file = media && (await storage.get(media.key));
+  return file ? ok(file) : err({ code: "not_found" });
 }
 
 /** 消す。使われていれば消さずに `media_in_use`（`details` に使用箇所）を返す */

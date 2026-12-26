@@ -35,6 +35,7 @@ export type { MediaDetail } from "./application/media";
 export {
   deleteMedia,
   getMedia,
+  getMediaFile,
   listMedia,
   uploadMedia,
 } from "./application/media";
