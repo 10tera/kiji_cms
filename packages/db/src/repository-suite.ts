@@ -3,6 +3,7 @@
 // - libSQL: packages/db/src/repositories.test.ts
 // - D1: packages/adapter-cloudflare/src/repositories.workerd.test.ts
 import type {
+  ApiKey,
   Collection,
   ContentChanges,
   ContentListQuery,
@@ -77,6 +78,20 @@ function editor(overrides: Partial<Editor> = {}): Editor {
     ...overrides,
   };
 }
+
+/** `n` 番目の API キー */
+function apiKey(n: number, createdAt = T1): ApiKey {
+  return {
+    id: `0194a000-0000-7000-8000-0000000000b${n}`,
+    name: "本番サイト用",
+    keyPrefix: `kiji_aaaaaaa${n}`,
+    createdAt,
+    revokedAt: null,
+  };
+}
+
+/** `n` 番目の API キーのハッシュ */
+const keyHash = (n: number) => `${n}`.repeat(64);
 
 const mediaId = (n: number) =>
   `0194a000-0000-7000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -870,6 +885,56 @@ export function describeRepositories(
           await opened.query("SELECT content_id FROM content_locales"),
         ).toEqual([{ content_id: newContent(2).id }]);
         expect(await opened.query("SELECT id FROM media")).toHaveLength(1);
+      });
+    });
+
+    describe("apiKeys", () => {
+      it("入れたものを、新しい順（同じ日時なら ID の逆順）に返す", async () => {
+        const { apiKeys } = opened.repositories;
+        await apiKeys.insert(apiKey(3), keyHash(3));
+        await apiKeys.insert(apiKey(1, T2), keyHash(1));
+        await apiKeys.insert(apiKey(2), keyHash(2));
+
+        expect(await apiKeys.list()).toEqual([
+          apiKey(1, T2),
+          apiKey(3),
+          apiKey(2),
+        ]);
+      });
+
+      it("失効させると公開 API で使えなくなり、2 回目は最初の日時のまま成功する", async () => {
+        const { apiKeys } = opened.repositories;
+        const { apiKeys: publicApiKeys } = opened.publicRepositories;
+        await apiKeys.insert(apiKey(1), keyHash(1));
+        await apiKeys.insert(apiKey(2), keyHash(2));
+        expect(await publicApiKeys.isActive(keyHash(1))).toBe(true);
+
+        expect(await apiKeys.revoke(apiKey(1).id, T2)).toEqual({ ok: true });
+        expect(await apiKeys.revoke(apiKey(1).id, T3)).toEqual({ ok: true });
+
+        expect(await apiKeys.list()).toEqual([
+          apiKey(2),
+          { ...apiKey(1), revokedAt: T2 },
+        ]);
+        expect(await publicApiKeys.isActive(keyHash(1))).toBe(false);
+        expect(await publicApiKeys.isActive(keyHash(2))).toBe(true);
+      });
+
+      it("失効の時刻が発行より前（時計のずれ）でも、発行日時で失効できる", async () => {
+        const { apiKeys } = opened.repositories;
+        await apiKeys.insert(apiKey(1, T2), keyHash(1));
+
+        await apiKeys.revoke(apiKey(1).id, T1);
+
+        expect(await apiKeys.list()).toEqual([
+          { ...apiKey(1, T2), revokedAt: T2 },
+        ]);
+      });
+
+      it("ないキーの失効は not_found を返す", async () => {
+        expect(
+          await opened.repositories.apiKeys.revoke(apiKey(1).id, T2),
+        ).toEqual({ ok: false, error: { code: "not_found" } });
       });
     });
 

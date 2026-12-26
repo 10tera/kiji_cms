@@ -1,3 +1,4 @@
+import type { ApiKey } from "./api-key";
 import type { Collection, CollectionChanges } from "./collection";
 import type {
   Content,
@@ -17,10 +18,24 @@ import type { Result, ServiceError } from "./result";
  * 集約ごとのリポジトリは、それを使う機能を作るときに足していく。
  */
 export interface Repositories {
+  apiKeys: ApiKeyRepository;
   editors: EditorRepository;
   collections: CollectionRepository;
   contents: ContentRepository;
   settings: SettingsRepository;
+}
+
+/** 公開 API のキーの、管理用のリポジトリ（ADR 0014・0016） */
+export interface ApiKeyRepository {
+  /** 失効したものも含めて、新しい順に返す */
+  list(): Promise<ApiKey[]>;
+  /** 作る。キーの値は渡さず、ハッシュだけを渡す */
+  insert(apiKey: ApiKey, keyHash: string): Promise<void>;
+  /** 失効日時を入れる。すでに失効していれば変えない。なければ `not_found` */
+  revoke(
+    id: string,
+    revokedAt: Temporal.Instant,
+  ): Promise<Result<void, ServiceError<"not_found">>>;
 }
 
 /** コレクションのリポジトリ（ADR 0011・0013・0014） */

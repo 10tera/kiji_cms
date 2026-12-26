@@ -3,12 +3,15 @@
 // ドメインのモデルとルールは `@kiji/core` から使う。
 export type { Adapters } from "./domain/adapters";
 export type {
+  ApiKeyRepository,
   CollectionRepository,
   ContentRepository,
   EditorRepository,
   Repositories,
   SettingsRepository,
 } from "./domain/repositories";
+export type { IssuedApiKey } from "./application/api-keys";
+export { issueApiKey, listApiKeys, revokeApiKey } from "./application/api-keys";
 export {
   createCollection,
   deleteCollection,

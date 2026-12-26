@@ -1,3 +1,5 @@
+import * as v from "valibot";
+import { labelSchema } from "./field";
 import { toRandomText } from "./random-text";
 
 // 公開 API のキー（ADR 0011 の論点 9、ADR 0016 の論点 4）。コードに紛れ込んだときに見つけやすいように、決まった文字列で始める
@@ -6,6 +8,25 @@ const API_KEY_MARK = "kiji_";
 const RANDOM_LENGTH = 40;
 // 一覧でどのキーかを見分けるために残す、印のあとの文字数。DB の CHECK 制約は 4〜8 文字。残りの 32 文字（160 ビット）は残さない
 const PREFIX_RANDOM_LENGTH = 8;
+
+/** 発行した API キー 1 つ。値もハッシュも持たない（値は発行したときに一度だけ見せる。ADR 0011） */
+export interface ApiKey {
+  /** UUID v7（ADR 0014） */
+  readonly id: string;
+  /** 一覧で用途を見分けるための名前（「本番サイト用」など）。重なってもよい */
+  readonly name: string;
+  /** 値の先頭の数文字 */
+  readonly keyPrefix: string;
+  readonly createdAt: Temporal.Instant;
+  /** 失効した日時。有効なら null */
+  readonly revokedAt: Temporal.Instant | null;
+}
+
+/** API キーを発行するときの入力の検証。管理 API のリクエストと、管理画面のフォームで同じものを使う */
+export const newApiKeySchema = v.strictObject({ name: labelSchema });
+
+/** API キーを発行するときの入力（検証を通ったもの） */
+export type NewApiKey = v.InferOutput<typeof newApiKeySchema>;
 
 /** 新しい API キーの値を作る。`random` はテストで値を固定するためのもので、普段は省く */
 export function createApiKeyValue(

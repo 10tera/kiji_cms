@@ -11,6 +11,9 @@ import {
 
 /** 権限を確かめるルート。本文が要るものは、検証を通る本文を書く（検証は権限の判定より前に行われるため） */
 const guardedRoutes: { route: string; path?: string; body?: object }[] = [
+  { route: "GET /api/api-keys" },
+  { route: "POST /api/api-keys", body: { name: "本番サイト用" } },
+  { route: "DELETE /api/api-keys/:id", path: "/api/api-keys/missing" },
   { route: "GET /api/collections" },
   {
     route: "POST /api/collections",
@@ -120,6 +123,7 @@ describe("管理 API の権限", () => {
         },
       });
       expect(await opened.adapters.repositories.collections.list()).toEqual([]);
+      expect(await opened.adapters.repositories.apiKeys.list()).toEqual([]);
     },
   );
 });

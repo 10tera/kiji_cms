@@ -30,6 +30,7 @@ vi.mock(import("@kiji/adapter-cloudflare"), async (importOriginal) => ({
         updateEmail: async () => {},
       },
       // 認証の配線のテストでは呼ばれない
+      apiKeys: { list: notCalled, insert: notCalled, revoke: notCalled },
       collections: {
         list: notCalled,
         findByName: notCalled,
