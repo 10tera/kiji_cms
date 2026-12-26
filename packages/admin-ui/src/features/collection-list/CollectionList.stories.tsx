@@ -33,6 +33,7 @@ const meta = {
     error: null,
     onRetry: fn(),
     onUpdate: fn(async () => {}),
+    onDelete: fn(async () => {}),
   },
 } satisfies Meta<typeof CollectionList>;
 
@@ -125,5 +126,34 @@ export const Edit: Story = {
       name: "about",
       changes: { version: 3, name: "about-us" },
     });
+  },
+};
+
+// 行のボタンから、その行のコレクションを削除する。やめると、入力を捨てて、押したボタンに戻る
+export const Delete: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole("button", {
+      name: "「サイトの概要」を削除",
+    });
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.type(dialog.getByRole("textbox"), "about");
+    await userEvent.click(dialog.getByRole("button", { name: "キャンセル" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(button).toHaveFocus();
+    await expect(args.onDelete).not.toHaveBeenCalled();
+
+    await userEvent.click(button);
+    const reopened = within(await screen.findByRole("alertdialog"));
+    await expect(reopened.getByRole("textbox")).toHaveValue("");
+    await userEvent.type(reopened.getByRole("textbox"), "about");
+    await userEvent.click(reopened.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(args.onDelete).toHaveBeenCalledExactlyOnceWith("about");
+    // 押したボタンは行ごと消えるので、見出しに移す
+    await expect(
+      canvas.getByRole("heading", { name: "コレクション" }),
+    ).toHaveFocus();
   },
 };

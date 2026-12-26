@@ -108,7 +108,7 @@ function EditCollectionForm({
             code === "version_conflict"
               ? text.edit.versionConflict
               : code === "not_found"
-                ? text.edit.notFound
+                ? text.notFound
                 : errorMessage(error),
           );
         }
