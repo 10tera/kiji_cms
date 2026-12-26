@@ -4,7 +4,7 @@ import { TABLES_IN_DELETE_ORDER } from "@kiji/db/testing/constraints";
 import { describeRepositories } from "@kiji/db/testing/repositories";
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { createD1Repositories } from "./database";
+import { createD1PublicRepositories, createD1Repositories } from "./database";
 
 describeRepositories("D1", async () => {
   // 当て済みのマイグレーションは d1_migrations に記録されて飛ばされるので、毎回呼んでよい
@@ -17,6 +17,7 @@ describeRepositories("D1", async () => {
   );
   return {
     repositories: createD1Repositories(env.DB),
+    publicRepositories: createD1PublicRepositories(env.DB),
     query: async (statement) => (await env.DB.prepare(statement).all()).results,
   };
 });

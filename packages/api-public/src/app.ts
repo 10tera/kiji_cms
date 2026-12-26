@@ -1,5 +1,6 @@
-import type { PublicAdapters } from "@kiji/core/public";
+import { type PublicAdapters, verifyApiKey } from "@kiji/core/public";
 import { Hono } from "hono";
+import { errorResponse } from "./error-response";
 
 export interface PublicEnv {
   Variables: {
@@ -16,7 +17,8 @@ const ALLOW_HEADER = READ_METHODS.join(", ");
  * 公開 API の Hono アプリを作る。アダプタは Worker のエントリポイントでリクエストごとに組み立てて渡す（ADR 0007）。
  * 公開 API 用のホスト（api.<domain>）の `/v1/*` で動かす（docs/architecture.md「全体構成」）。
  *
- * API キーの検証は、API キーのテーブルと受け取り方を決めてから足す（Phase 1「公開 API」）。
+ * すべてのリクエストに API キーを求める（ADR 0016）。ルートがないパスも、キーがなければ 404 ではなく 401 になる。
+ * 画像（`/v1/media/:key`）はキーを求めないので、作るときに認証のミドルウェアより前にルートを置く。
  */
 export function createPublicApp(adapters: PublicAdapters) {
   const app = new Hono<PublicEnv>().basePath("/v1");
@@ -29,7 +31,27 @@ export function createPublicApp(adapters: PublicAdapters) {
     return next();
   });
 
+  app.use(async (c, next) => {
+    const value = readBearerToken(c.req.header("Authorization"));
+    if (value === null || !(await verifyApiKey(adapters, value))) {
+      // キーがない・違う・失効したを、応答で区別しない（キーが実在したかを教えないため）
+      c.header("WWW-Authenticate", "Bearer");
+      return errorResponse(
+        c,
+        401,
+        "unauthenticated",
+        "A valid API key is required.",
+      );
+    }
+    return next();
+  });
+
   return app;
 }
 
 export type PublicApp = ReturnType<typeof createPublicApp>;
+
+/** `Authorization: Bearer <キー>` のキーを取り出す。方式の名前は大文字と小文字を区別しない（RFC 9110） */
+function readBearerToken(header: string | undefined): string | null {
+  return header?.match(/^Bearer +(\S+)$/i)?.[1] ?? null;
+}

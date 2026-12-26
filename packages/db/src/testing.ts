@@ -1,6 +1,13 @@
 // テスト用の DB（ADR 0012・0019）。Node 上のテストで、メモリ上の libSQL に本番と同じマイグレーションを当てて使う。
 // 本番のコード（Worker の入口など）からは import しない。@libsql/client は devDependencies に置いている。
 import { fileURLToPath } from "node:url";
+import {
+  apiKeyPrefix,
+  createApiKeyValue,
+  createUuidV7,
+  formatInstant,
+  hashApiKey,
+} from "@kiji/core";
 import { createClient } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
@@ -28,4 +35,22 @@ export async function createTestDatabase(): Promise<{
   await client.execute("PRAGMA foreign_keys = ON");
   await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
   return { db, close: () => client.close() };
+}
+
+/** 公開 API のテストのために API キーを入れ、キーの値を返す。`revokedAt` を渡すと、失効したキーにする */
+export async function insertTestApiKey(
+  db: TestDatabase,
+  createdAt: Temporal.Instant,
+  revokedAt?: Temporal.Instant,
+): Promise<string> {
+  const value = createApiKeyValue();
+  await db.insert(schema.apiKeys).values({
+    id: createUuidV7(createdAt),
+    name: "テスト用",
+    keyHash: await hashApiKey(value),
+    keyPrefix: apiKeyPrefix(value),
+    createdAt: formatInstant(createdAt),
+    revokedAt: revokedAt && formatInstant(revokedAt),
+  });
+  return value;
 }

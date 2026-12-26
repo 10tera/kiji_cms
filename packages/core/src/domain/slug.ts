@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { toRandomText } from "./random-text";
 
 // 公開 API の URL（`/v1/:collection/:slug`）にそのまま入るので、大文字や記号を許さない（ADR 0010）
 const SLUG_PATTERN = /^[a-z0-9_-]+$/;
@@ -11,8 +12,6 @@ export const slugSchema = v.pipe(
   v.regex(SLUG_PATTERN),
 );
 
-// 読み間違えやすい文字（0 と o、1 と l）を除いた 32 文字。1 バイトの下位 5 ビットで選ぶと偏りがない
-const RANDOM_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 // 60 ビット分あるので、同じコレクションの中で重なることはまずない（重なっても DB の一意制約で弾かれる）
 const RANDOM_SLUG_LENGTH = 12;
 
@@ -27,7 +26,5 @@ export function createRandomSlug(
       `乱数は ${RANDOM_SLUG_LENGTH} バイト渡す: ${random.length}`,
     );
   }
-  return Array.from(random, (byte) =>
-    RANDOM_ALPHABET.charAt(byte % RANDOM_ALPHABET.length),
-  ).join("");
+  return toRandomText(random);
 }

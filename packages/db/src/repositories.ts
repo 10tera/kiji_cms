@@ -4,6 +4,7 @@ import { createCollectionRepository } from "./collection-repository";
 import { createContentRepository } from "./content-repository";
 import type { Database } from "./database";
 import { createEditorRepository } from "./editor-repository";
+import { createPublicApiKeyRepository } from "./public-api-key-repository";
 import { createSettingsRepository } from "./settings-repository";
 
 /**
@@ -25,7 +26,7 @@ export function createRepositories(database: Database): Repositories {
  * 管理用の束を渡し回さないのは、型を絞っても実行時には書き込みのメソッドが残るため
  */
 export function createPublicRepositories(
-  _database: Database,
+  database: Database,
 ): PublicRepositories {
-  return {};
+  return { apiKeys: createPublicApiKeyRepository(database) };
 }

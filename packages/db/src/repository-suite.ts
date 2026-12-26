@@ -11,12 +11,15 @@ import type {
   NewContent,
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
+import type { PublicRepositories } from "@kiji/core/public";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rejection } from "./constraint-suite";
 
 /** 開いたリポジトリの束。`close` は、使い終わったら閉じる必要がある DB（libSQL）だけが持つ */
 export interface OpenedTestRepositories {
   repositories: Repositories;
+  /** 公開 API 用の、読み取りだけの束。同じ DB を読む */
+  publicRepositories: PublicRepositories;
   /** リポジトリがまだないもの（メディアなど）を用意したり、書いた結果を確かめたりするための生の SQL */
   query: (statement: string) => Promise<unknown[]>;
   close?: () => void;
@@ -867,6 +870,27 @@ export function describeRepositories(
           await opened.query("SELECT content_id FROM content_locales"),
         ).toEqual([{ content_id: newContent(2).id }]);
         expect(await opened.query("SELECT id FROM media")).toHaveLength(1);
+      });
+    });
+
+    describe("公開用の apiKeys", () => {
+      const activeHash = "a".repeat(64);
+      const revokedHash = "b".repeat(64);
+
+      beforeEach(async () => {
+        await opened.query(
+          `INSERT INTO api_keys (id, name, key_hash, key_prefix, created_at, revoked_at) VALUES ('k1', '有効', '${activeHash}', 'kiji_aaaa', '2026-12-24T00:00:00.000Z', NULL), ('k2', '失効', '${revokedHash}', 'kiji_bbbb', '2026-12-24T00:00:00.000Z', '2026-12-25T00:00:00.000Z')`,
+        );
+      });
+
+      it.each([
+        ["有効なキー", activeHash, true],
+        ["失効したキー", revokedHash, false],
+        ["ないキー", "c".repeat(64), false],
+      ])("%s を見分ける", async (_label, hash, expected) => {
+        expect(await opened.publicRepositories.apiKeys.isActive(hash)).toBe(
+          expected,
+        );
       });
     });
 

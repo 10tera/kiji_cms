@@ -21,9 +21,9 @@ async function fetchWorker(url: string, init?: RequestInit) {
 }
 
 describe("public-worker", () => {
-  it("GET でも未定義のパスは 404 を返す", async () => {
+  it("API キーがなければ 401 を返す", async () => {
     const response = await fetchWorker("https://api.example.com/v1/posts");
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(401);
   });
 
   it("書き込みのメソッドは 405 を返す（公開 API は読み取り専用）", async () => {

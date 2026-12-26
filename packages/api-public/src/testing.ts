@@ -3,7 +3,7 @@
 // 本番のコードからは import しない（scripts/check-boundaries.sh で確かめる）。型は tsconfig.node.json で確かめる。
 // テスト用のコードなので、@kiji/core/public のほかのパッケージ（@kiji/core・@kiji/db）も import してよい。
 // Drizzle は db パッケージの中でだけ使う（ADR 0013）ので、DB そのものは返さない。公開 API には書き込みの経路がないので、
-// 記事などの行を入れる補助は、公開 API のテストを書くときに @kiji/db/testing に置く
+// 行を入れる補助は @kiji/db/testing に置き、ここから呼ぶ
 import {
   createMemoryStorage,
   fixedClock,
@@ -16,7 +16,7 @@ import {
   readOnlyStorage,
 } from "@kiji/core/public";
 import { createPublicRepositories } from "@kiji/db";
-import { createTestDatabase } from "@kiji/db/testing";
+import { createTestDatabase, insertTestApiKey } from "@kiji/db/testing";
 import { createPublicApp, type PublicApp } from "./app";
 
 /** 既定の現在時刻（公開予約の記事が公開済みかどうかの判定に使う） */
@@ -31,6 +31,10 @@ export interface TestPublicApp {
    * テストでメディアを置くときはこちらに `put` する
    */
   storage: Storage;
+  /** 有効な API キーを付けて GET する */
+  get: (path: string) => Promise<Response>;
+  /** API キーを足して値を返す。`revokedAt` を渡すと、失効したキーにする */
+  insertApiKey: (revokedAt?: Temporal.Instant) => Promise<string>;
   /** DB を閉じる。テストの終わり（afterEach）で呼ぶ */
   close: () => void;
 }
@@ -56,5 +60,16 @@ export async function createTestPublicApp(
     clock: fixedClock(TEST_NOW),
     ...overrides,
   };
-  return { app: createPublicApp(adapters), adapters, storage, close };
+  const app = createPublicApp(adapters);
+  const insertApiKey = (revokedAt?: Temporal.Instant) =>
+    insertTestApiKey(db, TEST_NOW, revokedAt);
+  const headers = { Authorization: `Bearer ${await insertApiKey()}` };
+  return {
+    app,
+    adapters,
+    storage,
+    get: async (path) => app.request(path, { headers }),
+    insertApiKey,
+    close,
+  };
 }
