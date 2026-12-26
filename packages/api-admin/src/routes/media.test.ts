@@ -1,5 +1,6 @@
+import { testClient } from "hono/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTestAdminApp, type TestAdminApp } from "../testing";
+import { createTestAdminApp, TEST_NOW, type TestAdminApp } from "../testing";
 
 const MAX_SIZE = 10 * 1024 * 1024;
 const PNG_HEAD = "\x89PNG\r\n\x1a\n";
@@ -8,6 +9,8 @@ const bytes = (text: string) =>
   Uint8Array.from(text, (char) => char.charCodeAt(0));
 
 const png = bytes(`${PNG_HEAD}${"x".repeat(100)}`);
+
+const mediaId = (n: number) => `0194a000-0000-7000-8000-00000000000${n}`;
 
 describe("POST /api/media", () => {
   let opened: TestAdminApp;
@@ -282,5 +285,197 @@ describe("POST /api/media", () => {
 
     expect((await upload()).status).toBe(500);
     expect(String(log.mock.calls[0]?.[0])).toContain(put.mock.calls[0]?.[0]);
+  });
+});
+
+describe("/api/media", () => {
+  let opened: TestAdminApp;
+
+  beforeEach(async () => {
+    opened = await createTestAdminApp();
+    // 編集者を登録しておく（メディアの created_by が参照する）
+    await opened.app.request("/api/me");
+  });
+
+  afterEach(() => {
+    opened.close();
+  });
+
+  const routes = () => testClient(opened.app).api.media;
+
+  /** `n` 番目のメディア。大きいほど新しい */
+  async function addMedia(n: number) {
+    const { repositories, storage } = opened.adapters;
+    const editor = await repositories.editors.findByAuthId("test-editor");
+    const media = {
+      id: mediaId(n),
+      key: `k${n}.png`,
+      filename: `写真${n}.png`,
+      contentType: "image/png",
+      size: png.byteLength,
+      width: 1200,
+      height: 630,
+      createdBy: editor?.id ?? "",
+    };
+    const createdAt = TEST_NOW.add({ seconds: n });
+    await repositories.media.insert({ ...media, createdAt });
+    await storage.put(media.key, png.buffer, { contentType: "image/png" });
+    return { ...media, createdAt: `2026-12-24T00:00:0${n}.000Z` };
+  }
+
+  /** メディアを使う記事を、API を通して作る */
+  async function useMedia(id: string) {
+    const { collections } = testClient(opened.app).api;
+    const created = await collections.$post({
+      json: {
+        name: "blogs",
+        label: "ブログ",
+        kind: "list",
+        fields: [
+          { id: "cover", label: "画像", type: "image", required: false },
+        ],
+      },
+    });
+    if (!created.ok)
+      throw new Error(`コレクションの作成に失敗: ${created.status}`);
+    const { id: collectionId } = await created.json();
+    const content = await collections[":collection"].contents.$post({
+      param: { collection: "blogs" },
+      json: {
+        collectionId,
+        slug: "hello",
+        data: { cover: { mediaId: id, alt: "" } },
+      },
+    });
+    if (!content.ok) throw new Error(`記事の作成に失敗: ${content.status}`);
+    const usage = {
+      contentId: (await content.json()).id,
+      slug: "hello",
+      collection: { name: "blogs", label: "ブログ" },
+    };
+    return { usages: [usage], usageCount: 1 };
+  }
+
+  const fileExists = async (key: string) =>
+    (await opened.adapters.storage.get(key)) !== null;
+
+  it("一覧は新しい順で、ページ分けと総件数が付く", async () => {
+    const first = await addMedia(1);
+    const second = await addMedia(2);
+    const third = await addMedia(3);
+
+    const all = await routes().$get({ query: {} });
+    expect(all.status).toBe(200);
+    expect(await all.json()).toEqual({
+      media: [third, second, first],
+      totalCount: 3,
+      page: 1,
+      limit: 20,
+    });
+    const next = await routes().$get({ query: { page: "2", limit: "2" } });
+    expect(await next.json()).toEqual({
+      media: [first],
+      totalCount: 3,
+      page: 2,
+      limit: 2,
+    });
+  });
+
+  it("一覧の limit が 100 を超えたら 400 にする", async () => {
+    const res = await routes().$get({ query: { limit: "101" } });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: { code: "invalid_request" },
+    });
+  });
+
+  it("1 件の取得は、使用箇所と総件数も返す", async () => {
+    const used = await addMedia(1);
+    const unused = await addMedia(2);
+    const usage = await useMedia(used.id);
+
+    const res = await routes()[":id"].$get({ param: { id: used.id } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...used, ...usage });
+    const other = await routes()[":id"].$get({ param: { id: unused.id } });
+    expect(await other.json()).toEqual({
+      ...unused,
+      usages: [],
+      usageCount: 0,
+    });
+  });
+
+  it("使われていなければ、登録もファイルも消して 204 にする", async () => {
+    const { id, key } = await addMedia(1);
+    const other = await addMedia(2);
+
+    const res = await routes()[":id"].$delete({ param: { id } });
+
+    expect(res.status).toBe(204);
+    expect((await routes()[":id"].$get({ param: { id } })).status).toBe(404);
+    expect(await fileExists(key)).toBe(false);
+    expect(await fileExists(other.key)).toBe(true);
+  });
+
+  it("使われていれば 409 で使用箇所を返し、登録もファイルも残す", async () => {
+    const { id, key } = await addMedia(1);
+    const usage = await useMedia(id);
+
+    const res = await routes()[":id"].$delete({ param: { id } });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "media_in_use",
+        message: "The media is in use.",
+        details: usage,
+      },
+    });
+    expect((await routes()[":id"].$get({ param: { id } })).status).toBe(200);
+    expect(await fileExists(key)).toBe(true);
+  });
+
+  it("ないメディアの取得と削除は 404 にする", async () => {
+    const param = { id: "missing" };
+
+    for (const res of [
+      await routes()[":id"].$get({ param }),
+      await routes()[":id"].$delete({ param }),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+    }
+  });
+
+  it("DB から消せなければ、ファイルを消さずに 500 にする", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { id, key } = await addMedia(1);
+    vi.spyOn(opened.adapters.repositories.media, "delete").mockRejectedValue(
+      new Error("D1 の障害"),
+    );
+
+    const res = await routes()[":id"].$delete({ param: { id } });
+
+    expect(res.status).toBe(500);
+    expect(await fileExists(key)).toBe(true);
+    expect((await routes()[":id"].$get({ param: { id } })).status).toBe(200);
+    expect(String(log.mock.calls[0]?.[0])).toContain("消さないこと");
+  });
+
+  it("ファイルを消せなければ 500 にし、残ったファイルのキーをログに残す", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { id, key } = await addMedia(1);
+    vi.spyOn(opened.adapters.storage, "delete").mockRejectedValue(
+      new Error("R2 の障害"),
+    );
+
+    const res = await routes()[":id"].$delete({ param: { id } });
+
+    expect(res.status).toBe(500);
+    expect(String(log.mock.calls[0]?.[0])).toContain(
+      `ファイルを消せなかった: ${key}`,
+    );
+    expect((await routes()[":id"].$get({ param: { id } })).status).toBe(404);
   });
 });

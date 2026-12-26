@@ -1,8 +1,9 @@
 import {
   err,
   formatInstant,
+  MAX_LISTED_USAGES,
   type Media,
-  type MediaUsage,
+  type MediaUsages,
   ok,
   parseInstant,
 } from "@kiji/core";
@@ -16,18 +17,26 @@ import { collections, contents, media, mediaUsages } from "./schema";
 export function createMediaRepository(database: Database): MediaRepository {
   const { db } = database;
 
-  async function listUsages(id: string): Promise<MediaUsage[]> {
-    return db
-      .select({
-        contentId: contents.id,
-        slug: contents.slug,
-        collection: { name: collections.name, label: collections.label },
-      })
-      .from(mediaUsages)
-      .innerJoin(contents, eq(contents.id, mediaUsages.contentId))
-      .innerJoin(collections, eq(collections.id, contents.collectionId))
-      .where(eq(mediaUsages.mediaId, id))
-      .orderBy(asc(collections.name), asc(contents.id));
+  async function listUsages(id: string): Promise<MediaUsages> {
+    const [usages, totals] = await database.batch([
+      db
+        .select({
+          contentId: contents.id,
+          slug: contents.slug,
+          collection: { name: collections.name, label: collections.label },
+        })
+        .from(mediaUsages)
+        .innerJoin(contents, eq(contents.id, mediaUsages.contentId))
+        .innerJoin(collections, eq(collections.id, contents.collectionId))
+        .where(eq(mediaUsages.mediaId, id))
+        .orderBy(asc(collections.name), asc(contents.id))
+        .limit(MAX_LISTED_USAGES),
+      db
+        .select({ value: count() })
+        .from(mediaUsages)
+        .where(eq(mediaUsages.mediaId, id)),
+    ]);
+    return { usages, usageCount: totals[0]?.value ?? 0 };
   }
 
   return {
@@ -71,7 +80,7 @@ export function createMediaRepository(database: Database): MediaRepository {
         if (isForeignKeyViolation(error)) {
           return err({
             code: "media_in_use",
-            details: { usages: await listUsages(id) },
+            details: await listUsages(id),
           });
         }
         throw error;

@@ -56,5 +56,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0023](0023-shadcn-ui-style-and-font.md) | shadcn/ui のスタイルとフォント、テーマの CSS の持ち方 | 承認 |
 | [0024](0024-cn-package.md) | クラス名をまとめる関数（`cn` パッケージか、`clsx` と `tailwind-merge` か） | 承認 |
 | [0025](0025-editor-registration.md) | 編集者の登録と、認証の結果と編集者の型の分け方 | 承認 |
+| [0026](0026-media-usage-fields.md) | 画像の使用箇所を、今あるフィールドの分だけ数える（`media_usages` の `field_id`） | 提案 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

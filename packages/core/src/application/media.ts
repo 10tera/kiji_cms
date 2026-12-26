@@ -9,7 +9,10 @@ import {
   createMediaKey,
   MAX_MEDIA_SIZE,
   type Media,
+  type MediaListParams,
+  type MediaPage,
   type MediaUploadParams,
+  type MediaUsages,
 } from "../domain/media";
 import { can } from "../domain/permissions";
 import type { Repositories } from "../domain/repositories";
@@ -17,6 +20,74 @@ import { err, ok, type Result, type ServiceError } from "../domain/result";
 import { createUuidV7 } from "../domain/uuid-v7";
 
 // メディアの管理用のサービス（ADR 0011・0015）。どの操作も最初に `can()` を呼び、許されていなければ `forbidden` を返す（ADR 0020）
+
+/** メディア 1 件と、使っているコンテンツ */
+export interface MediaDetail extends Media, MediaUsages {}
+
+/** 新しい順の 1 ページ分と、総件数 */
+export async function listMedia(
+  { repositories }: { repositories: Repositories },
+  editor: Editor,
+  { page, limit }: MediaListParams,
+): Promise<Result<MediaPage, ServiceError<"forbidden">>> {
+  if (!can(editor, "media:read")) {
+    return err({ code: "forbidden" });
+  }
+  return ok(
+    await repositories.media.list({ limit, offset: (page - 1) * limit }),
+  );
+}
+
+export async function getMedia(
+  { repositories }: { repositories: Repositories },
+  editor: Editor,
+  id: string,
+): Promise<Result<MediaDetail, ServiceError<"forbidden" | "not_found">>> {
+  if (!can(editor, "media:read")) {
+    return err({ code: "forbidden" });
+  }
+  const media = await repositories.media.findById(id);
+  if (!media) {
+    return err({ code: "not_found" });
+  }
+  return ok({ ...media, ...(await repositories.media.listUsages(id)) });
+}
+
+/** 消す。使われていれば消さずに `media_in_use`（`details` に使用箇所）を返す */
+export async function deleteMedia(
+  { repositories, storage }: { repositories: Repositories; storage: Storage },
+  editor: Editor,
+  id: string,
+): Promise<
+  Result<void, ServiceError<"forbidden" | "not_found" | "media_in_use">>
+> {
+  if (!can(editor, "media:delete")) {
+    return err({ code: "forbidden" });
+  }
+  // 途中で失敗しても、どのファイルかが分かるように、先にキーを引いておく
+  const media = await repositories.media.findById(id);
+  if (!media) {
+    return err({ code: "not_found" });
+  }
+  // 使われているかは DB が判定するので、DB から先に消す。ファイルから消すと、使われている画像の中身を失う
+  const deleted = await repositories.media.delete(id).catch((error) => {
+    // 応答だけが失われて、登録は消えていることもある
+    throw new Error(
+      `メディアの削除に失敗した。登録（${id}）が残っていれば、ファイルは使われているので消さないこと: ${media.key}`,
+      { cause: error },
+    );
+  });
+  if (!deleted.ok) {
+    return deleted;
+  }
+  await storage.delete(media.key).catch((error) => {
+    throw new Error(
+      `メディアの登録は消したが、ファイルを消せなかった: ${media.key}`,
+      { cause: error },
+    );
+  });
+  return ok(undefined);
+}
 
 /** 送られてきたファイル。`body` は長さが `size` のストリーム（R2 は長さの分からないストリームを拒否する） */
 export interface UploadedFile {

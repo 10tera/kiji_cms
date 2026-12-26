@@ -10,7 +10,7 @@ import type {
   PublishedContentPage,
 } from "./content";
 import type { Editor } from "./editor";
-import type { Media, MediaPage, MediaUsage } from "./media";
+import type { Media, MediaPage, MediaUsages } from "./media";
 import type { Result, ServiceError } from "./result";
 
 /**
@@ -130,11 +130,11 @@ export interface MediaRepository {
   list(query: { limit: number; offset: number }): Promise<MediaPage>;
   findById(id: string): Promise<Media | null>;
   /** 使っているコンテンツ。どれかのロケールの下書きか公開中の中身で使っていれば、1 件として返す */
-  listUsages(id: string): Promise<MediaUsage[]>;
+  listUsages(id: string): Promise<MediaUsages>;
   insert(media: Media): Promise<void>;
   /**
    * 消し、消したものを返す（呼ぶ側が `key` でファイルを消せるように）。
-   * - 使われていれば消さずに `media_in_use`（`details.usages` に使用箇所。弾いた直後に使われなくなると空のことがあり、もう一度消せば消える）
+   * - 使われていれば消さずに `media_in_use`（`details` に使用箇所と総件数。弾いた直後に使われなくなると空のことがあり、もう一度消せば消える）
    * - なければ `not_found`
    */
   delete(id: string): Promise<
@@ -142,7 +142,7 @@ export interface MediaRepository {
       Media,
       | ServiceError<"not_found">
       | (ServiceError<"media_in_use"> & {
-          readonly details: { readonly usages: readonly MediaUsage[] };
+          readonly details: MediaUsages;
         })
     >
   >;

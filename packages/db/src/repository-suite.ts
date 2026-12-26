@@ -1002,6 +1002,21 @@ export function describeRepositories(
         ]);
       });
 
+      it("使用箇所は 100 件までを返し、総件数は全部を数える", async () => {
+        const { collections, contents, media } = opened.repositories;
+        await collections.insert(collection());
+        await media.insert(mediaItem(1));
+        for (let n = 1; n <= 101; n++) {
+          // oxlint-disable-next-line no-await-in-loop -- 1 つの接続に順に書く
+          await contents.insert(newContent(n, { draft: cover(1) }));
+        }
+
+        const listed = await media.listUsages(mediaId(1));
+
+        expect(listed.usages).toHaveLength(100);
+        expect(listed.usageCount).toBe(101);
+      });
+
       it("下書きや公開中の中身で使われていれば消さずに、使用箇所を返す", async () => {
         const { collections, contents, media } = opened.repositories;
         await collections.insert(collection());
@@ -1042,17 +1057,26 @@ export function describeRepositories(
           },
         ];
 
-        expect(await media.listUsages(mediaId(1))).toEqual(expected);
+        expect(await media.listUsages(mediaId(1))).toEqual({
+          usages: expected,
+          usageCount: 2,
+        });
         expect(await media.delete(mediaId(1))).toEqual({
           ok: false,
-          error: { code: "media_in_use", details: { usages: expected } },
+          error: {
+            code: "media_in_use",
+            details: { usages: expected, usageCount: 2 },
+          },
         });
         expect(await media.findById(mediaId(1))).toEqual(mediaItem(1));
 
         // 使っていたコンテンツを消せば、使われていない扱いになる（ADR 0011）
         await contents.delete(newContent(1).id);
         await contents.delete(newContent(2).id);
-        expect(await media.listUsages(mediaId(1))).toEqual([]);
+        expect(await media.listUsages(mediaId(1))).toEqual({
+          usages: [],
+          usageCount: 0,
+        });
         expect(await media.delete(mediaId(1))).toMatchObject({ ok: true });
       });
     });
