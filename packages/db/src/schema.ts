@@ -141,7 +141,7 @@ export const contentLocales = sqliteTable(
     publishedAt: text("published_at"),
     // 最後に公開した日時（「最終更新日」）
     revisedAt: text("revised_at"),
-    // 最後に保存した編集者の ID
+    // 最後に保存・公開・非公開をした編集者の ID
     updatedBy: text("updated_by")
       .notNull()
       .references(() => editors.id, { onDelete: "restrict" }),

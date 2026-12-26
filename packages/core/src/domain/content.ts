@@ -35,7 +35,7 @@ export interface Content {
   /** 楽観ロック用の版。作ったときは 1 で、保存・公開・非公開のたびに 1 ずつ増える（ADR 0014） */
   readonly version: number;
   readonly updatedAt: Temporal.Instant;
-  /** 最後に保存した編集者の ID */
+  /** 最後に保存・公開・非公開をした編集者の ID */
   readonly updatedBy: string;
   /** 初めて公開した日時。非公開にしても残る */
   readonly publishedAt: Temporal.Instant | null;
@@ -73,4 +73,77 @@ export interface ContentListQuery {
 export interface ContentPage {
   readonly contents: readonly Content[];
   readonly totalCount: number;
+}
+
+/** 保存・公開・非公開で書き換わるもの（1 つのロケールの分）。版はリポジトリが進める */
+export type ContentChanges = Pick<
+  Content,
+  | "draft"
+  | "published"
+  | "updatedAt"
+  | "updatedBy"
+  | "publishedAt"
+  | "revisedAt"
+>;
+
+/** だれがいつ操作したか */
+interface Operation {
+  readonly at: Temporal.Instant;
+  /** 編集者の ID */
+  readonly by: string;
+}
+
+// 状態の移り変わり（ADR 0011 の論点 4）。読んだコンテンツから書き込む値を決めるだけで、DB には触れない。
+// 読んだあとでほかの人が変えていれば、書くときに楽観ロックで弾かれるので、古い値をもとにした結果は保存されない
+
+/** 下書きを保存する。公開中の中身は変えないので、公開するまでサイトには出ない */
+export function saveDraft(
+  content: Content,
+  draft: ContentData,
+  { at, by }: Operation,
+): ContentChanges {
+  const { published, publishedAt, revisedAt } = content;
+  return {
+    draft,
+    published,
+    publishedAt,
+    revisedAt,
+    updatedAt: at,
+    updatedBy: by,
+  };
+}
+
+/** `data` を公開中の中身にし、下書きをなくす。公開日時は初めて公開したときのまま変えない */
+export function publishContent(
+  content: Content,
+  data: ContentData,
+  { at, by }: Operation,
+): ContentChanges {
+  return {
+    draft: null,
+    published: data,
+    publishedAt: content.publishedAt ?? at,
+    revisedAt: at,
+    updatedAt: at,
+    updatedBy: by,
+  };
+}
+
+/**
+ * 公開中の中身を下書きに戻す。公開していなければ null を返す。
+ * 編集中の下書きがあれば、新しいほうの下書きを残し、公開中だった中身は捨てる。公開日時と改訂日時は残す
+ */
+export function unpublishContent(
+  content: Content,
+  { at, by }: Operation,
+): ContentChanges | null {
+  if (content.published === null) return null;
+  return {
+    draft: content.draft ?? content.published,
+    published: null,
+    publishedAt: content.publishedAt,
+    revisedAt: content.revisedAt,
+    updatedAt: at,
+    updatedBy: by,
+  };
 }
