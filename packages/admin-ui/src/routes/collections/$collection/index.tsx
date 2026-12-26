@@ -1,3 +1,4 @@
+import { contentStatuses } from "@kiji/core";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as v from "valibot";
@@ -10,10 +11,11 @@ import { messages } from "../../-messages";
 import { requireCollectionName } from "./-params";
 
 const searchSchema = v.object({
-  // URL を手で書き換えて壊れていても、画面を出せるように 1 ページ目にする
+  // URL を手で書き換えて壊れていても、画面を出せるように 1 ページ目・絞り込みなしにする
   page: v.optional(
     v.fallback(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
   ),
+  status: v.fallback(v.optional(v.picklist(contentStatuses)), undefined),
 });
 
 export const Route = createFileRoute("/collections/$collection/")({
@@ -25,10 +27,10 @@ export const Route = createFileRoute("/collections/$collection/")({
 function Contents() {
   const text = useMessages(messages);
   const { collection: name } = Route.useParams();
-  const { page = 1 } = Route.useSearch();
+  const { page = 1, status } = Route.useSearch();
   const navigate = Route.useNavigate();
   const collection = useQuery(collectionQueryOptions(name));
-  const contents = useQuery(contentsQueryOptions(name, page));
+  const contents = useQuery(contentsQueryOptions(name, { page, status }));
   return (
     <div className="grid gap-4">
       <Link
@@ -45,7 +47,11 @@ function Contents() {
           void collection.refetch();
           void contents.refetch();
         }}
-        onPageChange={(next) => void navigate({ search: { page: next } })}
+        onPageChange={(next) =>
+          void navigate({ search: { page: next, status } })
+        }
+        status={status}
+        onStatusChange={(next) => void navigate({ search: { status: next } })}
         renderContentLink={(id, title) => (
           <Link
             to="/collections/$collection/$id"

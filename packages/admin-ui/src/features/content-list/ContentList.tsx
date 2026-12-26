@@ -1,18 +1,18 @@
+import { type ContentStatus, contentStatuses } from "@kiji/core";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentPage } from "@/data/contents";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
 import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/shared/ui/table";
-import { contentTitle } from "./content-title";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/ui/select";
+import { emptyMessage } from "./content-columns";
+import { ContentTable } from "./ContentTable";
 import { messages } from "./messages";
 
 interface ContentListProps {
@@ -24,6 +24,9 @@ interface ContentListProps {
   error: unknown;
   onRetry: () => void;
   onPageChange: (page: number) => void;
+  /** 絞り込んでいる状態。絞り込んでいなければ undefined */
+  status: ContentStatus | undefined;
+  onStatusChange: (status: ContentStatus | undefined) => void;
   /** コンテンツを開くリンク。URL を知っているルートが作る */
   renderContentLink: (id: string, title: string) => React.ReactNode;
   /** 作成の画面を開くリンク。作れないときは出さない */
@@ -37,12 +40,15 @@ export function ContentList({
   error,
   onRetry,
   onPageChange,
+  status,
+  onStatusChange,
   renderContentLink,
   createLink,
 }: ContentListProps) {
   const text = useMessages(messages);
-  // オブジェクト形式は 1 件しか作れない（ADR 0010）
-  const canCreate = collection?.kind === "list" || page?.totalCount === 0;
+  // オブジェクト形式は 1 件しか作れない（ADR 0010）。絞り込んで 0 件でも、ほかの状態のものがあるかもしれない
+  const canCreate =
+    collection?.kind === "list" || (!status && page?.totalCount === 0);
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between gap-4">
@@ -53,78 +59,87 @@ export function ContentList({
         </h1>
         {collection && canCreate && createLink}
       </div>
-      {collection && page ? (
+      {collection ? (
         <>
           <ContentTable
+            key={collection.id}
             collection={collection}
-            page={page}
+            contents={page?.contents}
+            emptyMessage={emptyMessage(
+              page?.totalCount ?? 0,
+              status && text.statuses[status],
+            )}
             renderContentLink={renderContentLink}
-          />
-          <Pages page={page} onPageChange={onPageChange} />
+            toolbar={
+              // オブジェクト形式は 1 件だけなので絞り込まない。URL で絞り込んでいたら、外せるように出す
+              (collection.kind === "list" || status) && (
+                <StatusFilter status={status} onStatusChange={onStatusChange} />
+              )
+            }
+          >
+            <Unavailable error={error} onRetry={onRetry} />
+          </ContentTable>
+          {page && <Pages page={page} onPageChange={onPageChange} />}
         </>
-      ) : error ? (
-        <div role="alert" className="grid justify-items-start gap-3">
-          <p>{errorMessage(error)}</p>
-          <Button variant="outline" onClick={onRetry}>
-            {text.retry}
-          </Button>
-        </div>
       ) : (
-        <output className="text-muted-foreground">{text.loading}</output>
+        <Unavailable error={error} onRetry={onRetry} />
       )}
     </div>
   );
 }
 
-function ContentTable({
-  collection,
-  page,
-  renderContentLink,
-}: {
-  collection: CollectionDetail;
-  page: ContentPage;
-  renderContentLink: ContentListProps["renderContentLink"];
-}) {
+/** 読み込み中か、取得に失敗したときの表示 */
+function Unavailable({
+  error,
+  onRetry,
+}: Pick<ContentListProps, "error" | "onRetry">) {
   const text = useMessages(messages);
-  const hasSlug = collection.kind === "list";
+  return error ? (
+    <div role="alert" className="grid justify-items-start gap-3">
+      <p>{errorMessage(error)}</p>
+      <Button variant="outline" onClick={onRetry}>
+        {text.retry}
+      </Button>
+    </div>
+  ) : (
+    <output className="text-muted-foreground">{text.loading}</output>
+  );
+}
+
+const ALL = "all";
+
+/** 状態での絞り込み。「公開中」には、下書きのあるものも含む（API の `status` と同じ） */
+function StatusFilter({
+  status,
+  onStatusChange,
+}: Pick<ContentListProps, "status" | "onStatusChange">) {
+  const text = useMessages(messages);
+  const options = [
+    { value: ALL, label: text.allStatuses },
+    ...contentStatuses.map((value) => ({
+      value,
+      label: text.statuses[value],
+    })),
+  ];
   return (
-    <Table>
-      {/* 見出しと同じ内容なので、画面には出さずに読み上げにだけ使う */}
-      <TableCaption className="sr-only">{text.caption}</TableCaption>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{text.columns.title}</TableHead>
-          {hasSlug && <TableHead>{text.columns.slug}</TableHead>}
-          <TableHead>{text.columns.status}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {page.contents.map((content) => (
-          <TableRow key={content.id}>
-            <TableCell className="min-w-48 font-medium wrap-anywhere whitespace-normal">
-              {renderContentLink(
-                content.id,
-                contentTitle(collection.fields, content) ?? text.untitled,
-              )}
-            </TableCell>
-            {hasSlug && (
-              <TableCell className="font-mono">{content.slug}</TableCell>
-            )}
-            <TableCell>{text.statuses[content.status]}</TableCell>
-          </TableRow>
+    <Select
+      items={options}
+      value={status ?? ALL}
+      onValueChange={(next) =>
+        onStatusChange(contentStatuses.find((value) => value === next))
+      }
+    >
+      <SelectTrigger aria-label={text.filterByStatus}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent aria-label={text.filterByStatus}>
+        {options.map(({ value, label }) => (
+          <SelectItem key={value} value={value}>
+            {label}
+          </SelectItem>
         ))}
-        {page.contents.length === 0 && (
-          <TableRow>
-            <TableCell
-              colSpan={hasSlug ? 3 : 2}
-              className="h-24 text-center text-muted-foreground"
-            >
-              {page.totalCount === 0 ? text.empty : text.emptyPage}
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-    </Table>
+      </SelectContent>
+    </Select>
   );
 }
 

@@ -1,3 +1,4 @@
+import type { ContentStatus } from "@kiji/core";
 import { queryOptions } from "@tanstack/react-query";
 import { type InferResponseType, parseResponse } from "hono/client";
 import {
@@ -24,20 +25,26 @@ export function contentListKey(collectionName: string) {
   ] as const;
 }
 
+/** 一覧のどこを取るか。`status` を省くと、すべての状態 */
+interface ContentListParams {
+  page: number;
+  status?: ContentStatus | undefined;
+}
+
 /** コンテンツの一覧の 1 ページを、更新が新しい順に取る */
 export function contentsQueryOptions(
   collectionName: string,
-  page: number,
+  { page, status }: ContentListParams,
   client: AdminApiClient = adminApi,
 ) {
   return queryOptions({
-    queryKey: [...contentListKey(collectionName), page],
+    queryKey: [...contentListKey(collectionName), { page, status }],
     queryFn: ({ signal }): Promise<ContentPage> =>
       parseResponse(
         client.api.collections[":collection"].contents.$get(
           {
             param: { collection: collectionName },
-            query: { page: String(page) },
+            query: { page: String(page), status },
           },
           { init: { signal } },
         ),
