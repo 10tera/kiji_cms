@@ -521,7 +521,9 @@
 - [x] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
-- [ ] `pnpm dev:admin` と `pnpm dev:public` を同時に動かし、管理画面で公開した記事を、動かしたままの public-worker から読めることを確かめる（2 つの workerd のプロセスが `.wrangler/state` の同じ D1 のファイルを開く。読めない・古い値が返るなら、`@cloudflare/vite-plugin` の `auxiliaryWorkers` などで 2 つの Worker を 1 つのプロセスで動かす形に切り替える）
+- [x] `pnpm dev:admin` と `pnpm dev:public` を同時に動かし、管理画面で公開した記事を、動かしたままの public-worker から読めることを確かめる（2 つの workerd のプロセスが `.wrangler/state` の同じ D1 のファイルを開く。読めない・古い値が返るなら、`@cloudflare/vite-plugin` の `auxiliaryWorkers` などで 2 つの Worker を 1 つのプロセスで動かす形に切り替える）
+  > 対応: 2 つのプロセスのままで読めることを確かめた（2026-12-26。構成は変えていない）。記事の画面がまだないので、公開は管理 API を直接呼んで行った。公開・非公開・コレクションの削除・API キーの発行と失効は、どれも直後の公開 API の応答に出た。「公開 → 読み取り」を 50 回くり返して古い値は 0 件、8 並列で一覧を読みながら 150 回公開しても、どちらも失敗しなかった。手順は README の「記事を公開して、公開 API で読む」に書いた
+  > メモ: アクセスが集中すると、両方のログに `error exporting spans to the OTLP collector … SQLITE_BUSY` が出る。開発サーバーが実行の記録を書き出すときのエラーで、記事の D1 とは別のファイル（`.wrangler/state/v3/observability`）を使う。応答には影響せず、1 秒に 1 回ほどの操作では出なかった
 
 ### デプロイ
 
