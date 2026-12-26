@@ -1,9 +1,11 @@
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { useRowDialog } from "@/shared/lib/use-row-dialog";
 import { Button } from "@/shared/ui/button";
+import { FieldError } from "@/shared/ui/field";
 import {
   Table,
   TableBody,
@@ -14,7 +16,9 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { EditFieldDialog } from "./EditFieldDialog";
+import type { MoveDirection } from "./field-edits";
 import { messages } from "./messages";
+import { useMoveField } from "./use-move-field";
 import type { SaveFieldsInput } from "./use-save-fields";
 
 interface SchemaEditorProps {
@@ -97,8 +101,15 @@ function FieldTable({
     collection: CollectionDetail;
     field: CollectionDetail["fields"][number];
   }>();
+  const { moving, status, error, clearError, move } = useMoveField(
+    collection,
+    onSave,
+  );
   return (
     <>
+      <FieldError>{error}</FieldError>
+      {/* 変わったときに読み上げられるように、入れ物は最初から置いておく */}
+      <output className="sr-only">{status}</output>
       <Table>
         {/* 見出しと同じ内容なので、画面には出さずに読み上げにだけ使う */}
         <TableCaption className="sr-only">{text.caption}</TableCaption>
@@ -112,7 +123,7 @@ function FieldTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {collection.fields.map((field) => (
+          {collection.fields.map((field, index) => (
             <TableRow key={field.id}>
               <TableCell className="font-medium">{field.label}</TableCell>
               <TableCell className="font-mono">{field.id}</TableCell>
@@ -121,13 +132,34 @@ function FieldTable({
                 {field.required ? text.required : text.optional}
               </TableCell>
               <TableCell className="text-right">
+                <MoveButton
+                  direction="up"
+                  label={field.label}
+                  atEdge={index === 0}
+                  moving={moving}
+                  onMove={() => void move(field, "up")}
+                />
+                <MoveButton
+                  direction="down"
+                  label={field.label}
+                  atEdge={index === collection.fields.length - 1}
+                  moving={moving}
+                  onMove={() => void move(field, "down")}
+                />
                 <Button
                   variant="ghost"
                   size="sm"
                   aria-label={formatMessage(text.edit.openLabel, {
                     label: field.label,
                   })}
-                  onClick={() => editDialog.openFor({ collection, field })}
+                  // 並べ替えを保存している間に開くと、古い版から編集を始めてしまう
+                  disabled={moving}
+                  focusableWhenDisabled
+                  onClick={() => {
+                    // 移動の失敗を残すと、このあとの編集が失敗したように見える
+                    clearError();
+                    editDialog.openFor({ collection, field });
+                  }}
                 >
                   {text.edit.open}
                 </Button>
@@ -157,5 +189,40 @@ function FieldTable({
         />
       )}
     </>
+  );
+}
+
+function MoveButton({
+  direction,
+  label,
+  atEdge,
+  moving,
+  onMove,
+}: {
+  direction: MoveDirection;
+  /** 動かすフィールドの表示名 */
+  label: string;
+  /** これ以上その向きに動かせないか */
+  atEdge: boolean;
+  /** どれかのフィールドを動かしている途中か */
+  moving: boolean;
+  onMove: () => void;
+}) {
+  const text = useMessages(messages);
+  const Icon = direction === "up" ? ArrowUpIcon : ArrowDownIcon;
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={formatMessage(text.move[direction], { label })}
+      disabled={atEdge || moving}
+      // 押したあとも同じボタンに留まり、キーボードで続けて動かせるようにする
+      focusableWhenDisabled
+      // 動かすたびに全部のボタンがちらつかないように、薄くするのは端のものだけにする
+      className={atEdge ? "opacity-50" : undefined}
+      onClick={onMove}
+    >
+      <Icon aria-hidden />
+    </Button>
   );
 }

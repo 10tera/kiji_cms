@@ -189,3 +189,47 @@ test("フィールドを保存してすぐ一覧に戻っても、コレクシ�
   await expect(dialog).toBeHidden();
   expect(server.collection).toMatchObject({ label: "日記", version: 3 });
 });
+
+test("フィールドを動かすとすぐ保存し、取り直しが終わらなくても続けて動かせる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  const rows = page.getByRole("row");
+  await expect(rows).toHaveCount(3);
+  server.respondToGet = false;
+
+  await page.getByRole("button", { name: "「タイトル」を下へ移動" }).click();
+  await expect(rows.nth(1)).toContainText("body");
+  await page.getByRole("button", { name: "「タイトル」を上へ移動" }).click();
+  await expect(rows.nth(1)).toContainText("title");
+
+  const [title, body] = initial.fields;
+  const { id } = initial;
+  expect(server.patches).toEqual([
+    { id, version: 1, fields: [body, title] },
+    { id, version: 2, fields: [title, body] },
+  ]);
+});
+
+test("ほかの人が先に変えていたら、動かさずに最新の並びを見せる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  await expect(page.getByRole("row")).toHaveCount(3);
+  server.collection = {
+    ...initial,
+    version: 2,
+    fields: initial.fields.map((field) => ({
+      ...field,
+      label: `${field.label}（新）`,
+    })),
+  };
+
+  await page.getByRole("button", { name: "「タイトル」を下へ移動" }).click();
+
+  await expect(page.getByRole("alert")).toContainText(
+    "ほかの人が先に更新したため、移動しませんでした。",
+  );
+  await expect(page.getByRole("row").nth(1)).toContainText("タイトル（新）");
+  expect(server.collection.version).toBe(2);
+});
