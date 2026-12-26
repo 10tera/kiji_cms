@@ -25,6 +25,8 @@ interface CollectionListProps {
   onRetry: () => void;
   /** 見出しの横に出す操作（作成のボタンなど） */
   actions?: React.ReactNode;
+  /** 行の操作の先頭に出す、ほかの画面へのリンク。URL を知っているのはルートなので、受け取って出すだけにする */
+  renderRowLinks?: (collection: CollectionSummary) => React.ReactNode;
   /** 表示名と名前の変更を保存する。失敗したら例外を投げる */
   onUpdate: (input: UpdateCollectionInput) => Promise<unknown>;
   /** 名前で指定したコレクションを中身ごと削除する。失敗したら例外を投げる */
@@ -111,8 +113,9 @@ function CollectionTable({
   collections,
   onUpdate,
   onDelete,
+  renderRowLinks,
   headingRef,
-}: Pick<CollectionListProps, "onUpdate" | "onDelete"> &
+}: Pick<CollectionListProps, "onUpdate" | "onDelete" | "renderRowLinks"> &
   HeadingRefProps & {
     collections: readonly CollectionSummary[];
   }) {
@@ -139,6 +142,7 @@ function CollectionTable({
               <TableCell className="font-mono">{collection.name}</TableCell>
               <TableCell>{text.kinds[collection.kind]}</TableCell>
               <TableCell className="text-right">
+                {renderRowLinks?.(collection)}
                 <Button
                   variant="ghost"
                   size="sm"

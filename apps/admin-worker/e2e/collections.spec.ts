@@ -304,3 +304,133 @@ test("ほかの人が先に消していたら、理由を出したまま一覧�
     page.getByRole("heading", { level: 1, name: "コレクション" }),
   ).toBeFocused();
 });
+
+test("一覧から、コレクションのフィールドの定義を開いて戻れる", async ({
+  page,
+}) => {
+  const collection = {
+    id: "0194a000-0000-7000-8000-0000000000c1",
+    name: "blogs",
+    label: "ブログ",
+    kind: "list",
+    version: 1,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  };
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections: [collection] } }),
+  );
+  await page.route("**/api/collections/blogs", (route) =>
+    route.fulfill({
+      json: {
+        ...collection,
+        fields: [
+          {
+            id: "title",
+            label: "タイトル",
+            type: "text",
+            required: true,
+            description: "",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "「ブログ」のフィールド" }).click();
+
+  await expect(page).toHaveURL(/\/collections\/blogs\/schema$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "「ブログ」のフィールド" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: "タイトル title テキスト 必須" }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "コレクションの一覧に戻る" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+});
+
+test("URL の名前がコレクション名の規則に合わなければ、API を呼ばずにページがないと伝える", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route("**/api/**", async (route) => {
+    requests.push(route.request().url());
+    await route.fulfill({ json: {} });
+  });
+  await page.goto("/collections/..%2Fme/schema");
+
+  await expect(page.getByText("ページが見つかりません")).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
+test("コレクションを消して同じ名前で作り直すと、前のフィールドは出ない", async ({
+  page,
+}) => {
+  const collection = {
+    id: "0194a000-0000-7000-8000-0000000000c1",
+    name: "blogs",
+    label: "ブログ",
+    kind: "list",
+    version: 1,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  };
+  let collections = [collection];
+  let deleted = false;
+  await page.route("**/api/collections", async (route) => {
+    if (route.request().method() === "POST") {
+      collections = [
+        { ...collection, id: "0194a000-0000-7000-8000-0000000000c2" },
+      ];
+      await route.fulfill({
+        status: 201,
+        json: { ...collections[0], fields: [] },
+      });
+      return;
+    }
+    await route.fulfill({ json: { collections } });
+  });
+  await page.route("**/api/collections/blogs", async (route) => {
+    if (route.request().method() === "DELETE") {
+      collections = [];
+      deleted = true;
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    // 作り直したあとの取得には応答せず、取れるまでの表示を確かめる
+    if (!deleted) {
+      await route.fulfill({
+        json: {
+          ...collection,
+          fields: [
+            {
+              id: "title",
+              label: "タイトル",
+              type: "text",
+              required: true,
+              description: "",
+            },
+          ],
+        },
+      });
+    }
+  });
+  await page.goto("/collections/blogs/schema");
+  await expect(page.getByRole("row", { name: /title/ })).toBeVisible();
+  await page.getByRole("link", { name: "コレクションの一覧に戻る" }).click();
+
+  await page.getByRole("button", { name: "「ブログ」を削除" }).click();
+  await page.getByRole("alertdialog").getByRole("textbox").fill("blogs");
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("コレクションはまだありません")).toBeVisible();
+  await page.getByRole("button", { name: "コレクションを作成" }).click();
+  await page.getByLabel("表示名").fill("ブログ");
+  await page.getByLabel("名前", { exact: true }).fill("blogs");
+  await page.getByRole("button", { name: "作成", exact: true }).click();
+  await page.getByRole("link", { name: "「ブログ」のフィールド" }).click();
+
+  await expect(page.getByText("読み込んでいます…")).toBeVisible();
+  await expect(page.getByRole("row", { name: /title/ })).toBeHidden();
+});

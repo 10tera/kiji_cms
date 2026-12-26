@@ -24,3 +24,29 @@ export function collectionsQueryOptions(client: AdminApiClient = adminApi) {
     },
   });
 }
+
+/** フィールド定義を含む、コレクション 1 つ */
+export type CollectionDetail = InferResponseType<
+  AdminApiClient["api"]["collections"][":collection"]["$get"],
+  200
+>;
+
+/**
+ * コレクション 1 つを、フィールド定義と一緒に取る。`name` は URL に使う名前。
+ * キーは一覧のキーから始まるので、一覧を無効にすると、こちらも無効になる
+ */
+export function collectionQueryOptions(
+  name: string,
+  client: AdminApiClient = adminApi,
+) {
+  return queryOptions({
+    queryKey: ["collections", name],
+    queryFn: ({ signal }): Promise<CollectionDetail> =>
+      parseResponse(
+        client.api.collections[":collection"].$get(
+          { param: { collection: name } },
+          { init: { signal } },
+        ),
+      ),
+  });
+}

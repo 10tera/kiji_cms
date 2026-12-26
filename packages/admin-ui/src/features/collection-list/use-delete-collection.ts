@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { collectionsQueryOptions } from "@/data/collections";
+import {
+  collectionQueryOptions,
+  collectionsQueryOptions,
+} from "@/data/collections";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { ApiError } from "@/shared/lib/api-error";
 
@@ -20,6 +23,10 @@ export function useDeleteCollection() {
       queryClient.setQueryData(queryKey, (collections) =>
         collections?.filter((collection) => collection.name !== name),
       );
+      // 同じ名前で作り直したときに、消したコレクションのフィールドを見せない
+      queryClient.removeQueries({
+        queryKey: collectionQueryOptions(name).queryKey,
+      });
       void queryClient.invalidateQueries({ queryKey });
     },
     onError: async (error) => {
