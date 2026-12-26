@@ -445,6 +445,12 @@ describe("/api/collections", () => {
         retiredFieldIds: ["title"],
         version: 2,
       });
+
+      // 別のフィールドを消すと、前の記録に足す
+      const next = await patch(2, []);
+      expect(await next.json()).toMatchObject({
+        retiredFieldIds: ["title", "day"],
+      });
     });
 
     it("フィールドを変えない更新では、消したフィールドの ID の記録を失わない", async () => {

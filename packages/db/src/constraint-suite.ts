@@ -57,8 +57,8 @@ const contentLocale = (locale = "ja", contentId = "a1", updatedBy = "e1") =>
   `INSERT INTO content_locales (content_id, locale, draft_data, updated_at, updated_by) VALUES ('${contentId}', '${locale}', '{}', '${T1}', '${updatedBy}')`;
 const media = (id = "m1", key = "k1.webp") =>
   `INSERT INTO media (id, key, filename, content_type, size, width, height, created_at, created_by) VALUES ('${id}', '${key}', 'a.webp', 'image/webp', 100, 10, 20, '${T1}', 'e1')`;
-const mediaUsage = (contentId = "a1", mediaId = "m1") =>
-  `INSERT INTO media_usages (content_id, media_id) VALUES ('${contentId}', '${mediaId}')`;
+const mediaUsage = (contentId = "a1", mediaId = "m1", fieldId = "cover") =>
+  `INSERT INTO media_usages (content_id, field_id, media_id) VALUES ('${contentId}', '${fieldId}', '${mediaId}')`;
 /** `values` は (key, filename, content_type, size, width, height) */
 const mediaWith = (values: string) =>
   `INSERT INTO media (id, key, filename, content_type, size, width, height, created_at, created_by) VALUES ('m1', ${values}, '${T1}', 'e1')`;
@@ -121,7 +121,9 @@ const saveWithUsages = (db: ConstraintTestDatabase, readVersion: number) =>
         ),
       ),
     db.delete(mediaUsages).where(eq(mediaUsages.contentId, "a1")),
-    db.insert(mediaUsages).values({ contentId: "a1", mediaId: "m2" }),
+    db
+      .insert(mediaUsages)
+      .values({ contentId: "a1", fieldId: "cover", mediaId: "m2" }),
   ]);
 
 /** a1 の ja の版・中身と、使用箇所の一覧・メディアの数 */
@@ -441,7 +443,9 @@ export function describeSchemaConstraints(
         // 版は合っているが、使用箇所の組の一意に当たる batch
         const duplicate = await db
           .batch([
-            db.insert(mediaUsages).values({ contentId: "a1", mediaId: "m1" }),
+            db
+              .insert(mediaUsages)
+              .values({ contentId: "a1", fieldId: "cover", mediaId: "m1" }),
           ])
           .catch((error: unknown) => error);
         expect(messagesOf(duplicate).join("\n")).toMatch(
@@ -551,9 +555,19 @@ export function describeSchemaConstraints(
 
     describe("media_usages", () => {
       it("組は一意", async () => {
-        const { run } = await withUsage();
+        const { run, count } = await withUsage();
         expect(await rejection(run(mediaUsage("a1", "m1")))).toMatch(
-          /UNIQUE constraint failed: media_usages\.content_id, media_usages\.media_id/,
+          /UNIQUE constraint failed: media_usages\.content_id, media_usages\.field_id, media_usages\.media_id/,
+        );
+        // 同じ記事と画像でも、フィールドが違えば別の組になる（ADR 0026）
+        await run(mediaUsage("a1", "m1", "icon"));
+        expect(await count("media_usages")).toBe(2);
+      });
+
+      it("フィールドの ID は空にできない", async () => {
+        const { run } = await withUsage();
+        expect(await rejection(run(mediaUsage("a1", "m1", "")))).toMatch(
+          /CHECK constraint failed: media_usages_field_id_check/,
         );
       });
 
@@ -751,6 +765,68 @@ export function describeSchemaConstraints(
           new RegExp(`CHECK constraint failed: ${check}`),
         );
       });
+    });
+  });
+}
+
+/** 画像のフィールドの値の JSON */
+const imageJson = (id: string) => `{"mediaId":"${id}","alt":""}`;
+
+/**
+ * 使用箇所にフィールドの ID を足すマイグレーション（0004。ADR 0026）が、前からある行を記事の JSON から正しく埋めることを確かめる。
+ * `open` は全マイグレーションを当てた行のない DB を、`migrationSql` は名前の先頭が合うマイグレーションの文を返す
+ */
+export function describeMediaUsageFieldMigration(
+  name: string,
+  open: () => Promise<OpenedConstraintTestDatabase>,
+  migrationSql: (prefix: string) => readonly string[],
+): void {
+  describe(`使用箇所にフィールドの ID を足すマイグレーション（${name}）`, () => {
+    it("今あるフィールドの分だけを、全ロケールの下書きと公開中の中身から埋める", async () => {
+      const { db, close } = await open();
+      try {
+        const run = (query: string) => db.run(sql.raw(query));
+        const statements = [
+          // 0004 を当てる前の形のテーブルに戻す
+          "DROP TABLE media_usages",
+          ...migrationSql("0000").filter((query) =>
+            /CREATE (?:TABLE|INDEX) `media_usages/.test(query),
+          ),
+          editor(),
+          collection(),
+          `UPDATE collections SET fields = '[{"id":"cover"},{"id":"icon"}]', version = 2`,
+          content(),
+          ...["m1", "m2", "m3", "m4"].map((id) => media(id, `${id}.webp`)),
+          // old は消したフィールド。icon の m1 は、ja の公開中と en の下書きで重なる
+          `INSERT INTO content_locales (content_id, locale, draft_data, published_data, updated_at, updated_by, published_at, revised_at) VALUES ('a1', 'ja', '{"title":"a","cover":${imageJson("m1")},"old":${imageJson("m4")}}', '{"cover":${imageJson("m2")},"icon":${imageJson("m1")},"old":${imageJson("m4")}}', '${T1}', 'e1', '${T1}', '${T1}')`,
+          `INSERT INTO content_locales (content_id, locale, draft_data, updated_at, updated_by) VALUES ('a1', 'en', '{"cover":${imageJson("m3")},"icon":${imageJson("m1")}}', '${T1}', 'e1')`,
+          "INSERT INTO media_usages (content_id, media_id) VALUES ('a1', 'm1'), ('a1', 'm2'), ('a1', 'm3'), ('a1', 'm4')",
+          ...migrationSql("0004"),
+        ];
+        for (const statement of statements) {
+          // oxlint-disable-next-line no-await-in-loop -- 書いた順に実行する
+          await run(statement);
+        }
+
+        const rows = await db.all<{ field_id: string; media_id: string }>(
+          sql.raw(
+            "SELECT field_id, media_id FROM media_usages WHERE content_id = 'a1' ORDER BY field_id, media_id",
+          ),
+        );
+        expect(rows.map((row) => [row.field_id, row.media_id])).toEqual([
+          ["cover", "m1"],
+          ["cover", "m2"],
+          ["cover", "m3"],
+          ["icon", "m1"],
+        ]);
+        // 作り直したあとも外部キーが効き、消したフィールドの画像だけを消せる
+        await run("DELETE FROM media WHERE id = 'm4'");
+        expect(
+          await rejection(run("DELETE FROM media WHERE id = 'm3'")),
+        ).toMatch(/FOREIGN KEY constraint failed/);
+      } finally {
+        close?.();
+      }
     });
   });
 }

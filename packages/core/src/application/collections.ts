@@ -3,10 +3,10 @@ import {
   type Collection,
   type CollectionDeletion,
   type CollectionUpdate,
+  findDeletedFieldIds,
   findFieldTypeChanges,
   findRetiredFieldIds,
   type NewCollection,
-  retireFieldIds,
 } from "../domain/collection";
 import type { Editor } from "../domain/editor";
 import { can } from "../domain/permissions";
@@ -115,13 +115,15 @@ export async function updateCollection(
   if (issues.length > 0) {
     return err({ code: "invalid_request", details: { issues } });
   }
+  const deletedFieldIds = findDeletedFieldIds(current.fields, fields);
   return repositories.collections.update(
     current.id,
     {
       name: changes.name ?? current.name,
       label: changes.label ?? current.label,
       fields,
-      retiredFieldIds: retireFieldIds(current, fields),
+      retiredFieldIds: [...current.retiredFieldIds, ...deletedFieldIds],
+      deletesFields: deletedFieldIds.length > 0,
       updatedAt: clock.now(),
     },
     version,

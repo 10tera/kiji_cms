@@ -20,6 +20,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { contentOrder } from "./content-order";
+import { selectCurrentFieldIds } from "./current-field-ids";
 import type { Database } from "./database";
 import { isForeignKeyViolation } from "./foreign-key-violation";
 import {
@@ -138,7 +139,10 @@ export function createContentRepository(database: Database): ContentRepository {
           if (!(await collectionExists(content.collectionId))) {
             return err({ code: "not_found" });
           }
-          const missing = await findMissingMedia(content.draft);
+          const missing = await findMissingMedia(
+            sql`${content.collectionId}`,
+            content.draft,
+          );
           if (missing) return err(missing);
         }
         throw error;
@@ -179,6 +183,7 @@ export function createContentRepository(database: Database): ContentRepository {
         }
         if (isForeignKeyViolation(error)) {
           const missing = await findMissingMedia(
+            collectionIdOf(id),
             changes.draft,
             changes.published,
           );
@@ -197,13 +202,14 @@ export function createContentRepository(database: Database): ContentRepository {
   /**
    * コンテンツが使っている画像を記録する文。同じ `batch` の中で、全ロケールの下書きと公開中の中身から集める。
    * アプリで先に読んで集めると、読んだあとにほかのロケールが保存されたとき、古い中身で書いてしまう
-   * （版はロケールごとなので、楽観ロックでは防げない）。画像の見分け方は core の `collectMediaIds` とそろえる
+   * （版はロケールごとなので、楽観ロックでは防げない）。画像の見分け方は core の `collectMediaIds` とそろえる。
+   * 消したフィールドの値は記録しない（ADR 0026）。その画像はもう削除されていることがあり、記録すると外部キーに反して保存できない
    */
   function insertMediaUsages(contentId: string) {
     const { draftData, publishedData, contentId: owner } = contentLocales;
     const mediaIdsIn = (data: typeof draftData | typeof publishedData) =>
-      sql`SELECT ${owner}, json_extract(field.value, '$.mediaId') FROM ${contentLocales}, json_each(${data}) AS field WHERE ${owner} = ${contentId} AND field.type = 'object'`;
-    // UNION は重なりを取り除くので、下書きと公開中や、複数のロケールで同じ画像を使っていても 1 組になる
+      sql`SELECT ${owner}, field.key, json_extract(field.value, '$.mediaId') FROM ${contentLocales}, json_each(${data}) AS field WHERE ${owner} = ${contentId} AND field.type = 'object' AND field.key IN (${selectCurrentFieldIds(collectionIdOf(contentId))})`;
+    // UNION は重なりを取り除くので、下書きと公開中や、複数のロケールの同じフィールドで同じ画像を使っていても 1 組になる
     return db
       .insert(mediaUsages)
       .select(sql`${mediaIdsIn(draftData)} UNION ${mediaIdsIn(publishedData)}`);
@@ -221,9 +227,22 @@ export function createContentRepository(database: Database): ContentRepository {
     return row !== undefined;
   }
 
-  /** 中身の画像のうち、メディア一覧にないものがあれば、その失敗を返す */
-  async function findMissingMedia(...data: (ContentData | null)[]) {
-    const mediaIds = collectMediaIds(...data);
+  /** 今あるフィールドの画像のうち、メディア一覧にないものがあれば、その失敗を返す */
+  async function findMissingMedia(
+    collectionId: SQL,
+    ...data: (ContentData | null)[]
+  ) {
+    const fields = await db.all<{ id: string }>(
+      selectCurrentFieldIds(collectionId),
+    );
+    const fieldIds = new Set(fields.map(({ id }) => id));
+    const mediaIds = collectMediaIds(
+      ...data.map((values) =>
+        Object.fromEntries(
+          Object.entries(values ?? {}).filter(([id]) => fieldIds.has(id)),
+        ),
+      ),
+    );
     const found = await Promise.all(
       chunk(mediaIds).map((ids) =>
         db.select({ id: media.id }).from(media).where(inArray(media.id, ids)),
@@ -236,6 +255,10 @@ export function createContentRepository(database: Database): ContentRepository {
       : null;
   }
 }
+
+/** 記事のコレクションの ID を選ぶ式 */
+const collectionIdOf = (contentId: string) =>
+  sql`(SELECT ${contents.collectionId} FROM ${contents} WHERE ${contents.id} = ${contentId})`;
 
 /** 一覧の絞り込みの条件。状態は 2 つの JSON の列の有無で決まる（ADR 0014）。`published` は下書きがあるものも含む */
 function statusCondition(status: ContentStatus): SQL | undefined {
