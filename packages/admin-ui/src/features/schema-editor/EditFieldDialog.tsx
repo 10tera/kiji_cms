@@ -1,5 +1,5 @@
 import { fieldDescriptionSchema, labelSchema } from "@kiji/core";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
@@ -20,6 +20,7 @@ import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import { editField } from "./field-edits";
 import { messages } from "./messages";
+import { optionsError, parseOptions } from "./select-options";
 import type { SaveFieldsInput } from "./use-save-fields";
 
 const validateLabel = fieldValidator(labelSchema);
@@ -39,7 +40,7 @@ interface EditFieldDialogProps {
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
 }
 
-/** フィールドの表示名と説明文を変えるダイアログ。ID と種類は変えられないので、見せるだけにする（ADR 0011 の論点 2） */
+/** フィールドの表示名と説明文を変え、セレクトの選択肢を足すダイアログ。ID と種類は変えられないので、見せるだけにする（ADR 0011 の論点 2） */
 export function EditFieldDialog({
   collection,
   field: original,
@@ -48,12 +49,14 @@ export function EditFieldDialog({
   onSave,
 }: EditFieldDialogProps) {
   const text = useMessages(messages);
+  const optionsId = useId();
   /** 欄に結び付かない失敗（同時の更新、通信の失敗など） */
   const [submitError, setSubmitError] = useState<string>();
   const form = useAppForm({
     defaultValues: {
       label: original.label,
       description: original.description,
+      newOptions: "",
     },
     onSubmit: async ({ value }) => {
       setSubmitError(undefined);
@@ -135,6 +138,38 @@ export function EditFieldDialog({
                 />
               )}
             </form.AppField>
+            {original.type === "select" && (
+              <>
+                <div className="grid gap-2 text-sm">
+                  <p id={optionsId} className="font-medium">
+                    {text.edit.options}
+                  </p>
+                  <ul aria-labelledby={optionsId} className="list-disc pl-5">
+                    {original.options.map((option) => (
+                      <li key={option}>{option}</li>
+                    ))}
+                  </ul>
+                </div>
+                <form.AppField
+                  name="newOptions"
+                  validators={{
+                    // 今ある選択肢との重複と、合わせた数の上限も確かめる
+                    onChange: ({ value }) =>
+                      optionsError([
+                        ...original.options,
+                        ...parseOptions(value),
+                      ]),
+                  }}
+                >
+                  {(field) => (
+                    <field.TextareaField
+                      label={text.edit.newOptions}
+                      description={text.edit.newOptionsHint}
+                    />
+                  )}
+                </form.AppField>
+              </>
+            )}
           </FieldGroup>
           <FieldError>{submitError}</FieldError>
           <DialogFooter>

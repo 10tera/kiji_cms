@@ -87,7 +87,7 @@ export const Text: Story = {
     const dialog = await findDialog();
     await expect(
       dialog.getByText(
-        "種類と ID は、追加したあとで変えられません。最大文字数や選択肢などの設定も、今はまだ変えられません。",
+        "種類と ID は、追加したあとで変えられません。最大文字数などの設定も、今はまだ変えられません。選択肢は、あとから足すことだけできます。",
       ),
     ).toBeVisible();
     await fillCommon(dialog);

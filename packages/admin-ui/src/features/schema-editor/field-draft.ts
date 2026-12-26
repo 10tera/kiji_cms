@@ -9,8 +9,9 @@ import {
 import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
 import { fieldValidator } from "@/shared/lib/field-validator";
-import { formatMessage, messagesFor } from "@/shared/lib/i18n";
+import { messagesFor } from "@/shared/lib/i18n";
 import { messages } from "./messages";
+import { optionsError, parseOptions } from "./select-options";
 
 // フィールドを追加する欄の値と、そこからフィールド定義を作る計算。規則は API と同じ core のスキーマのもので、
 // ここでは欄の文字列を値に直すことと、どの欄に何を出すかだけを決める
@@ -69,14 +70,6 @@ function parseNumber(text: string): number | undefined {
   return Math.abs(value) > Number.MAX_SAFE_INTEGER
     ? Number.POSITIVE_INFINITY
     : value;
-}
-
-/** 選択肢の欄を 1 行ずつに分ける。前後の空白と空の行は捨てる */
-function parseOptions(text: string): string[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
 }
 
 /** 欄の値を、`fieldSchema` に渡す形にする。選んでいる種類の設定だけを入れる */
@@ -196,32 +189,4 @@ function rangeErrors(draft: FieldDraft): DraftErrors {
         ? text.rangeInvalid
         : undefined),
   };
-}
-
-function optionsError(options: string[]): string | undefined {
-  const text = messagesFor(messages).add;
-  // ほかの項目の誤りが混ざらないように、選択肢だけが問題になる値で確かめる
-  const result = v.safeParse(fieldSchema, {
-    type: "select",
-    id: "x",
-    label: "x",
-    required: false,
-    options,
-  });
-  if (result.success) {
-    return undefined;
-  }
-  const [issue] = result.issues;
-  switch (issue.type) {
-    case "min_length":
-      return text.optionsRequired;
-    case "check":
-      return text.optionsDuplicated;
-    default:
-      // 上限は、選択肢の数（path は options だけ）と、1 つの長さ（path に位置が付く）の 2 つ
-      return formatMessage(
-        issue.path?.length === 1 ? text.optionsTooMany : text.optionTooLong,
-        { max: String(issue.requirement) },
-      );
-  }
 }
