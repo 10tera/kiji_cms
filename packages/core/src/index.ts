@@ -13,8 +13,9 @@ export type {
   Collection,
   CollectionChanges,
   CollectionKind,
+  NewCollection,
 } from "./domain/collection";
-export { collectionKinds } from "./domain/collection";
+export { collectionKinds, newCollectionSchema } from "./domain/collection";
 export {
   collectionNameSchema,
   reservedCollectionNames,

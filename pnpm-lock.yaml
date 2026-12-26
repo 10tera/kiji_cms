@@ -21,6 +21,9 @@ catalogs:
     '@cloudflare/workers-types':
       specifier: ^5.20261217.1
       version: 5.20261217.1
+    '@hono/standard-validator':
+      specifier: ^0.4.3
+      version: 0.4.3
     '@libsql/client':
       specifier: ^0.18.0
       version: 0.18.0
@@ -372,6 +375,9 @@ importers:
 
   packages/api-admin:
     dependencies:
+      '@hono/standard-validator':
+        specifier: 'catalog:'
+        version: 0.4.3(@standard-schema/spec@1.1.0)(hono@4.12.25)
       '@kiji/core':
         specifier: workspace:*
         version: link:../core
@@ -1254,6 +1260,12 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@hono/standard-validator@0.4.3':
+    resolution: {integrity: sha512-JwGs2ScQ8sVurnvbw++wFdcH9uC/+P+cAeCf4UpBzov8eOUSi+HIFROT/drOfKm2q1y3mxpB0oLEwi7mTL5h+Q==}
+    peerDependencies:
+      '@standard-schema/spec': ^1.0.0
+      hono: '>=4.11.2'
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -5349,6 +5361,11 @@ snapshots:
       react-dom: 19.2.4(react@19.2.4)
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@hono/standard-validator@0.4.3(@standard-schema/spec@1.1.0)(hono@4.12.25)':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      hono: 4.12.25
 
   '@img/colour@1.1.0': {}
 

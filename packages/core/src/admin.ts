@@ -7,6 +7,11 @@ export type {
   EditorRepository,
   Repositories,
 } from "./domain/repositories";
+export {
+  createCollection,
+  getCollection,
+  listCollections,
+} from "./application/collections";
 export type { Me } from "./application/get-me";
 export { getMe } from "./application/get-me";
 export { resolveEditor } from "./application/resolve-editor";
