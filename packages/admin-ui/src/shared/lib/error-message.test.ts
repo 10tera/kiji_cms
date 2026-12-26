@@ -10,7 +10,7 @@ describe("errorMessage", () => {
   });
 
   it("表にない code はステータスから決める", () => {
-    expect(errorMessage(new ApiError(403, "forbidden", "x"))).toBe(
+    expect(errorMessage(new ApiError(403, "unknown_code", "x"))).toBe(
       "この操作をする権限がありません。",
     );
   });
