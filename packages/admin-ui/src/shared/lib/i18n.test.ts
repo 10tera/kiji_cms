@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defineMessages,
   emptyMessagePaths,
+  formatMessage,
   hasLocale,
   type LocaleMessages,
   LOCALES,
@@ -54,6 +55,21 @@ describe("辞書の型", () => {
     const text = messagesFor(defineMessages({ ja: { a: "あ" } }));
     // @ts-expect-error 存在しないキーは引けない
     expect(text.nope).toBeUndefined();
+  });
+});
+
+describe("formatMessage", () => {
+  it("{名前} を値に置き換える。値の中の記号はそのまま入れる", () => {
+    expect(
+      formatMessage("「{label}」は {max} 文字まで", {
+        label: "$& {max}",
+        max: 100,
+      }),
+    ).toBe("「$& {max}」は 100 文字まで");
+  });
+
+  it("渡していない名前は残す（継承したプロパティも当てない）", () => {
+    expect(formatMessage("{a} {toString}", {})).toBe("{a} {toString}");
   });
 });
 

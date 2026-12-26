@@ -19,14 +19,19 @@ interface CollectionListProps {
   /** 取得の失敗。なければ null */
   error: unknown;
   onRetry: () => void;
+  /** 見出しの横に出す操作（作成のボタンなど） */
+  actions?: React.ReactNode;
 }
 
 /** コレクションの一覧の画面。取得の状態は受け取るだけにして、取得そのものはルートで行う */
-export function CollectionList(props: CollectionListProps) {
+export function CollectionList({ actions, ...props }: CollectionListProps) {
   const text = useMessages(messages);
   return (
     <div className="grid gap-4">
-      <h1 className="text-xl font-bold">{text.title}</h1>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-xl font-bold">{text.title}</h1>
+        {actions}
+      </div>
       <CollectionListBody {...props} />
     </div>
   );
@@ -36,7 +41,7 @@ function CollectionListBody({
   collections,
   error,
   onRetry,
-}: CollectionListProps) {
+}: Omit<CollectionListProps, "actions">) {
   const text = useMessages(messages);
   // 一度取れていれば、取り直しに失敗しても一覧を消さない
   if (collections) {

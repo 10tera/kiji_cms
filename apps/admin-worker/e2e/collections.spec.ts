@@ -34,3 +34,34 @@ test("ヘッダーのリンクからコレクションの一覧を開ける", as
     page.getByRole("row", { name: "ブログ blogs リスト形式" }),
   ).toBeVisible();
 });
+
+test("コレクションを作ると、一覧に出る", async ({ page }) => {
+  const collections: object[] = [];
+  await page.route("**/api/collections", async (route) => {
+    if (route.request().method() === "POST") {
+      const created = {
+        ...route.request().postDataJSON(),
+        id: "0194a000-0000-7000-8000-0000000000c1",
+        version: 1,
+        createdAt: "2026-12-24T00:00:00.000Z",
+        updatedAt: "2026-12-24T00:00:00.000Z",
+      };
+      collections.push(created);
+      await route.fulfill({ status: 201, json: created });
+      return;
+    }
+    await route.fulfill({ json: { collections } });
+  });
+  await page.goto("/collections");
+  await expect(page.getByText("コレクションはまだありません")).toBeVisible();
+
+  await page.getByRole("button", { name: "コレクションを作成" }).click();
+  await page.getByLabel("表示名").fill("ブログ");
+  await page.getByLabel("名前", { exact: true }).fill("blogs");
+  await page.getByRole("button", { name: "作成", exact: true }).click();
+
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(
+    page.getByRole("row", { name: "ブログ blogs リスト形式" }),
+  ).toBeVisible();
+});
