@@ -1,0 +1,77 @@
+import {
+  type QueryClient,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { parseResponse } from "hono/client";
+import {
+  type ContentDetail,
+  contentListKey,
+  contentQueryOptions,
+} from "@/data/contents";
+import { adminApi } from "@/shared/infrastructure/admin-api";
+
+interface ContentTarget {
+  collectionName: string;
+  id: string;
+}
+
+export interface UnpublishContentInput extends ContentTarget {
+  /** 確認したときに見ていた版。ほかの人が更新していたら、確認した内容と違うので非公開にしない */
+  version: number;
+}
+
+export type DeleteContentInput = ContentTarget;
+
+/** 書き換えたあとのコンテンツを覚え、一覧を取り直す */
+export function storeContent(
+  queryClient: QueryClient,
+  collectionName: string,
+  content: ContentDetail,
+) {
+  queryClient.setQueryData(
+    contentQueryOptions(collectionName, content.id).queryKey,
+    content,
+  );
+  // 書き換えは済んでいるので、一覧の取り直しは待たない
+  void queryClient.invalidateQueries({
+    queryKey: contentListKey(collectionName),
+  });
+}
+
+/** コンテンツを非公開にし、一覧を取り直す */
+export function useUnpublishContent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ collectionName, id, version }: UnpublishContentInput) =>
+      parseResponse(
+        adminApi.api.collections[":collection"].contents[":id"].unpublish.$post(
+          {
+            param: { collection: collectionName, id },
+            json: { version },
+          },
+        ),
+      ),
+    onSuccess: (content, { collectionName }) =>
+      storeContent(queryClient, collectionName, content),
+  });
+}
+
+/** コンテンツを完全に削除し、一覧から外す */
+export function useDeleteContent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ collectionName, id }: DeleteContentInput) => {
+      await adminApi.api.collections[":collection"].contents[":id"].$delete({
+        param: { collection: collectionName, id },
+      });
+    },
+    onSuccess: (_, { collectionName }) => {
+      const queryKey = contentListKey(collectionName);
+      // 一覧に戻ったときに、取り直しが終わるまで消したものが見えないように、覚えている一覧は捨てる。
+      // 1 件のほうは、開いている編集の画面が取り直して「見つからない」に変わってしまうので、捨てない
+      queryClient.removeQueries({ queryKey, type: "inactive" });
+      void queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}

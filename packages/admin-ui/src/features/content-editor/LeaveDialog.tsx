@@ -11,10 +11,13 @@ import {
 import { Button } from "@/shared/ui/button";
 import { messages } from "./messages";
 
+/** 送っている途中のものの種類。`save` は保存と公開、`action` は非公開と削除 */
+export type SendingKind = "save" | "action";
+
 interface LeaveDialogProps {
   open: boolean;
-  /** 保存か公開を送っている途中か */
-  sending: boolean;
+  /** 送っている途中のもの。なければ undefined */
+  sending: SendingKind | undefined;
   /** 画面に残る（ボタンのほか、Esc で閉じたとき） */
   onStay: () => void;
   /** 入力を捨てて移動する */
@@ -29,7 +32,12 @@ export function LeaveDialog({
   onLeave,
 }: LeaveDialogProps) {
   const { leave } = useMessages(messages);
-  const text = sending ? leave.sending : leave;
+  const text =
+    sending === "save"
+      ? leave.sending
+      : sending === "action"
+        ? leave.acting
+        : leave;
   return (
     <AlertDialog
       open={open}

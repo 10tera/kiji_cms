@@ -3,6 +3,7 @@ import { useImperativeHandle, useRef, useState } from "react";
 import {
   type ContentEditorHandle,
   LeaveDialog,
+  type SendingKind,
 } from "@/features/content-editor";
 
 export interface LeaveGuardHandle {
@@ -28,7 +29,7 @@ export function LeaveGuard({
   saveFailed: boolean;
   ref?: React.Ref<LeaveGuardHandle>;
 }) {
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<SendingKind>();
   const confirmingRef = useRef(false);
   const pendingMoveRef = useRef<() => void>(undefined);
   // 打つたびに描き直さなくて済むように、変更があるかは離れるときに調べる
@@ -40,7 +41,7 @@ export function LeaveGuard({
         return false;
       }
       confirmingRef.current = true;
-      setSending(editorRef.current?.isSending() ?? false);
+      setSending(editorRef.current?.sending());
       return true;
     },
     enableBeforeUnload: hasUnsavedChanges,
@@ -81,7 +82,7 @@ export function LeaveGuard({
   return (
     <LeaveDialog
       open={blocker.status === "blocked"}
-      sending={sending && !saveFailed}
+      sending={sending === "save" && saveFailed ? undefined : sending}
       onStay={stay}
       onLeave={() => {
         confirmingRef.current = false;

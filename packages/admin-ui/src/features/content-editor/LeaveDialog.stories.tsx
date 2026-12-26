@@ -5,7 +5,7 @@ import { LeaveDialog } from "./LeaveDialog";
 const meta = {
   title: "features/content-editor/LeaveDialog",
   component: LeaveDialog,
-  args: { open: true, sending: false, onStay: fn(), onLeave: fn() },
+  args: { open: true, sending: undefined, onStay: fn(), onLeave: fn() },
 } satisfies Meta<typeof LeaveDialog>;
 
 export default meta;
@@ -35,7 +35,7 @@ export const Leave: Story = {
 
 // 送ったものは取り消せないので、別の文言にする
 export const Sending: Story = {
-  args: { sending: true },
+  args: { sending: "save" },
   play: async ({ args }) => {
     await expect(
       await screen.findByRole("alertdialog", {
@@ -44,6 +44,19 @@ export const Sending: Story = {
     ).toBeInTheDocument();
     await userEvent.click(await findButton("移動する"));
     await expect(args.onLeave).toHaveBeenCalledOnce();
+  },
+};
+
+export const Acting: Story = {
+  args: { sending: "action" },
+  play: async ({ args }) => {
+    await expect(
+      await screen.findByRole("alertdialog"),
+    ).toHaveAccessibleDescription(
+      /送った非公開や削除は、移動しても取り消されません。/,
+    );
+    await userEvent.click(await findButton("この画面で待つ"));
+    await expect(args.onStay).toHaveBeenCalledOnce();
   },
 };
 

@@ -15,6 +15,7 @@ import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
   booleanOptions,
   editingData,
@@ -26,15 +27,20 @@ import {
   toContentData,
   toFormValues,
 } from "./content-form";
+import type { SendingKind } from "./LeaveDialog";
 import { messages } from "./messages";
 import type { SaveContentInput, SaveContentResult } from "./save-content";
+import type {
+  DeleteContentInput,
+  UnpublishContentInput,
+} from "./use-content-actions";
 
 /** 画面を離れてよいかを、使う側（ルート）が調べるためのもの */
 export interface ContentEditorHandle {
   /** 保存していない変更があるか。送っている途中のものも、まだ保存していないとみなす */
   hasUnsavedChanges: () => boolean;
-  /** 保存か公開を送っている途中か */
-  isSending: () => boolean;
+  /** 送っている途中のもの。なければ undefined */
+  sending: () => SendingKind | undefined;
 }
 
 interface SaveProps {
@@ -43,6 +49,17 @@ interface SaveProps {
   onSave: (input: SaveContentInput) => Promise<SaveContentResult>;
   /** 新しく作り終えたとき。使う側は、作ったものの編集の画面に移る */
   onCreated?: (id: string) => void;
+  /** 今あるものへの操作。編集の画面でだけ渡す */
+  actions?: ContentActions;
+}
+
+interface ContentActions {
+  /** 非公開にする。失敗したら例外を投げる */
+  onUnpublish: (input: UnpublishContentInput) => Promise<ContentDetail>;
+  /** 削除する。失敗したら例外を投げる */
+  onDelete: (input: DeleteContentInput) => Promise<unknown>;
+  /** 削除し終えたとき。使う側は、一覧に移る */
+  onDeleted: () => void;
 }
 
 interface ContentEditorProps extends SaveProps {
@@ -101,6 +118,7 @@ function ContentForm({
   content,
   onSave,
   onCreated,
+  actions,
   ref,
 }: SaveProps & {
   collection: CollectionDetail;
@@ -130,6 +148,19 @@ function ContentForm({
   const formRef = useRef<HTMLFormElement>(null);
   /** 最後に保存した欄の値（まだ保存していなければ初期値） */
   const savedValuesRef = useRef(initialValues);
+  /** 削除し終えたか。残っている入力は保存できないので、離れるときに確認しない */
+  const deletedRef = useRef(false);
+  /** 非公開か削除を送っている途中か */
+  const actingRef = useRef(false);
+  const act = async (action: () => Promise<void>) => {
+    actingRef.current = true;
+    try {
+      await action();
+    } finally {
+      actingRef.current = false;
+    }
+  };
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const { fields } = collection;
 
   const form = useAppForm({
@@ -216,8 +247,16 @@ function ContentForm({
       .map(({ name }) => name);
 
   useImperativeHandle(ref, () => ({
-    isSending: () => form.state.isSubmitting,
+    sending: () =>
+      form.state.isSubmitting
+        ? "save"
+        : actingRef.current
+          ? "action"
+          : undefined,
     hasUnsavedChanges: () => {
+      if (deletedRef.current) {
+        return false;
+      }
       const { slug, fields: values } = form.state.values;
       const saved = savedValuesRef.current;
       return (
@@ -261,7 +300,11 @@ function ContentForm({
         className="grid min-w-0 gap-6"
       >
         <div className="grid gap-2">
-          <h1 className="text-xl font-bold wrap-anywhere">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-xl font-bold wrap-anywhere outline-none"
+          >
             {formatMessage(base ? text.editTitle : text.createTitle, {
               label: collection.label,
             })}
@@ -360,7 +403,7 @@ function ContentForm({
           })}
         </FieldGroup>
         <FieldError>{submitError}</FieldError>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <Button
             variant="outline"
             disabled={isSubmitting}
@@ -371,10 +414,88 @@ function ContentForm({
           <Button disabled={isSubmitting} onClick={() => submit("publish")}>
             {text.publish}
           </Button>
+          {base && actions && (
+            // 押し間違えないように、保存と公開から離す
+            <div className="flex flex-wrap gap-3 sm:ml-auto">
+              <ConfirmActionDialog
+                available={base.published !== null}
+                disabled={isSubmitting}
+                openLabel={text.unpublish.open}
+                title={text.unpublish.title}
+                description={
+                  base.draft
+                    ? text.unpublish.descriptionWithDraft
+                    : text.unpublish.description
+                }
+                submitLabel={text.unpublish.submit}
+                onSubmit={() =>
+                  act(async () => {
+                    // 残る中身は編集を始めたものと同じなので、欄と「最後に保存した値」は変えない
+                    setBase(
+                      await actions.onUnpublish({
+                        collectionName: collection.name,
+                        id: base.id,
+                        version: base.version,
+                      }),
+                    );
+                    // 前の保存の失敗が、非公開の失敗に見えないようにする
+                    setSubmitError(undefined);
+                    toast.success(text.unpublish.done);
+                  })
+                }
+                describeError={actionErrorMessage}
+                failedAfterLeaving={text.unpublish.failedAfterLeaving}
+                fallbackFocusRef={headingRef}
+              />
+              <ConfirmActionDialog
+                available
+                disabled={isSubmitting}
+                openLabel={text.delete.open}
+                title={text.delete.title}
+                description={
+                  base.published
+                    ? text.delete.descriptionPublished
+                    : text.delete.description
+                }
+                submitLabel={text.delete.submit}
+                onSubmit={() =>
+                  act(async () => {
+                    await actions.onDelete({
+                      collectionName: collection.name,
+                      id: base.id,
+                    });
+                    deletedRef.current = true;
+                    toast.success(text.delete.done);
+                    // 送っている間にほかの画面へ移っていたら、引き戻さない
+                    if (mountedRef.current) {
+                      actions.onDeleted();
+                    }
+                  })
+                }
+                describeError={actionErrorMessage}
+                failedAfterLeaving={text.delete.failedAfterLeaving}
+                fallbackFocusRef={headingRef}
+              />
+            </div>
+          )}
         </div>
       </fieldset>
     </form>
   );
+}
+
+/** 非公開と削除の失敗の文言 */
+function actionErrorMessage(error: unknown): string {
+  const text = messagesFor(messages);
+  switch (error instanceof ApiError ? error.code : undefined) {
+    // 版を送るのは非公開だけ
+    case "version_conflict":
+      return text.unpublish.versionConflict;
+    case "not_found":
+      return text.alreadyGone;
+    default:
+      return errorMessage(error);
+  }
 }
 
 function saveErrorMessage(error: unknown, creating: boolean): string {

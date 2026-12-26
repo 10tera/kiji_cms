@@ -95,6 +95,11 @@ async function serveBlogs(page: Page, fields: object[] = collection.fields) {
       });
       return;
     }
+    if (request.method() === "DELETE") {
+      server.contents = server.contents.filter((item) => item !== content);
+      await route.fulfill({ status: 204 });
+      return;
+    }
     if (action) {
       const { version, data = content.draft } = request.postDataJSON();
       if (version !== content.version) {
@@ -105,8 +110,13 @@ async function serveBlogs(page: Page, fields: object[] = collection.fields) {
         return;
       }
       content.version += 1;
-      content.draft = action === "publish" ? null : data;
-      content.published = action === "publish" ? data : content.published;
+      if (action === "unpublish") {
+        content.draft ??= content.published;
+        content.published = null;
+      } else {
+        content.draft = action === "publish" ? null : data;
+        content.published = action === "publish" ? data : content.published;
+      }
     }
     await route.fulfill({ json: toJson(content) });
   });
@@ -128,7 +138,7 @@ test("コンテンツを作って下書きに保存し、公開して、一覧�
   // 作ったものの編集の画面に移り、そのまま公開できる
   await expect(page).toHaveURL(/\/collections\/blogs\/0194a000-/);
   await page.getByLabel("本文").fill("本文です");
-  await page.getByRole("button", { name: "公開" }).click();
+  await page.getByRole("button", { name: "公開", exact: true }).click();
   await expect(page.getByText("公開しました")).toBeVisible();
   expect(server.contents[0]).toMatchObject({
     version: 2,
@@ -262,7 +272,7 @@ test("数値・日付・セレクト・真偽値を入力して公開でき、�
   expect(server.contents).toEqual([]);
 
   await page.getByLabel("開催日").fill("2026-12-24");
-  await page.getByRole("button", { name: "公開" }).click();
+  await page.getByRole("button", { name: "公開", exact: true }).click();
   await expect(page.getByText("公開しました")).toBeVisible();
   expect(server.contents[0]?.published).toEqual({
     price: 1200,
@@ -309,7 +319,7 @@ test("前からある記事に値のない真偽値は、ほかの欄だけを�
     "未設定",
   );
   await page.getByLabel("本文").fill("直しました");
-  await page.getByRole("button", { name: "公開" }).click();
+  await page.getByRole("button", { name: "公開", exact: true }).click();
   await expect(page.getByText("公開しました")).toBeVisible();
   expect(server.contents[0]?.published).toMatchObject({
     body: "直しました",
@@ -569,4 +579,119 @@ test("途中まで打った日付も、保存していない変更とみなす",
   await expect(
     page.getByRole("alertdialog", { name: "保存していない変更があります" }),
   ).toBeVisible();
+});
+
+test("非公開にしても保存していない入力は残り、変更として扱ったまま、続けて保存できる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved, draft: null, published: saved.draft }];
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await page.getByLabel("本文").fill("書きかけ");
+  await page.getByRole("button", { name: "非公開にする" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "非公開にする" })
+    .click();
+  await expect(page.getByText("非公開にしました")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  expect(server.contents[0]).toMatchObject({
+    draft: { title: "はじめまして", body: null },
+    published: null,
+  });
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await page.getByRole("button", { name: "編集を続ける" }).click();
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  expect(server.contents[0]?.draft).toMatchObject({ body: "書きかけ" });
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await expect(
+    page.getByRole("row", { name: "はじめまして hello 下書き" }),
+  ).toBeVisible();
+});
+
+test("削除すると、保存していない入力があっても確認を重ねずに一覧へ戻り、戻るボタンで消したものに戻らない", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto("/collections");
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await page.getByLabel("本文").fill("書きかけ");
+  // 取り直しが終わらなくても、消したものを一覧に見せない
+  const listing = await holdRequests(
+    page,
+    "**/api/collections/blogs/contents?**",
+    "GET",
+  );
+  await page.getByRole("button", { name: "削除" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(dialog).toBeHidden();
+  expect(server.contents).toHaveLength(1);
+
+  await page.getByRole("button", { name: "削除" }).click();
+  await dialog.getByRole("button", { name: "削除する" }).click();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  await expect(page.getByText("コンテンツを削除しました")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("link", { name: "はじめまして" })).toBeHidden();
+  listing.finish();
+  await expect(page.getByText("コンテンツはまだありません")).toBeVisible();
+  expect(server.contents).toEqual([]);
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(/0194a000-/);
+});
+
+test("削除を送っている間に戻ろうとして残っても、消し終えたら一覧に移る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await page.getByLabel("本文").fill("書きかけ");
+  const deleting = await holdRequests(page, "**/contents/*", "DELETE");
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await page.goBack();
+  const leave = page.getByRole("alertdialog", {
+    name: "保存していない変更があります",
+  });
+  await expect(leave).toBeVisible();
+  deleting.finish();
+  await expect(page.getByText("コンテンツを削除しました")).toBeVisible();
+  await leave.getByRole("button", { name: "この画面で待つ" }).click();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  await expect(page.getByText("コンテンツはまだありません")).toBeVisible();
+});
+
+test("非公開を送っている間に離れたあとで失敗したら、移った先で伝える", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved, draft: null, published: saved.draft }];
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  const unpublishing = await holdRequests(
+    page,
+    "**/contents/*/unpublish",
+    "POST",
+  );
+  await page.getByRole("button", { name: "非公開にする" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "非公開にする" })
+    .click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  // ほかの人が先に更新していた
+  server.contents = [{ ...saved, version: 2, published: saved.draft }];
+  unpublishing.finish();
+  await expect(page.getByText("非公開にできませんでした。")).toBeVisible();
 });
