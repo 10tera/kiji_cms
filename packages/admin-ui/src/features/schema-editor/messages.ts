@@ -55,7 +55,6 @@ export const messages = defineMessages({
       optionsDuplicated: "同じ選択肢があります。",
       optionsTooMany: "選択肢は {max} 個までです。",
       optionTooLong: "選択肢は 1 つ {max} 文字以内で入力してください。",
-      default: "新しいコンテンツでは、はじめからオンにする",
       tooMany: "フィールドは {max} 個までです。",
       versionConflict:
         "ほかの人が先に更新したため、追加しませんでした。入力はそのままなので、もう一度「追加」を押してください。",

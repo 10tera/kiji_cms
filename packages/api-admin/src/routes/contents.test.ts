@@ -3,7 +3,7 @@ import { testClient } from "hono/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestAdminApp, TEST_NOW, type TestAdminApp } from "../testing";
 
-const field = { label: "項目", required: false, description: "" };
+const field = { label: "項目", required: false, description: "" } as const;
 const blogs: NewCollection = {
   name: "blogs",
   label: "ブログ",
@@ -11,7 +11,7 @@ const blogs: NewCollection = {
   fields: [
     { ...field, id: "title", type: "text", required: true, maxLength: 5 },
     { ...field, id: "count", type: "number", integer: false },
-    { ...field, id: "pinned", type: "boolean", default: true },
+    { ...field, id: "pinned", type: "boolean" },
     { ...field, id: "cover", type: "image" },
   ],
 };
@@ -101,8 +101,8 @@ describe("/api/collections/:collection/contents", () => {
         slug: "first",
         locale: "ja",
         status: "draft",
-        // 送らなかった真偽値は既定値、ほかは null になる
-        draft: { title: "最初", count: 1, pinned: true, cover: null },
+        // 送らなかった項目は、任意の真偽値も null になる
+        draft: { title: "最初", count: 1, pinned: null, cover: null },
         published: null,
         version: 1,
         createdAt: expect.stringMatching(/^2026-12-24T00:00:\d\d\.000Z$/),
@@ -118,6 +118,30 @@ describe("/api/collections/:collection/contents", () => {
       });
       expect(found.status).toBe(200);
       expect(await found.json()).toEqual(created);
+    });
+
+    it("必須の真偽値は、作るときに省いたときだけ既定値で始める", async () => {
+      const { contents, create, replaceFields } = await open();
+      await replaceFields([
+        {
+          ...field,
+          id: "flag",
+          type: "boolean",
+          required: true,
+          default: true,
+        },
+      ]);
+
+      const omitted = await create({ data: {} });
+      expect(omitted).toMatchObject({ draft: { flag: true } });
+      const sentNull = await create({ data: { flag: null } });
+      expect(sentNull).toMatchObject({ draft: { flag: null } });
+
+      const saved = await contents[":id"].draft.$put({
+        param: { ...blogsParam, id: omitted.id },
+        json: { version: 1, data: {} },
+      });
+      expect(await saved.json()).toMatchObject({ draft: { flag: null } });
     });
 
     it("スラッグを省くと、ランダムなスラッグを振る", async () => {
@@ -581,7 +605,7 @@ describe("/api/collections/:collection/contents", () => {
       expect(body).toMatchObject({
         status: "published",
         draft: null,
-        published: { title: "最初", pinned: true },
+        published: { title: "最初", pinned: null },
         version: 2,
       });
       if (!("publishedAt" in body)) throw new Error("unreachable");

@@ -6,7 +6,7 @@ import { ApiError, NetworkError } from "@/shared/lib/api-error";
 import { SchemaEditor } from "./SchemaEditor";
 import type { SaveFieldsInput } from "./use-save-fields";
 
-const common = { required: false, description: "" };
+const common = { required: false, description: "" } as const;
 
 const collection: CollectionDetail = {
   id: "0194a000-0000-7000-8000-0000000000c1",
@@ -35,7 +35,6 @@ const collection: CollectionDetail = {
       id: "pinned",
       label: "上に固定",
       type: "boolean",
-      default: false,
     },
     { ...common, id: "cover", label: "カバー画像", type: "image" },
   ],

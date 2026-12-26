@@ -31,7 +31,6 @@ describe("newCollectionSchema", () => {
           label: "固定",
           required: false,
           description: "",
-          default: false,
         },
       ],
     });
@@ -104,7 +103,13 @@ describe("findFieldTypeChanges", () => {
     expect(
       findFieldTypeChanges(current, [
         field("day", "date"),
-        { ...field("title", "text"), label: "題名", required: true },
+        {
+          id: "title",
+          type: "text",
+          label: "題名",
+          required: true,
+          description: "",
+        },
       ]),
     ).toEqual([]);
   });

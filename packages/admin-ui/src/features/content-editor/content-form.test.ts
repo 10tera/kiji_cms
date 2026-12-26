@@ -48,7 +48,7 @@ describe("toContentData", () => {
     ).toEqual({ title: "後", body: "", price: 100, pinned: null });
   });
 
-  it("新しく作るときは、真偽値の既定値を入れる", () => {
+  it("新しく作るときは、必須の真偽値の既定値を入れる", () => {
     expect(toContentData(fields, undefined, { title: "題", body: "" })).toEqual(
       { title: "題", body: "", pinned: true },
     );

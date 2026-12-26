@@ -200,13 +200,6 @@ export function AddFieldDialog({
                       )}
                     </form.AppField>
                   )}
-                  {type === "boolean" && (
-                    <form.AppField name="default">
-                      {(field) => (
-                        <field.CheckboxField label={text.add.default} />
-                      )}
-                    </form.AppField>
-                  )}
                 </>
               )}
             </form.Subscribe>

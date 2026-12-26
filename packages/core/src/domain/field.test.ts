@@ -56,7 +56,7 @@ describe("fieldSchema", () => {
       { type: "date" },
       { type: "datetime" },
       { type: "select", options: ["お知らせ", "ブログ"] },
-      { type: "boolean", default: true },
+      { type: "boolean", required: true, default: true },
       { type: "image" },
     ];
     expect(inputs.map((input) => input.type)).toEqual([...fieldTypes]);
@@ -65,15 +65,12 @@ describe("fieldSchema", () => {
     }
   });
 
-  it("省略できる設定に既定値を入れる（説明文は空文字、整数だけにしない、真偽値の既定値はオフ）", () => {
+  it("省略できる設定に既定値を入れる（説明文は空文字、整数だけにしない）", () => {
     expect(v.parse(fieldSchema, { ...common, type: "number" })).toEqual({
       ...common,
       type: "number",
       description: "",
       integer: false,
-    });
-    expect(v.parse(fieldSchema, { ...common, type: "boolean" })).toMatchObject({
-      default: false,
     });
   });
 
@@ -104,6 +101,8 @@ describe("fieldSchema", () => {
     ["空白を取ると選択肢が重なる", { type: "select", options: [" a", "a"] }],
     ["整数だけなのに最小が小数", { type: "number", integer: true, min: 0.5 }],
     ["整数だけなのに最大が小数", { type: "number", integer: true, max: 9.5 }],
+    ["任意の真偽値に既定値がある", { type: "boolean", default: false }],
+    ["必須の真偽値に既定値がない", { type: "boolean", required: true }],
     ["種類に合わない設定がある", { type: "date", maxLength: 10 }],
     ["知らない項目がある", { type: "image", unknown: true }],
   ])("%s定義は受け付けない", (_label, input) => {

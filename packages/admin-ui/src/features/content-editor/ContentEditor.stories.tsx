@@ -223,7 +223,10 @@ export const RequiredUnsupported: Story = {
   args: {
     collection: {
       ...collection,
-      fields: collection.fields.map((field) => ({ ...field, required: true })),
+      fields: collection.fields.map((field) =>
+        // 必須の真偽値には既定値が要る。ここでは使わない
+        field.type === "boolean" ? field : { ...field, required: true },
+      ),
     },
     content: { ...content, draft: { title: "題", body: "文", price: null } },
   },

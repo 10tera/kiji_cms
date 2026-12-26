@@ -30,8 +30,6 @@ export interface FieldDraft {
   integer: boolean;
   /** セレクトの選択肢。1 行に 1 つ */
   options: string;
-  /** 真偽値の既定値 */
-  default: boolean;
 }
 
 export const emptyFieldDraft: FieldDraft = {
@@ -44,7 +42,6 @@ export const emptyFieldDraft: FieldDraft = {
   max: "",
   integer: false,
   options: "",
-  default: false,
 };
 
 type DraftErrors = Partial<Record<keyof FieldDraft, string>>;
@@ -80,7 +77,7 @@ function toFieldInput(draft: FieldDraft): v.InferInput<typeof fieldSchema> {
     label: draft.label,
     description: draft.description,
     // 必須で足すには既定値が要る（ADR 0011 の論点 5）。その仕組みができるまでは任意だけにする
-    required: false,
+    required: false as const,
   };
   switch (type) {
     case "text":
@@ -96,9 +93,7 @@ function toFieldInput(draft: FieldDraft): v.InferInput<typeof fieldSchema> {
       };
     case "select":
       return { ...common, type, options: parseOptions(draft.options) };
-    case "boolean":
-      return { ...common, type, default: draft.default };
-    // 日付・日時・画像には、種類ごとの設定がない
+    // 日付・日時・画像には、種類ごとの設定がない。真偽値の既定値は、必須のときだけ持つ（ADR 0027）
     default:
       return { ...common, type };
   }

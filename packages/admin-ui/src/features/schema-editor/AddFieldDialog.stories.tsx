@@ -160,20 +160,17 @@ export const SelectType: Story = {
   },
 };
 
+// 既定値は必須の真偽値だけが持つ（ADR 0027）。ここで足すのは任意のフィールドなので、設定の欄を出さない
 export const BooleanType: Story = {
   play: async ({ args }) => {
     const dialog = await findDialog();
     await fillCommon(dialog);
     await chooseType(dialog, "真偽値");
-    await userEvent.click(
-      dialog.getByRole("checkbox", {
-        name: "新しいコンテンツでは、はじめからオンにする",
-      }),
-    );
+    await expect(dialog.queryByRole("checkbox")).toBeNull();
     await submit(dialog);
     await waitFor(() =>
       expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
-        added({ type: "boolean", default: true }),
+        added({ type: "boolean" }),
       ),
     );
   },

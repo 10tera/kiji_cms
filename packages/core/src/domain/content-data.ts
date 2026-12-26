@@ -132,7 +132,7 @@ export function createContentDataSchema(
 }
 
 /**
- * 新しく作るコンテンツの、送られてこなかった真偽値を、フィールド定義の既定値で埋める。
+ * 新しく作るコンテンツの、送られてこなかった必須の真偽値を、フィールド定義の既定値で埋める。任意の真偽値は値がないまま始める（ADR 0027）。
  * 既定値は作るときの値なので、保存のときには使わない（`null` を送ったものは、値なしとして残す）
  */
 export function fillInitialValues(
@@ -140,7 +140,7 @@ export function fillInitialValues(
   data: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
   const initialValues = fields
-    .filter((field) => field.type === "boolean")
+    .filter((field) => field.type === "boolean" && field.required)
     .filter((field) => !Object.hasOwn(data, field.id))
     .map((field) => [field.id, field.default] as const);
   return { ...data, ...Object.fromEntries(initialValues) };
@@ -161,7 +161,7 @@ export function pickFields(
 
 /**
  * 公開中の中身を、公開 API で返す値にする。今のフィールド定義にあるものだけを返し、値がなければ null にする。
- * 必須のフィールドは、既定値があればそれを返す（ADR 0011 の論点 5）。今の定義で既定値を持つのは真偽値だけ
+ * 必須のフィールドは、既定値があればそれを返す（ADR 0011 の論点 5）。今の定義で既定値を持つのは、必須の真偽値だけ（ADR 0027）
  */
 export function toPublicData(
   fields: readonly Field[],
@@ -169,8 +169,8 @@ export function toPublicData(
 ): ContentData {
   const picked = pickFields(fields, data);
   const defaults = fields
-    .filter((field) => field.type === "boolean")
-    .filter((field) => field.required && picked[field.id] === null)
+    .filter((field) => field.type === "boolean" && field.required)
+    .filter((field) => picked[field.id] === null)
     .map((field) => [field.id, field.default] as const);
   return { ...picked, ...Object.fromEntries(defaults) };
 }

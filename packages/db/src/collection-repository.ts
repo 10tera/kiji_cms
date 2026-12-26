@@ -1,10 +1,10 @@
 import {
   type Collection,
   err,
-  fieldsSchema,
   formatInstant,
   ok,
   parseInstant,
+  storedFieldsSchema,
 } from "@kiji/core";
 import type { CollectionRepository } from "@kiji/core/admin";
 import { asc, eq } from "drizzle-orm";
@@ -102,7 +102,7 @@ export function createCollectionRepository({
 
 function toCollection(row: typeof collections.$inferSelect): Collection {
   // DB の中身が壊れていても、検証していない値をサービスに渡さない（ADR 0013）。壊れているのは予想できない障害なので例外にする
-  const fields = v.safeParse(fieldsSchema, row.fields);
+  const fields = v.safeParse(storedFieldsSchema, row.fields);
   if (!fields.success) {
     throw new Error(`コレクションのフィールド定義が壊れています: ${row.name}`, {
       cause: v.flatten(fields.issues),

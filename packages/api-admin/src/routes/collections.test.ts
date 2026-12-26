@@ -136,6 +136,30 @@ describe("/api/collections", () => {
       expect(await adapters.repositories.collections.list()).toEqual([]);
     });
 
+    it.each([
+      ["任意の真偽値に既定値を付ける", { required: false, default: false }],
+      ["必須の真偽値の既定値を省く", { required: true }],
+    ])(
+      "%sと 400 の invalid_request にする（ADR 0027）",
+      async (_label, flag) => {
+        const { app } = await open();
+        const field = { id: "flag", label: "旗", type: "boolean", ...flag };
+
+        const res = await postRaw(
+          app,
+          JSON.stringify({ ...blogs, fields: [field] }),
+        );
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({
+          error: {
+            code: "invalid_request",
+            details: { issues: [{ path: ["fields", 0, "default"] }] },
+          },
+        });
+      },
+    );
+
     it.each(["{", ""])(
       "JSON として読めない本文（%j）も、同じエラーの形の 400 にする",
       async (body) => {
