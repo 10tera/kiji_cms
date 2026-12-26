@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { CollectionDetail } from "@/data/collections";
 import {
-  findPublishProblems,
+  fieldHint,
+  findProblems,
+  isEditable,
+  selectOptions,
   toContentData,
   toFormValues,
 } from "./content-form";
 
-const common = { required: false, description: "" };
+const common = { required: false, description: "" } as const;
 const fields: CollectionDetail["fields"] = [
   {
     ...common,
@@ -17,7 +20,23 @@ const fields: CollectionDetail["fields"] = [
     maxLength: 3,
   },
   { ...common, id: "body", type: "textarea", label: "本文" },
-  { ...common, id: "price", type: "number", label: "価格", integer: true },
+  {
+    ...common,
+    id: "price",
+    type: "number",
+    label: "価格",
+    min: 0,
+    max: 100,
+    integer: true,
+  },
+  { ...common, id: "day", type: "date", label: "開催日" },
+  {
+    ...common,
+    id: "category",
+    type: "select",
+    label: "分類",
+    options: ["お知らせ", "ブログ"],
+  },
   {
     ...common,
     id: "pinned",
@@ -26,64 +45,212 @@ const fields: CollectionDetail["fields"] = [
     required: true,
     default: true,
   },
+  { ...common, id: "featured", type: "boolean", label: "おすすめ" },
+  { ...common, id: "startsAt", type: "datetime", label: "開始" },
 ];
+const startsAt = "2026-12-24T03:00:00.000Z";
+const empty = {
+  title: "",
+  body: "",
+  price: "",
+  day: "",
+  category: "",
+  featured: "",
+};
 
 describe("toFormValues", () => {
-  it("入力欄のある種類だけを文字列で持ち、値がなければ空文字にする", () => {
+  it("入力欄のある種類だけを、打つときの形で持つ", () => {
     expect(
-      toFormValues(fields, { title: "題", body: null, price: 100 }),
-    ).toEqual({ title: "題", body: "" });
-    expect(toFormValues(fields, undefined)).toEqual({ title: "", body: "" });
+      toFormValues(fields, {
+        title: "題",
+        body: null,
+        price: 100,
+        day: "2026-12-24",
+        category: "ブログ",
+        pinned: false,
+        featured: false,
+        startsAt,
+      }),
+    ).toEqual({
+      title: "題",
+      body: "",
+      price: "100",
+      day: "2026-12-24",
+      category: "ブログ",
+      pinned: false,
+      featured: "false",
+    });
   });
-});
 
-describe("toContentData", () => {
-  it("入力欄のない種類の値を、元のまま残す", () => {
-    expect(
-      toContentData(
-        fields,
-        { title: "前", body: "前", price: 100, pinned: null },
-        { title: "後", body: "" },
-      ),
-    ).toEqual({ title: "後", body: "", price: 100, pinned: null });
-  });
-
-  it("新しく作るときは、必須の真偽値の既定値を入れる", () => {
-    expect(toContentData(fields, undefined, { title: "題", body: "" })).toEqual(
-      { title: "題", body: "", pinned: true },
+  it("値がなければ空文字にし、必須の真偽値は既定値にする（新しい記事でも、前からある記事でも）", () => {
+    const expected = { ...empty, pinned: true };
+    expect(toFormValues(fields, undefined)).toEqual(expected);
+    expect(toFormValues(fields, { pinned: null, featured: null })).toEqual(
+      expected,
     );
   });
 });
 
-describe("findPublishProblems", () => {
-  const valid = { title: "題", body: "", pinned: false };
+describe("toContentData", () => {
+  it("数は数に直し、空なら null にする", () => {
+    const values = { ...empty, pinned: false };
+    expect(
+      toContentData(fields, undefined, { ...values, price: "１２" }),
+    ).toEqual({ ...values, price: 12, featured: null });
+    expect(toContentData(fields, { price: 5 }, values)).toEqual({
+      ...values,
+      price: null,
+      featured: null,
+    });
+  });
+
+  it.each([
+    ["", null],
+    ["true", true],
+    ["false", false],
+  ])("任意の真偽値の欄の値 %j は %s にする", (featured, expected) => {
+    expect(
+      toContentData(fields, { featured: true }, { ...empty, featured }),
+    ).toMatchObject({ featured: expected });
+  });
+
+  it("入力欄のない種類の値を、元のまま残す", () => {
+    expect(
+      toContentData(fields, { title: "前", startsAt }, { title: "後" }),
+    ).toMatchObject({ title: "後", startsAt });
+  });
+
+  it.each([1e21, 1e-7])(
+    "欄では打てない数（%d）も、触らなければ元のまま残す",
+    (price) => {
+      const original = { price };
+      const data = toContentData(
+        fields,
+        original,
+        toFormValues(fields, original),
+      );
+      expect(data.price).toBe(price);
+      expect(findProblems(fields, data, "draft").errors).toEqual({});
+    },
+  );
+});
+
+describe("findProblems", () => {
+  const valid = { title: "題", pinned: false };
 
   it("公開できる中身なら、何も返さない", () => {
-    expect(findPublishProblems(fields, valid)).toEqual({
+    expect(findProblems(fields, valid, "publish")).toEqual({
       errors: {},
       blockedBy: [],
     });
   });
 
   it.each([
-    ["  ", "入力してください。"],
-    ["長い題名", "3 文字以内で入力してください。"],
-    ["題\n", "正しい値を入力してください。"],
+    ["title", "  ", "入力してください。"],
+    ["title", "長い題名", "3 文字以内で入力してください。"],
+    ["title", "題\n", "正しい値を入力してください。"],
+    ["price", 1.5, "整数で入力してください。"],
+    ["price", -1, "0 以上で入力してください。"],
+    ["price", 101, "100 以下で入力してください。"],
+    ["category", "廃止", "選択肢から選び直してください。"],
   ])(
-    "必須・文字数などの誤りを、欄ごとに日本語で返す（%j）",
-    (title, message) => {
-      expect(findPublishProblems(fields, { ...valid, title }).errors).toEqual({
-        title: message,
+    "公開するときは、必須や設定の条件も確かめる（%s: %j）",
+    (id, value, message) => {
+      const data = { ...valid, [id]: value };
+      expect(findProblems(fields, data, "publish").errors).toEqual({
+        [id]: message,
       });
     },
   );
 
+  it.each([
+    ["price", "abc", "数で入力してください。"],
+    ["price", "9007199254740993", "桁が多すぎます。"],
+    ["day", "2026-02-30", "正しい値を入力してください。"],
+  ])(
+    "保存できる形でない入力は、下書きでも誤りにする（%s: %j）",
+    (id, value, message) => {
+      const data = toContentData(fields, undefined, { ...valid, [id]: value });
+      expect(findProblems(fields, data, "draft").errors).toEqual({
+        [id]: message,
+      });
+    },
+  );
+
+  it("下書きでは、必須や設定の条件を確かめない", () => {
+    const data = { title: "長い題名", price: -1.5, category: "廃止" };
+    expect(findProblems(fields, data, "draft").errors).toEqual({});
+    expect(findProblems(fields, {}, "draft").errors).toEqual({});
+  });
+
   it("入力欄のない種類の誤りは、欄の誤りと分けて返す", () => {
-    const { errors, blockedBy } = findPublishProblems(fields, {
-      ...valid,
-      pinned: null,
-    });
+    const { errors, blockedBy } = findProblems(
+      fields.map((field) =>
+        field.type === "datetime" ? { ...field, required: true } : field,
+      ),
+      valid,
+      "publish",
+    );
     expect(errors).toEqual({});
-    expect(blockedBy.map(({ id }) => id)).toEqual(["pinned"]);
+    expect(blockedBy.map(({ id }) => id)).toEqual(["startsAt"]);
+  });
+});
+
+const hints = (list: CollectionDetail["fields"]) =>
+  list.filter(isEditable).map(fieldHint);
+
+describe("fieldHint", () => {
+  it("説明文に、設定による条件を続ける", () => {
+    expect(hints(fields)).toEqual([
+      "3 文字以内",
+      "",
+      "0 以上 100 以下 整数のみ",
+      "",
+      "",
+      "",
+      "",
+    ]);
+  });
+
+  it("数の範囲は、片方だけでも出す", () => {
+    const number = {
+      ...common,
+      id: "n",
+      type: "number",
+      label: "数",
+      integer: false,
+    } as const;
+    expect(
+      hints([
+        { ...number, description: "税込み", min: 0 },
+        { ...number, max: 9 },
+      ]),
+    ).toEqual(["税込み 0 以上", "9 以下"]);
+  });
+});
+
+describe("selectOptions", () => {
+  const field = {
+    ...common,
+    id: "c",
+    type: "select",
+    label: "分類",
+    options: ["A", "B"],
+  } as const;
+  const select = { ...field, options: [...field.options] };
+
+  it("値を空にする選択肢を先頭に置く", () => {
+    expect(selectOptions(select, "A").map(({ value }) => value)).toEqual([
+      "",
+      "A",
+      "B",
+    ]);
+  });
+
+  it("保存してある値が今の選択肢になければ、見えるように最後に足す", () => {
+    expect(selectOptions(select, "Z").at(-1)).toEqual({
+      value: "Z",
+      label: "Z（今の選択肢にありません）",
+    });
   });
 });

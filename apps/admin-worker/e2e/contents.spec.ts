@@ -54,10 +54,10 @@ const toJson = (content: Content) => ({
 });
 
 /** 版を確かめて書き換える、本物と同じふるまいの blogs。`server.contents` を変えると、ほかの人が更新したことになる */
-async function serveBlogs(page: Page) {
+async function serveBlogs(page: Page, fields: object[] = collection.fields) {
   const server = { contents: [] as Content[] };
   await page.route("**/api/collections/blogs", (route) =>
-    route.fulfill({ json: collection }),
+    route.fulfill({ json: { ...collection, fields } }),
   );
   await page.route("**/api/collections/blogs/contents**", async (route) => {
     const request = route.request();
@@ -220,4 +220,98 @@ test("前に開いた記事が消されていたら、古い内容で編集を�
   await page.goForward();
   await expect(page.getByRole("alert")).toContainText("見つかりませんでした。");
   await expect(page.getByLabel("タイトル")).toHaveCount(0);
+});
+
+test("数値・日付・セレクト・真偽値を入力して公開でき、途中まで打った日付は空として保存しない", async ({
+  page,
+}) => {
+  const common = { required: false, description: "" };
+  const server = await serveBlogs(page, [
+    { ...common, id: "price", label: "価格", type: "number", integer: true },
+    { ...common, id: "day", label: "開催日", type: "date" },
+    {
+      ...common,
+      id: "category",
+      label: "分類",
+      type: "select",
+      options: ["お知らせ", "ブログ"],
+    },
+    {
+      ...common,
+      id: "pinned",
+      label: "固定する",
+      type: "boolean",
+      required: true,
+      default: false,
+    },
+  ]);
+  await page.goto("/collections/blogs/new");
+  await page.getByLabel("価格").fill("1200");
+  await page.getByRole("combobox", { name: "分類" }).click();
+  await page.getByRole("option", { name: "ブログ" }).click();
+  await page.getByRole("checkbox", { name: "固定する" }).click();
+
+  // 年月日の最初の部分だけを打つ
+  await page.getByLabel("開催日").focus();
+  await page.keyboard.type("1");
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByLabel("開催日")).toHaveAccessibleDescription(
+    "日付を最後まで入力するか、空にしてください。",
+  );
+  expect(server.contents).toEqual([]);
+
+  await page.getByLabel("開催日").fill("2026-12-24");
+  await page.getByRole("button", { name: "公開" }).click();
+  await expect(page.getByText("公開しました")).toBeVisible();
+  expect(server.contents[0]?.published).toEqual({
+    price: 1200,
+    day: "2026-12-24",
+    category: "ブログ",
+    pinned: true,
+  });
+
+  // 開き直しても、同じ値が欄に入る
+  await page.reload();
+  await expect(page.getByLabel("価格")).toHaveValue("1200");
+  await expect(page.getByLabel("開催日")).toHaveValue("2026-12-24");
+  await expect(page.getByRole("combobox", { name: "分類" })).toContainText(
+    "ブログ",
+  );
+  await expect(page.getByRole("checkbox", { name: "固定する" })).toBeChecked();
+});
+
+test("前からある記事に値のない真偽値は、ほかの欄だけを直しても未設定のまま残る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page, [
+    ...collection.fields,
+    {
+      id: "pinned",
+      label: "固定する",
+      type: "boolean",
+      required: false,
+      description: "",
+    },
+  ]);
+  server.contents = [
+    {
+      id: "0194a000-0000-7000-8000-0000000000d1",
+      slug: "hello",
+      version: 1,
+      draft: null,
+      published: { title: "はじめまして", body: null, pinned: null },
+    },
+  ];
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await expect(page.getByRole("combobox", { name: "固定する" })).toContainText(
+    "未設定",
+  );
+  await page.getByLabel("本文").fill("直しました");
+  await page.getByRole("button", { name: "公開" }).click();
+  await expect(page.getByText("公開しました")).toBeVisible();
+  expect(server.contents[0]?.published).toMatchObject({
+    body: "直しました",
+    pinned: null,
+  });
 });

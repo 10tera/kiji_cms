@@ -12,9 +12,12 @@ import { Button } from "@/shared/ui/button";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import {
+  booleanOptions,
   editingData,
-  findPublishProblems,
+  fieldHint,
+  findProblems,
   isEditable,
+  selectOptions,
   toContentData,
   toFormValues,
 } from "./content-form";
@@ -107,36 +110,46 @@ function ContentForm({
   const [submitError, setSubmitError] = useState<string>();
   /** 押したボタン。検証の厳しさが変わるので、送る前に決めておく */
   const actionRef = useRef<SaveContentInput["action"]>("draft");
+  /** 途中まで打った日付の欄の名前。値は空なので、欄の値からは分からない */
+  const incompleteRef = useRef<string[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
   const { fields } = collection;
 
   const form = useAppForm({
     defaultValues: initialValues,
     validators: {
-      // 必須や文字数は、公開するときだけ確かめる（ADR 0011 の論点 5）
+      // 必須や文字数は、公開するときだけ確かめる（ADR 0011 の論点 5）。数として読めない入力と途中までの日付は、
+      // 下書きでも保存できる値にならないので止める
       onSubmit: ({ value }) => {
-        const errors =
-          actionRef.current === "publish"
-            ? Object.entries(
-                findPublishProblems(
-                  fields,
-                  toContentData(fields, editingData(base), value.fields),
-                ).errors,
-              )
-            : [];
-        return errors.length === 0
+        const { errors } = findProblems(
+          fields,
+          toContentData(fields, editingData(base), value.fields),
+          actionRef.current,
+        );
+        const messageByName = {
+          ...Object.fromEntries(
+            Object.entries(errors).map(([id, message]) => [
+              `fields.${id}`,
+              message,
+            ]),
+          ),
+          ...Object.fromEntries(
+            incompleteRef.current.map((name) => [
+              name,
+              text.problems.incompleteDate,
+            ]),
+          ),
+        };
+        return Object.keys(messageByName).length === 0
           ? undefined
-          : {
-              fields: Object.fromEntries(
-                errors.map(([id, message]) => [`fields.${id}`, message]),
-              ),
-            };
+          : { fields: messageByName };
       },
     },
     onSubmit: async ({ value }) => {
       const action = actionRef.current;
       const data = toContentData(fields, editingData(base), value.fields);
       if (action === "publish") {
-        const { blockedBy } = findPublishProblems(fields, data);
+        const { blockedBy } = findProblems(fields, data, action);
         if (blockedBy.length > 0) {
           setSubmitError(
             formatMessage(text.unsupportedRequired, {
@@ -182,6 +195,10 @@ function ContentForm({
 
   const submit = (action: SaveContentInput["action"]) => {
     actionRef.current = action;
+    incompleteRef.current = [...(formRef.current?.elements ?? [])]
+      .filter((element) => element instanceof HTMLInputElement)
+      .filter(({ validity }) => validity.badInput)
+      .map(({ name }) => name);
     // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
     setSubmitError(undefined);
     // 公開で見つかった欄の誤りも消す。残っていると、下書きの保存まで止められる
@@ -196,6 +213,7 @@ function ContentForm({
 
   return (
     <form
+      ref={formRef}
       className="grid max-w-3xl gap-6"
       noValidate
       onSubmit={(event) => {
@@ -251,9 +269,11 @@ function ContentForm({
           )}
           {fields.length === 0 && <p>{text.noFields}</p>}
           {fields.map((definition) => {
-            const label = definition.required
-              ? formatMessage(text.requiredLabel, { label: definition.label })
-              : definition.label;
+            // 真偽値の欄にはいつも値があるので、必須とは書かない（「オンにする必要がある」と読めてしまう）
+            const label =
+              definition.required && definition.type !== "boolean"
+                ? formatMessage(text.requiredLabel, { label: definition.label })
+                : definition.label;
             if (!isEditable(definition)) {
               return (
                 <div key={definition.id} className="grid gap-1 text-sm">
@@ -262,34 +282,45 @@ function ContentForm({
                 </div>
               );
             }
-            const { maxLength } = definition;
-            const description = [
-              definition.description,
-              maxLength !== undefined &&
-                formatMessage(text.maxLengthHint, { max: maxLength }),
-            ]
-              .filter(Boolean)
-              .join(" ");
+            const common = { label, description: fieldHint(definition) };
             return (
               <form.AppField
                 key={definition.id}
                 name={`fields.${definition.id}`}
               >
-                {(field) =>
-                  definition.type === "text" ? (
-                    <field.TextField
-                      label={label}
-                      description={description}
-                      autoComplete="off"
-                    />
-                  ) : (
-                    <field.TextareaField
-                      label={label}
-                      description={description}
-                      rows={8}
-                    />
-                  )
-                }
+                {(field) => {
+                  switch (definition.type) {
+                    case "text":
+                    case "number":
+                      return <field.TextField {...common} autoComplete="off" />;
+                    case "textarea":
+                      return <field.TextareaField {...common} rows={8} />;
+                    case "date":
+                      return <field.DateField {...common} />;
+                    case "select":
+                      return (
+                        <field.SelectField
+                          {...common}
+                          options={selectOptions(
+                            definition,
+                            initialValues.fields[definition.id],
+                          )}
+                        />
+                      );
+                    case "boolean":
+                      return definition.required ? (
+                        <field.CheckboxField {...common} />
+                      ) : (
+                        <field.SelectField
+                          {...common}
+                          options={booleanOptions()}
+                        />
+                      );
+                    default:
+                      // 種類を足して書き忘れたら、型チェックで気づけるようにする
+                      return definition satisfies never;
+                  }
+                }}
               </form.AppField>
             );
           })}

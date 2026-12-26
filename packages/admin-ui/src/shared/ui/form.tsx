@@ -9,6 +9,7 @@ import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldError,
   FieldLabel,
@@ -34,7 +35,7 @@ import { Textarea } from "@/shared/ui/textarea";
 //   変換した値を送るときは、onSubmit の中で v.parse(schema, value) を通す
 // - スキーマの issue は path で欄に振り分けられる。オブジェクト全体に付けた検証（v.check など）の issue は
 //   どの欄にも出ないので、v.forward で欄に向ける
-// - TextField・TextareaField・SelectField は値が string の欄にだけ使う（型の上では欄の値の型を確かめられない）。
+// - TextField・TextareaField・DateField・SelectField は値が string の欄にだけ使う（型の上では欄の値の型を確かめられない）。
 //   真偽値の欄には CheckboxField を使う。ほかの型の欄は、専用の部品を足す
 const { fieldContext, formContext, useFieldContext, useFormContext } =
   createFormHookContexts();
@@ -128,6 +129,26 @@ function TextField({
   );
 }
 
+/**
+ * 日付の欄。値は `2026-12-24` の形の文字列で、空なら空文字。
+ * 年だけを打ったような途中の入力では、ブラウザは値を空にし、変わったことも知らせない。空と取り違えて
+ * 保存しないように、使う側は送る前に入力欄の `validity.badInput` を確かめる
+ */
+function DateField({ label, description }: FieldFrameProps) {
+  const frame = useFieldFrame(description);
+  return (
+    <FieldFrame {...frame} label={label} description={description}>
+      <Input
+        type="date"
+        // 年を 4 桁までにする（指定がないと 6 桁まで打てる）
+        max="9999-12-31"
+        {...frame.controlProps}
+        onChange={(event) => frame.field.handleChange(event.target.value)}
+      />
+    </FieldFrame>
+  );
+}
+
 /** 複数行の文字列の欄 */
 function TextareaField({
   label,
@@ -185,9 +206,10 @@ function SelectField({ label, description, options }: SelectFieldProps) {
 }
 
 /** オン・オフの欄。値が真偽値の欄にだけ使う */
-function CheckboxField({ label }: { label: string }) {
+function CheckboxField({ label, description }: FieldFrameProps) {
   const field = useFieldContext<boolean>();
   const id = useId();
+  const descriptionId = description ? `${id}-description` : undefined;
   return (
     <Field orientation="horizontal">
       <Checkbox
@@ -196,8 +218,16 @@ function CheckboxField({ label }: { label: string }) {
         checked={field.state.value}
         onCheckedChange={(checked) => field.handleChange(checked)}
         onBlur={field.handleBlur}
+        aria-describedby={descriptionId}
       />
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {description ? (
+        <FieldContent>
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          <FieldDescription id={descriptionId}>{description}</FieldDescription>
+        </FieldContent>
+      ) : (
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      )}
     </Field>
   );
 }
@@ -214,6 +244,12 @@ function SubmitButton(
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, TextareaField, SelectField, CheckboxField },
+  fieldComponents: {
+    TextField,
+    TextareaField,
+    DateField,
+    SelectField,
+    CheckboxField,
+  },
   formComponents: { SubmitButton },
 });
