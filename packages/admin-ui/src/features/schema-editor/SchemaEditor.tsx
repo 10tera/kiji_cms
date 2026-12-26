@@ -1,4 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
+import { useRef } from "react";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
@@ -16,6 +17,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { AddFieldDialog } from "./AddFieldDialog";
+import { DeleteFieldDialog } from "./DeleteFieldDialog";
 import { EditFieldDialog } from "./EditFieldDialog";
 import type { MoveDirection } from "./field-edits";
 import { messages } from "./messages";
@@ -40,6 +42,7 @@ export function SchemaEditor({
   onSave,
 }: SchemaEditorProps) {
   const text = useMessages(messages);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   // 取り直しでコレクションがなくなったと分かったら、前に取れた内容は見せない（もうないものを、あるように見せてしまう）
   if (error instanceof ApiError && error.code === "not_found") {
     return (
@@ -53,8 +56,13 @@ export function SchemaEditor({
     return (
       <SchemaEditorFrame
         title={formatMessage(text.titleOf, { label: collection.label })}
+        headingRef={headingRef}
       >
-        <FieldTable collection={collection} onSave={onSave} />
+        <FieldTable
+          collection={collection}
+          onSave={onSave}
+          headingRef={headingRef}
+        />
       </SchemaEditorFrame>
     );
   }
@@ -76,14 +84,23 @@ export function SchemaEditor({
 
 function SchemaEditorFrame({
   title,
+  headingRef,
   children,
 }: {
   title: string;
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
   children: React.ReactNode;
 }) {
   return (
     <div className="grid gap-4">
-      <h1 className="text-xl font-bold wrap-anywhere">{title}</h1>
+      <h1
+        ref={headingRef}
+        // フィールドを消したあとに、フォーカスを移す先にする
+        tabIndex={-1}
+        className="text-xl font-bold wrap-anywhere outline-none"
+      >
+        {title}
+      </h1>
       {children}
     </div>
   );
@@ -92,9 +109,11 @@ function SchemaEditorFrame({
 function FieldTable({
   collection,
   onSave,
+  headingRef,
 }: {
   collection: CollectionDetail;
   onSave: SchemaEditorProps["onSave"];
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const text = useMessages(messages);
   // 編集を始めたときのコレクション（版を含む）も、フィールドと一緒に取っておく
@@ -103,6 +122,10 @@ function FieldTable({
     field: CollectionDetail["fields"][number];
   }>();
   const addDialog = useRowDialog<{ collectionId: string }>();
+  const deleteDialog = useRowDialog<{
+    collectionId: string;
+    field: CollectionDetail["fields"][number];
+  }>();
   const { moving, status, error, clearError, move } = useMoveField(
     collection,
     onSave,
@@ -177,6 +200,24 @@ function FieldTable({
                 >
                   {text.edit.open}
                 </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={formatMessage(text.delete.openLabel, {
+                    label: field.label,
+                  })}
+                  disabled={moving}
+                  focusableWhenDisabled
+                  onClick={() => {
+                    clearError();
+                    deleteDialog.openFor({
+                      collectionId: collection.id,
+                      field,
+                    });
+                  }}
+                >
+                  {text.delete.open}
+                </Button>
               </TableCell>
             </TableRow>
           ))}
@@ -210,6 +251,18 @@ function FieldTable({
           open={editDialog.open}
           onOpenChange={editDialog.setOpen}
           onSave={onSave}
+        />
+      )}
+      {deleteDialog.target && (
+        <DeleteFieldDialog
+          key={deleteDialog.target.session}
+          collection={collection}
+          collectionId={deleteDialog.target.item.collectionId}
+          field={deleteDialog.target.item.field}
+          open={deleteDialog.open}
+          onOpenChange={deleteDialog.setOpen}
+          onSave={onSave}
+          fallbackFocusRef={headingRef}
         />
       )}
     </>

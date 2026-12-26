@@ -73,14 +73,14 @@ export const Default: Story = {
           .map((cell) => cell.textContent),
       ),
     ).toEqual([
-      ["タイトル", "title", "テキスト", "必須", "編集"],
-      ["本文", "body", "テキストエリア", "任意", "編集"],
-      ["価格", "price", "数値", "任意", "編集"],
-      ["開催日", "eventDate", "日付", "任意", "編集"],
-      ["開場", "opensAt", "日時", "任意", "編集"],
-      ["カテゴリ", "category", "セレクト", "任意", "編集"],
-      ["上に固定", "pinned", "真偽値", "任意", "編集"],
-      ["カバー画像", "cover", "画像", "任意", "編集"],
+      ["タイトル", "title", "テキスト", "必須", "編集削除"],
+      ["本文", "body", "テキストエリア", "任意", "編集削除"],
+      ["価格", "price", "数値", "任意", "編集削除"],
+      ["開催日", "eventDate", "日付", "任意", "編集削除"],
+      ["開場", "opensAt", "日時", "任意", "編集削除"],
+      ["カテゴリ", "category", "セレクト", "任意", "編集削除"],
+      ["上に固定", "pinned", "真偽値", "任意", "編集削除"],
+      ["カバー画像", "cover", "画像", "任意", "編集削除"],
     ]);
   },
 };
@@ -334,5 +334,37 @@ export const Add: Story = {
         },
       ],
     });
+  },
+};
+
+// 消すと行のボタンもなくなるので、フォーカスを見出しに移す。やめたときは、押したボタンに戻る
+export const Delete: Story = {
+  render: function Render(args) {
+    const [current, setCurrent] = useState(collection);
+    return (
+      <SchemaEditor
+        {...args}
+        collection={current}
+        onSave={async ({ fields }) => {
+          setCurrent({ ...current, fields, version: current.version + 1 });
+        }}
+      />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole("button", { name: "「本文」を削除" });
+    await userEvent.click(button);
+    await screen.findByRole("alertdialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(button).toHaveFocus();
+
+    await userEvent.click(button);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "削除する" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(canvas.queryByRole("cell", { name: "本文" })).toBeNull();
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveFocus();
   },
 };
