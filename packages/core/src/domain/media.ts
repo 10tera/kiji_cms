@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { imageExtensions } from "./image-type";
 import { pageParamsEntries } from "./page-params";
 import { positiveIntegerText } from "./positive-integer-text";
 import { toRandomText } from "./random-text";
@@ -47,6 +48,23 @@ export type MediaUploadParams = v.InferOutput<typeof mediaUploadParamsSchema>;
 export function createMediaKey(extension: string): string {
   const random = crypto.getRandomValues(new Uint8Array(KEY_RANDOM_LENGTH));
   return `${toRandomText(random)}.${extension}`;
+}
+
+const mediaKeySchema = v.pipe(
+  v.string(),
+  v.regex(
+    new RegExp(
+      `^[a-z0-9]{${KEY_RANDOM_LENGTH}}\\.(?:${imageExtensions.join("|")})$`,
+    ),
+  ),
+);
+
+/**
+ * `createMediaKey` で作った形のキーか。公開 API は API キーなしで画像を返すので、この形でないものは読みに行かない。
+ * 同じバケットに置いたほかのファイルを読まれることと、長すぎる名前を R2 が例外にすることを防ぐ
+ */
+export function isMediaKey(value: string): boolean {
+  return v.is(mediaKeySchema, value);
 }
 
 /** 一覧のクエリの検証。並びは新しい順だけ */

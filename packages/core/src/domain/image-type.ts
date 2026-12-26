@@ -12,6 +12,8 @@ export type ImageType = keyof typeof extensions;
 /** 種類を見分けるのに読む、ファイルの先頭のバイト数。AVIF の互換性のある形式の一覧（ふつうは数個）が余裕をもって入る長さにする */
 export const IMAGE_HEAD_LENGTH = 256;
 
+export const imageExtensions = Object.values(extensions);
+
 export function imageExtension(type: ImageType): string {
   return extensions[type];
 }
