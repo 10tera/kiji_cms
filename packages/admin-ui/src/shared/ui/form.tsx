@@ -171,7 +171,7 @@ function SelectField({ label, description, options }: SelectFieldProps) {
         <SelectTrigger {...triggerProps}>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent aria-label={label}>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}

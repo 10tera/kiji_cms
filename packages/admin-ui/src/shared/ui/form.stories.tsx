@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, screen, userEvent, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import * as v from "valibot";
 import { FieldGroup } from "./field";
 import { useAppForm } from "./form";
@@ -118,5 +118,16 @@ export const SelectOption: Story = {
     await expect(await canvas.findByText(/送信した値/)).toHaveTextContent(
       '"category":"blog"',
     );
+  },
+};
+
+// 開いたままで終え、選択肢の一覧も a11y のチェックの対象にする
+export const SelectOpen: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("combobox", { name: "分類" }),
+    );
+    const list = await screen.findByRole("listbox", { name: "分類" });
+    await waitFor(() => expect(list).toBeVisible());
   },
 };
