@@ -396,7 +396,11 @@ importers:
         specifier: workspace:*
         version: link:../db
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      valibot:
+        specifier: 'catalog:'
+        version: 1.6.0(typescript@6.0.3)
 
   packages/db:
     dependencies:

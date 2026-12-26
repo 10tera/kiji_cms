@@ -9,7 +9,19 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export {
+  collectionNameSchema,
+  reservedCollectionNames,
+} from "./domain/collection-name";
 export type { Editor } from "./domain/editor";
+export type { Field, FieldType } from "./domain/field";
+export {
+  fieldIdSchema,
+  fieldSchema,
+  fieldsSchema,
+  fieldTypes,
+  reservedFieldIds,
+} from "./domain/field";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export type { Action, EditorRole } from "./domain/permissions";
 export { actions, can, editorRoles } from "./domain/permissions";
