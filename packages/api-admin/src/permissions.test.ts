@@ -44,6 +44,21 @@ const guardedRoutes: { route: string; path?: string; body?: object }[] = [
     path: "/api/collections/missing/contents/missing",
   },
   {
+    route: "PUT /api/collections/:collection/contents/:id/draft",
+    path: "/api/collections/missing/contents/missing/draft",
+    body: { version: 1, data: {} },
+  },
+  {
+    route: "POST /api/collections/:collection/contents/:id/publish",
+    path: "/api/collections/missing/contents/missing/publish",
+    body: { version: 1 },
+  },
+  {
+    route: "POST /api/collections/:collection/contents/:id/unpublish",
+    path: "/api/collections/missing/contents/missing/unpublish",
+    body: { version: 1 },
+  },
+  {
     route: "DELETE /api/collections/:collection/contents/:id",
     path: "/api/collections/missing/contents/missing",
   },

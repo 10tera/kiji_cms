@@ -1,14 +1,22 @@
 import * as v from "valibot";
 import type { Clock } from "../domain/adapters";
 import type { Collection } from "../domain/collection";
-import type {
-  Content,
-  ContentListParams,
-  ContentPage,
-  NewContentInput,
+import {
+  type Content,
+  type ContentChanges,
+  type ContentListParams,
+  type ContentPage,
+  type DraftInput,
+  type NewContentInput,
+  type PublishInput,
+  saveDraft as toDraftSaved,
+  publishContent as toPublished,
+  unpublishContent as toUnpublished,
+  type UnpublishInput,
 } from "../domain/content";
 import {
   type ContentData,
+  type ContentStage,
   createContentDataSchema,
   fillInitialValues,
   pickFields,
@@ -115,6 +123,7 @@ export async function createContent(
   const draft = parseSentData(
     collection,
     fillInitialValues(collection.fields, data),
+    "draft",
   );
   if (!draft.ok) {
     return draft;
@@ -147,6 +156,122 @@ export async function createContent(
   });
 }
 
+type SaveErrorCode =
+  | "forbidden"
+  | "not_found"
+  | "version_conflict"
+  | "validation_failed"
+  | "media_not_found";
+
+/** 下書きを保存する。公開中の中身は変えないので、公開するまでサイトには出ない（ADR 0011 の論点 4） */
+export async function saveContentDraft(
+  { repositories, clock }: { repositories: Repositories; clock: Clock },
+  editor: Editor,
+  collectionName: string,
+  id: string,
+  { version, data }: DraftInput,
+): Promise<Result<Content, ServiceError<SaveErrorCode>>> {
+  if (!can(editor, "content:update")) {
+    return err({ code: "forbidden" });
+  }
+  const found = await findContentAt(repositories, collectionName, id, version);
+  if (!found.ok) {
+    return found;
+  }
+  const draft = parseSentData(found.value.collection, data, "draft");
+  if (!draft.ok) {
+    return draft;
+  }
+  return writeChanges(
+    repositories,
+    found.value,
+    toDraftSaved(found.value.content, draft.value, {
+      at: clock.now(),
+      by: editor.id,
+    }),
+  );
+}
+
+/**
+ * 公開する。`data` があれば、下書きの保存と公開を 1 回で行い、失敗したら下書きも変えない（ADR 0015 の論点 3）。
+ * 省けば今の下書きを公開し、下書きがなければ `no_draft` を返す
+ */
+export async function publishContent(
+  { repositories, clock }: { repositories: Repositories; clock: Clock },
+  editor: Editor,
+  collectionName: string,
+  id: string,
+  { version, data }: PublishInput,
+): Promise<Result<Content, ServiceError<SaveErrorCode | "no_draft">>> {
+  // 中身を送るのは編集でもあるので、公開だけを許された人が中身を書き換えられないように、両方の権限を求める
+  if (
+    !can(editor, "content:publish") ||
+    (data !== undefined && !can(editor, "content:update"))
+  ) {
+    return err({ code: "forbidden" });
+  }
+  const found = await findContentAt(repositories, collectionName, id, version);
+  if (!found.ok) {
+    return found;
+  }
+  const { collection, content } = found.value;
+  if (data === undefined && content.draft === null) {
+    return err({ code: "no_draft" });
+  }
+  const published =
+    data === undefined
+      ? // 保存済みの下書きには、消したフィールドの値が残っていることがある。それは取り除いて公開する
+        parseSentData(
+          collection,
+          pickFields(collection.fields, content.draft ?? {}),
+          "publish",
+        )
+      : parseSentData(collection, data, "publish");
+  if (!published.ok) {
+    return published;
+  }
+  return writeChanges(
+    repositories,
+    found.value,
+    toPublished(content, published.value, { at: clock.now(), by: editor.id }),
+  );
+}
+
+/** 非公開にする。編集中の下書きがあれば下書きを残し、公開中だった中身は捨てる。公開していなければ `not_published` を返す */
+export async function unpublishContent(
+  { repositories, clock }: { repositories: Repositories; clock: Clock },
+  editor: Editor,
+  collectionName: string,
+  id: string,
+  { version }: UnpublishInput,
+): Promise<
+  Result<
+    Content,
+    ServiceError<
+      | "forbidden"
+      | "not_found"
+      | "version_conflict"
+      | "media_not_found"
+      | "not_published"
+    >
+  >
+> {
+  if (!can(editor, "content:publish")) {
+    return err({ code: "forbidden" });
+  }
+  const found = await findContentAt(repositories, collectionName, id, version);
+  if (!found.ok) {
+    return found;
+  }
+  const changes = toUnpublished(found.value.content, {
+    at: clock.now(),
+    by: editor.id,
+  });
+  return changes
+    ? writeChanges(repositories, found.value, changes)
+    : err({ code: "not_published" });
+}
+
 /** 完全に消す（ゴミ箱はない。ADR 0011）。確認は画面で行う */
 export async function deleteContent(
   { repositories }: { repositories: Repositories },
@@ -166,15 +291,67 @@ export async function deleteContent(
   return ok(undefined);
 }
 
+interface FoundContent {
+  readonly collection: Collection;
+  readonly content: Content;
+}
+
+/** 書き換えるコンテンツを引く。状態や中身を確かめる前に、編集者が見ていた版と違えば止める */
+async function findContentAt(
+  repositories: Repositories,
+  collectionName: string,
+  id: string,
+  version: number,
+): Promise<
+  Result<FoundContent, ServiceError<"not_found" | "version_conflict">>
+> {
+  const found = await findContent(repositories, collectionName, id);
+  if (!found) {
+    return err({ code: "not_found" });
+  }
+  return found.content.version === version
+    ? ok(found)
+    : err({ code: "version_conflict" });
+}
+
+/** 書き込んで、書き込んだあとのコンテンツを返す。引いたあとで先に更新されていれば、リポジトリが `version_conflict` を返す */
+async function writeChanges(
+  repositories: Repositories,
+  { collection, content }: FoundContent,
+  changes: ContentChanges,
+): Promise<
+  Result<
+    Content,
+    ServiceError<"version_conflict" | "not_found" | "media_not_found">
+  >
+> {
+  const updated = await repositories.contents.update(
+    content.id,
+    content.locale,
+    changes,
+    content.version,
+  );
+  return updated.ok
+    ? ok(
+        fitToFields(collection, {
+          ...content,
+          ...changes,
+          version: content.version + 1,
+        }),
+      )
+    : updated;
+}
+
 /**
- * 送られてきた中身を、下書きとして確かめる。定義にない項目は、黙って捨てると入力が消えたことに気づけないので拒否する
+ * 送られてきた中身を確かめる（必須などは `stage` が `publish` のときだけ）。定義にない項目は、黙って捨てると入力が消えたことに気づけないので拒否する
  * （`createContentDataSchema` が取り除くのは、保存済みの下書きに残った、消したフィールドの値のため）
  */
 function parseSentData(
   { fields }: Collection,
   data: Readonly<Record<string, unknown>>,
+  stage: ContentStage,
 ): Result<ContentData, ServiceError<"validation_failed">> {
-  const parsed = v.safeParse(createContentDataSchema(fields, "draft"), data);
+  const parsed = v.safeParse(createContentDataSchema(fields, stage), data);
   const fieldIds = new Set(fields.map(({ id }) => id));
   const issues = [
     ...(parsed.issues ?? []).map(({ path, message }) => ({
@@ -197,7 +374,7 @@ async function findContent(
   repositories: Repositories,
   collectionName: string,
   id: string,
-): Promise<{ collection: Collection; content: Content } | null> {
+): Promise<FoundContent | null> {
   const collection = await repositories.collections.findByName(collectionName);
   if (!collection) return null;
   const content = await repositories.contents.findById(

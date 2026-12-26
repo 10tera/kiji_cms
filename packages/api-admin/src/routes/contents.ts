@@ -2,14 +2,20 @@ import {
   type Content,
   contentListParamsSchema,
   contentStatus,
+  draftInputSchema,
   formatInstant,
   newContentSchema,
+  publishInputSchema,
+  unpublishInputSchema,
 } from "@kiji/core";
 import {
   createContent,
   deleteContent,
   getContent,
   listContents,
+  publishContent,
+  saveContentDraft,
+  unpublishContent,
 } from "@kiji/core/admin";
 import { Hono } from "hono";
 import { forbiddenError } from "../common-errors";
@@ -25,8 +31,29 @@ const notFoundError: ErrorMapping<"not_found"> = {
   },
 };
 
+const validationFailedError: ErrorMapping<"validation_failed"> = {
+  validation_failed: {
+    status: 422,
+    message: "The content does not match the collection's fields.",
+  },
+};
+
+const mediaNotFoundError: ErrorMapping<"media_not_found"> = {
+  media_not_found: {
+    status: 422,
+    message: "Some images are not in the media library.",
+  },
+};
+
+const versionConflictError: ErrorMapping<"version_conflict"> = {
+  version_conflict: {
+    status: 409,
+    message: "The content was updated elsewhere.",
+  },
+};
+
 /**
- * `/api/collections/:collection/contents`: コンテンツの一覧・作成・取得・削除（ADR 0015）。
+ * `/api/collections/:collection/contents`: コンテンツの一覧・作成・取得・保存・公開・非公開・削除（ADR 0015）。
  * `:collection` は URL に使う名前、`:id` は内部の ID。オブジェクト形式も同じエンドポイントを使う
  */
 export const contentRoutes = new Hono<AdminEnv>()
@@ -73,19 +100,13 @@ export const contentRoutes = new Hono<AdminEnv>()
           status: 400,
           message: "The request body is invalid.",
         },
-        validation_failed: {
-          status: 422,
-          message: "The content does not match the collection's fields.",
-        },
+        ...validationFailedError,
         slug_taken: { status: 409, message: "The slug is already taken." },
         content_exists: {
           status: 409,
           message: "The object collection already has its content.",
         },
-        media_not_found: {
-          status: 422,
-          message: "Some images are not in the media library.",
-        },
+        ...mediaNotFoundError,
       });
     }
     return c.json(toContentJson(result.value), 201);
@@ -105,6 +126,82 @@ export const contentRoutes = new Hono<AdminEnv>()
     }
     return c.json(toContentJson(result.value), 200);
   })
+  .put(
+    "/:collection/contents/:id/draft",
+    validateJson(draftInputSchema),
+    async (c) => {
+      const result = await saveContentDraft(
+        c.get("adapters"),
+        c.get("editor"),
+        c.req.param("collection"),
+        c.req.param("id"),
+        c.req.valid("json"),
+      );
+      if (!result.ok) {
+        return serviceErrorResponse(c, result.error, {
+          ...forbiddenError,
+          ...notFoundError,
+          ...versionConflictError,
+          ...validationFailedError,
+          ...mediaNotFoundError,
+        });
+      }
+      return c.json(toContentJson(result.value), 200);
+    },
+  )
+  .post(
+    "/:collection/contents/:id/publish",
+    validateJson(publishInputSchema),
+    async (c) => {
+      const result = await publishContent(
+        c.get("adapters"),
+        c.get("editor"),
+        c.req.param("collection"),
+        c.req.param("id"),
+        c.req.valid("json"),
+      );
+      if (!result.ok) {
+        return serviceErrorResponse(c, result.error, {
+          ...forbiddenError,
+          ...notFoundError,
+          ...versionConflictError,
+          ...validationFailedError,
+          ...mediaNotFoundError,
+          no_draft: {
+            status: 409,
+            message: "The content has no draft to publish.",
+          },
+        });
+      }
+      return c.json(toContentJson(result.value), 200);
+    },
+  )
+  .post(
+    "/:collection/contents/:id/unpublish",
+    validateJson(unpublishInputSchema),
+    async (c) => {
+      const result = await unpublishContent(
+        c.get("adapters"),
+        c.get("editor"),
+        c.req.param("collection"),
+        c.req.param("id"),
+        c.req.valid("json"),
+      );
+      if (!result.ok) {
+        return serviceErrorResponse(c, result.error, {
+          ...forbiddenError,
+          ...notFoundError,
+          ...versionConflictError,
+          ...mediaNotFoundError,
+          not_published: {
+            status: 409,
+            message: "The content is not published.",
+          },
+        });
+      }
+      return c.json(toContentJson(result.value), 200);
+    },
+  )
   .delete("/:collection/contents/:id", async (c) => {
     const result = await deleteContent(
       c.get("adapters"),
