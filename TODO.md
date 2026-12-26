@@ -502,19 +502,21 @@
     > 対応: サービスを `core/application/api-keys.ts`、ルートを `api-admin/src/routes/api-keys.ts`、リポジトリを `db/src/api-key-repository.ts` に置いた。発行の本文は `{ name }`、応答は `id`・`name`・`keyPrefix`・`createdAt`・`revokedAt` と、発行のときだけ値の `key`（`Cache-Control: no-store` を付ける）。一覧は `{ apiKeys }`
     > 決定（人間が決定済み: 2026-12-26。ADR にない挙動）: 失効したキーも、失効日時を付けて一覧に出し続ける。失効済みのキーをもう一度失効させたら 204 にし、失効日時は最初のまま変えない。名前は必須で、前後の空白を除いて 1〜100 文字。同じ名前で何本でも発行できる。一覧は新しい順に全件を返し、ページ分けと発行数の上限は設けない
   - [ ] 管理画面（`/settings/api-keys`。[ADR 0010](docs/decisions/0010-overview.md)）: 一覧・発行（値を一度だけ表示する）・失効（確認のダイアログ）
-- [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
+- [x] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
   > メモ: 既定のロケールは `settings` から読む（`ja` を直接書かない）。今は管理用の束にしかないので、公開用の束（`PublicRepositories`）にも読み取りのメソッドを足す（管理用の実装は `packages/db/src/settings-repository.ts`）
   - [x] 1 件の取得（`/v1/:collection/:slug` と、オブジェクト形式の `/v1/:collection`）
     > 決定（人間が決定済み: 2026-12-26。ADR にない挙動）: コレクションがない・記事がない・公開していない・形式と URL が合わないときは、どれも同じ 404 の `not_found` にし、理由を区別しない。`?locale=` で既定のロケールのほかを指定されたら、対応する（Phase 2）までは、無視せずに 400 の `invalid_request` にする（黙って日本語が混ざらないように。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。既定のロケールの指定は通す。必須の真偽値に値がない記事は、今のフィールド定義の既定値を返す（既定値を変えると、公開済みの記事の応答も再公開なしで変わる）。一覧でも同じにする
-  - [ ] リスト形式の一覧（それまで、リスト形式の `/v1/:collection` は 404）
+  - [x] リスト形式の一覧
+    > 対応: `core/application/published-contents.ts` の `getPublishedCollection`（形式を見て、一覧かオブジェクト形式の 1 件を返す）と、公開用の束の `contents.listPublished`。クエリの検証は `core/domain/content.ts` の `parsePublishedListParams`
+    > 決定（人間が決定済み: 2026-12-26。ADR にない挙動）: 対応していないクエリ（`filters`・`fields` など）は、無視せずに 400 の `invalid_request` にする（絞り込めていないことに気づけるように。1 件の取得でも同じ）。`orders` を省いたら `-publishedAt`。`limit`（1〜100）と `offset`（0〜1,000,000）は、範囲の外なら丸めずに 400。公開中の記事が 1 件もなければ、404 ではなく 200 で空の一覧を返す
     > メモ: 値がないときの既定値の当てはめは `core/domain/content-data.ts` の `toPublicData` の 1 か所にまとめてある。一覧でも同じ関数を使う（人間の指示）
-- [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
-  > 対応: 公開用の束の `contents.findPublished` が、公開中の中身だけを読む（下書きの列は SELECT もしない）。一覧も同じ束に足す
+- [x] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
+  > 対応: 公開用の束の `contents.findPublished` が、公開中の中身だけを読む（下書きの列は SELECT もしない）。一覧の `contents.listPublished` も同じ条件（`public-content-repository.ts` の `published()`）を使う
 - [x] 1 件はフィールドを一番上の階層に並べて返す（microCMS と同じ。[ADR 0016](docs/decisions/0016-public-api.md)）。今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
   > 対応: `core/application/published-contents.ts` の `getPublishedContent` と、`api-public/src/routes/contents.ts`。値のない必須のフィールドで既定値を返すのは、今の定義で既定値を持つ真偽値だけ（`content-data.ts` の `toPublicData`）。ほかの種類は、必須のフィールドを足すときの既定値の持ち方が決まったら足す（「スキーマ管理」の、食い違うスキーマの変更を拒否するタスク）。それまでは `null` になる
 - [x] 画像のフィールドは `{ url, alt, width, height }` の形で返す。`url` はリクエストを受けたホストをもとにした絶対 URL。`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` も UTC の ISO 8601 で返す（[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0016](docs/decisions/0016-public-api.md)）
   > 対応: 記事と画像の情報を 1 回の `batch` で読む（間に画像の差し替えと削除が入っても食い違わないように）。`/v1/media/:key` そのものは「メディア」のタスク
-- [ ] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [x] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] `pnpm dev:admin` と `pnpm dev:public` を同時に動かし、管理画面で公開した記事を、動かしたままの public-worker から読めることを確かめる（2 つの workerd のプロセスが `.wrangler/state` の同じ D1 のファイルを開く。読めない・古い値が返るなら、`@cloudflare/vite-plugin` の `auxiliaryWorkers` などで 2 つの Worker を 1 つのプロセスで動かす形に切り替える）

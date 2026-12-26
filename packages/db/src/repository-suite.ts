@@ -1026,6 +1026,76 @@ export function describeRepositories(
 
         expect(found).toMatchObject({ id: newContent(2).id, slug: null });
       });
+
+      it("一覧は公開中のものだけを数え、そのページの記事が使う画像を一緒に返す", async () => {
+        const { contents } = opened.repositories;
+        await contents.insert(newContent(2, { draft: cover(2) }));
+        await contents.insert(newContent(3, { draft: cover(3) }));
+        await contents.insert(newContent(4));
+        await contents.insert(
+          newContent(5, { collectionId: otherCollection().id }),
+        );
+        // 1 と 2 は公開日時が同じなので、ID の順になる
+        for (const n of [1, 2]) {
+          await contents.update(
+            newContent(n).id,
+            "ja",
+            contentChanges({
+              draft: null,
+              published: cover(n),
+              publishedAt: T1,
+              revisedAt: T1,
+            }),
+            1,
+          );
+        }
+        await contents.update(
+          newContent(3).id,
+          "ja",
+          contentChanges({
+            draft: null,
+            published: cover(3),
+            publishedAt: T2,
+            revisedAt: T2,
+          }),
+          1,
+        );
+        await publish(5, T3);
+        const list = async (
+          direction: "asc" | "desc",
+          offset: number,
+          locale = "ja",
+        ) => {
+          const page = await opened.publicRepositories.contents.listPublished({
+            collectionId: collection().id,
+            locale,
+            orderBy: "publishedAt",
+            direction,
+            limit: 2,
+            offset,
+          });
+          return {
+            slugs: page.contents.map(({ slug }) => slug),
+            images: new Set(page.contents[0]?.images.keys()),
+            totalCount: page.totalCount,
+          };
+        };
+
+        expect(await list("asc", 0)).toEqual({
+          slugs: ["post-1", "post-2"],
+          images: new Set([mediaId(1), mediaId(2)]),
+          totalCount: 3,
+        });
+        expect(await list("asc", 2)).toEqual({
+          slugs: ["post-3"],
+          images: new Set([mediaId(3)]),
+          totalCount: 3,
+        });
+        expect(await list("desc", 0)).toMatchObject({
+          slugs: ["post-3", "post-2"],
+        });
+        expect(await list("asc", 0, "en")).toMatchObject({ totalCount: 0 });
+      });
     });
 
     describe("公開用の apiKeys", () => {

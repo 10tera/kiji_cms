@@ -11,9 +11,7 @@ import {
 import type { ContentRepository } from "@kiji/core/admin";
 import {
   and,
-  asc,
   count,
-  desc,
   eq,
   inArray,
   isNotNull,
@@ -21,6 +19,7 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import { contentOrder } from "./content-order";
 import type { Database } from "./database";
 import { isForeignKeyViolation } from "./foreign-key-violation";
 import {
@@ -57,13 +56,6 @@ const columns = {
   revisedAt: contentLocales.revisedAt,
 };
 
-const orderColumns = {
-  createdAt: contents.createdAt,
-  updatedAt: contentLocales.updatedAt,
-  publishedAt: contentLocales.publishedAt,
-  revisedAt: contentLocales.revisedAt,
-};
-
 /** コンテンツのリポジトリの Drizzle による実装（ADR 0011・0013・0014・0018） */
 export function createContentRepository(database: Database): ContentRepository {
   const { db } = database;
@@ -74,7 +66,6 @@ export function createContentRepository(database: Database): ContentRepository {
         eq(contentLocales.locale, query.locale),
         query.status && statusCondition(query.status),
       );
-      const order = query.direction === "asc" ? asc : desc;
       // 2 つの読み取りの間に書き込みが入って件数が食い違わないように、1 つの batch で読む
       const [rows, totals] = await database.batch([
         db
@@ -82,8 +73,7 @@ export function createContentRepository(database: Database): ContentRepository {
           .from(contents)
           .innerJoin(contentLocales, eq(contentLocales.contentId, contents.id))
           .where(where)
-          // 日時が同じものの順が決まらないと、ページをまたいで重なったり抜けたりする
-          .orderBy(order(orderColumns[query.orderBy]), order(contents.id))
+          .orderBy(...contentOrder(query))
           .limit(query.limit)
           .offset(query.offset),
         db

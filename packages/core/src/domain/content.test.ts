@@ -5,6 +5,7 @@ import {
   contentListParamsSchema,
   contentStatus,
   newContentSchema,
+  parsePublishedListParams,
   publishContent,
   saveDraft,
   unpublishContent,
@@ -176,5 +177,45 @@ describe("contentListParamsSchema", () => {
     { page: ["1", "2"] },
   ])("%j は受け付けない", (params) => {
     expect(v.safeParse(contentListParamsSchema, params).success).toBe(false);
+  });
+});
+
+describe("parsePublishedListParams", () => {
+  it("省くと、公開日時が新しい順のはじめの 10 件にする", () => {
+    expect(parsePublishedListParams({})).toEqual({
+      ok: true,
+      value: {
+        locale: [],
+        offset: 0,
+        limit: 10,
+        orders: { orderBy: "publishedAt", direction: "desc" },
+      },
+    });
+  });
+
+  it("上限ちょうどの offset と limit を受け付ける", () => {
+    const query = { offset: "1000000", limit: "100", orders: "createdAt" };
+
+    expect(parsePublishedListParams(query)).toEqual({
+      ok: true,
+      value: {
+        locale: [],
+        offset: 1_000_000,
+        limit: 100,
+        orders: { orderBy: "createdAt", direction: "asc" },
+      },
+    });
+  });
+
+  it("合わない項目をすべて details.issues に入れる", () => {
+    expect(
+      parsePublishedListParams({ offset: "1000001", limit: ["1", "2"] }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid_request",
+        details: { issues: [{ path: ["offset"] }, { path: ["limit"] }] },
+      },
+    });
   });
 });
