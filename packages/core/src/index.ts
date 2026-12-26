@@ -68,10 +68,12 @@ export {
 export type { Editor } from "./domain/editor";
 export type { Field, FieldType } from "./domain/field";
 export {
+  fieldDescriptionSchema,
   fieldIdSchema,
   fieldSchema,
   fieldsSchema,
   fieldTypes,
+  labelSchema,
   reservedFieldIds,
 } from "./domain/field";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";

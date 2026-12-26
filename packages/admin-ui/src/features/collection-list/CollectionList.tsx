@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { CollectionSummary } from "@/data/collections";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
+import { useRowDialog } from "@/shared/lib/use-row-dialog";
 import { Button } from "@/shared/ui/button";
 import {
   Table,
@@ -84,32 +85,6 @@ function CollectionListBody({
   return <output className="text-muted-foreground">{text.loading}</output>;
 }
 
-/**
- * 行のボタンから開くダイアログの状態。ダイアログは行の外に置く
- * （行の中に置くと、取り直しで行が消えたときに（ほかの人が削除したなど）、理由を見せないまま閉じてしまう）
- */
-function useCollectionDialog() {
-  // 開いたときのコレクション。閉じる動きの間も中身を出しておくために、開いているかとは別に持つ。
-  // session は開くたびに変わる番号。閉じる動きの途中で開き直しても、前の入力を引き継がないように key にする
-  const [target, setTarget] = useState<{
-    collection: CollectionSummary;
-    session: number;
-  }>();
-  const [open, setOpen] = useState(false);
-  return {
-    target,
-    open,
-    setOpen,
-    openFor: (collection: CollectionSummary) => {
-      setTarget((previous) => ({
-        collection,
-        session: (previous?.session ?? 0) + 1,
-      }));
-      setOpen(true);
-    },
-  };
-}
-
 function CollectionTable({
   collections,
   onUpdate,
@@ -121,8 +96,8 @@ function CollectionTable({
     collections: readonly CollectionSummary[];
   }) {
   const text = useMessages(messages);
-  const editDialog = useCollectionDialog();
-  const deleteDialog = useCollectionDialog();
+  const editDialog = useRowDialog<CollectionSummary>();
+  const deleteDialog = useRowDialog<CollectionSummary>();
   return (
     <>
       <Table>
@@ -182,7 +157,7 @@ function CollectionTable({
       {editDialog.target && (
         <EditCollectionDialog
           key={editDialog.target.session}
-          collection={editDialog.target.collection}
+          collection={editDialog.target.item}
           open={editDialog.open}
           onOpenChange={editDialog.setOpen}
           onUpdate={onUpdate}
@@ -191,7 +166,7 @@ function CollectionTable({
       {deleteDialog.target && (
         <DeleteCollectionDialog
           key={deleteDialog.target.session}
-          collection={deleteDialog.target.collection}
+          collection={deleteDialog.target.item}
           open={deleteDialog.open}
           onOpenChange={deleteDialog.setOpen}
           onDelete={onDelete}

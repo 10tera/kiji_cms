@@ -12,6 +12,7 @@ export const messages = defineMessages({
       id: "ID",
       type: "種類",
       required: "必須",
+      actions: "操作",
     },
     types: {
       text: "テキスト",
@@ -25,6 +26,21 @@ export const messages = defineMessages({
     },
     required: "必須",
     optional: "任意",
+    edit: {
+      open: "編集",
+      /** 同じ文言のボタンが並ぶので、どのフィールドのボタンかを読み上げで伝える */
+      openLabel: "「{label}」を編集",
+      title: "フィールドを編集",
+      fixed: "ID は {id}、種類は{type}です。ID と種類は変えられません。",
+      labelHint: "入力画面に表示する名前です。",
+      description: "説明文",
+      descriptionHint: "入力欄の下に表示します。空でもかまいません。",
+      versionConflict:
+        "ほかの人が先に更新しました。このダイアログを閉じて、最新の内容を確かめてから、編集し直してください。",
+      submit: "保存",
+      saved: "「{label}」を保存しました",
+    },
+    cancel: "キャンセル",
     empty: "フィールドはまだありません",
     loading: "読み込んでいます…",
     /** 名前で引くので、ほかの人が名前を変えたあとも「見つからない」になる */
