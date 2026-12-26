@@ -20,6 +20,7 @@ export interface Repositories {
   editors: EditorRepository;
   collections: CollectionRepository;
   contents: ContentRepository;
+  settings: SettingsRepository;
 }
 
 /** コレクションのリポジトリ（ADR 0011・0013・0014） */
@@ -115,6 +116,12 @@ export interface EditorRepository {
   insertIfAbsent(editor: Editor): Promise<void>;
   /** メールアドレスを変える */
   updateEmail(id: string, email: string): Promise<void>;
+}
+
+/** CMS 全体の設定のリポジトリ（ADR 0018）。設定ごとのメソッドは、それを使う機能を作るときに足していく */
+export interface SettingsRepository {
+  /** 既定のロケール。MVP のコンテンツは、このロケールの中身だけを使う */
+  getDefaultLocale(): Promise<string>;
 }
 
 /**
