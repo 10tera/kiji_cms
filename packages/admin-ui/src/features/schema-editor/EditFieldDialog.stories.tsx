@@ -211,3 +211,49 @@ export const LongDescription: Story = {
     await waitFor(() => expect(args.onOpenChange).toHaveBeenCalledWith(false));
   },
 };
+
+const category: CollectionDetail["fields"][number] = {
+  id: "category",
+  type: "select",
+  label: "分類",
+  required: true,
+  description: "",
+  options: ["お知らせ", "日記"],
+};
+
+// 今ある選択肢は見せるだけにし、最後に足せる
+export const AddOptions: Story = {
+  args: {
+    collection: { ...collection, fields: [field, category] },
+    field: category,
+  },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    const current = within(dialog.getByRole("list", { name: "今の選択肢" }));
+    await expect(
+      current.getAllByRole("listitem").map((item) => item.textContent),
+    ).toEqual(["お知らせ", "日記"]);
+
+    const newOptions = dialog.getByLabelText("追加する選択肢");
+    await userEvent.type(newOptions, "日記");
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(newOptions).toHaveAccessibleDescription(/同じ選択肢があります。/),
+    );
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    await retype(newOptions, "告知{Enter}コラム");
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith({
+        id: collection.id,
+        name: "blogs",
+        version: 3,
+        fields: [
+          field,
+          { ...category, options: ["お知らせ", "日記", "告知", "コラム"] },
+        ],
+      }),
+    );
+  },
+};

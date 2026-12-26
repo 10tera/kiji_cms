@@ -1,6 +1,7 @@
 import { fieldDescriptionSchema, labelSchema } from "@kiji/core";
 import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
+import { parseOptions } from "./select-options";
 
 type Field = CollectionDetail["fields"][number];
 
@@ -8,10 +9,12 @@ type Field = CollectionDetail["fields"][number];
 export interface FieldEdit {
   label: string;
   description: string;
+  /** セレクトに足す選択肢。1 行に 1 つ。ほかの種類では使わない */
+  newOptions: string;
 }
 
 /**
- * `id` のフィールドの表示名と説明文を変えた、新しいフィールド定義の一覧を作る。API は一覧を丸ごと置き換えるので、ほかの
+ * `id` のフィールドの表示名と説明文を変え、セレクトなら選択肢を最後に足した、新しいフィールド定義の一覧を作る。API は一覧を丸ごと置き換えるので、ほかの
  * フィールドと並びはそのまま入れる。何も変わっていなければ undefined を返す
  */
 export function editField(
@@ -22,16 +25,30 @@ export function editField(
   // 前後の空白を取る変換を通してから比べる（空白を足しただけなら、変わっていないとみなす）
   const label = v.parse(labelSchema, edit.label);
   const description = v.parse(fieldDescriptionSchema, edit.description);
+  const newOptions = parseOptions(edit.newOptions);
   const changed = fields.some(
     (field) =>
       field.id === id &&
-      (field.label !== label || field.description !== description),
+      (field.label !== label ||
+        field.description !== description ||
+        (field.type === "select" && newOptions.length > 0)),
   );
-  return changed
-    ? fields.map((field) =>
-        field.id === id ? { ...field, label, description } : field,
-      )
-    : undefined;
+  if (!changed) {
+    return undefined;
+  }
+  return fields.map((field) => {
+    if (field.id !== id) {
+      return field;
+    }
+    return field.type === "select"
+      ? {
+          ...field,
+          label,
+          description,
+          options: [...field.options, ...newOptions],
+        }
+      : { ...field, label, description };
+  });
 }
 
 /** 並べ替えで動かす向き */

@@ -23,7 +23,11 @@ const fields: CollectionDetail["fields"] = [
 describe("editField", () => {
   it("表示名と説明文だけを変え、ほかの設定・ほかのフィールド・並びはそのままにする", () => {
     expect(
-      editField(fields, "title", { label: "題名", description: "短めに" }),
+      editField(fields, "title", {
+        label: "題名",
+        description: "短めに",
+        newOptions: "",
+      }),
     ).toEqual([
       { ...fields[0], label: "題名", description: "短めに" },
       fields[1],
@@ -32,7 +36,11 @@ describe("editField", () => {
 
   it("説明文は空にできる", () => {
     expect(
-      editField(fields, "body", { label: "本文", description: "" }),
+      editField(fields, "body", {
+        label: "本文",
+        description: "",
+        newOptions: "",
+      }),
     ).toEqual([fields[0], { ...fields[1], description: "" }]);
   });
 
@@ -41,11 +49,46 @@ describe("editField", () => {
       editField(fields, "body", {
         label: " 本文 ",
         description: "記事の中身\n",
+        newOptions: "",
       }),
     ).toBeUndefined();
     expect(
-      editField(fields, "title", { label: " 題名 ", description: " " }),
+      editField(fields, "title", {
+        label: " 題名 ",
+        description: " ",
+        newOptions: "",
+      }),
     ).toEqual([{ ...fields[0], label: "題名" }, fields[1]]);
+  });
+
+  describe("セレクトの選択肢", () => {
+    const category: CollectionDetail["fields"][number] = {
+      id: "category",
+      type: "select",
+      label: "分類",
+      required: true,
+      description: "",
+      options: ["お知らせ", "日記"],
+    };
+    const edit = { label: "分類", description: "" };
+
+    it("今ある選択肢をそのまま残し、最後に足す", () => {
+      expect(
+        editField([category, ...fields], "category", {
+          ...edit,
+          newOptions: " 告知 \n\nコラム\n",
+        }),
+      ).toEqual([
+        { ...category, options: ["お知らせ", "日記", "告知", "コラム"] },
+        ...fields,
+      ]);
+    });
+
+    it("空の行だけなら、変わっていないとみなす", () => {
+      expect(
+        editField([category], "category", { ...edit, newOptions: " \n" }),
+      ).toBeUndefined();
+    });
   });
 });
 
