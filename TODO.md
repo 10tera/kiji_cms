@@ -514,6 +514,8 @@
 - [x] アップロードは画像だけ（JPEG・PNG・WebP・GIF・AVIF）。SVG は受け付けない。1 ファイルの上限は 10 MB（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 1 ファイルの上限（今は `core/domain/media.ts` の定数）を、設定で変えられるようにする（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [x] 使われているメディアは削除できないようにし、どこで使われているかを返す
+- [ ] 画像の使用箇所を、今あるフィールドの分だけ数える（`media_usages` に `field_id` を足す。マイグレーション・記事の保存・フィールドの削除・公開 API の画像の読み取りを直す）。今は、消した画像のフィールドの値が記事に残っていると「使用中」になり、画像を削除できない（人間が決定済み: 2026-12-26）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0026-media-usage-fields.md
 - [ ] 管理画面: 画像を送る前に、写真の位置情報などのメタデータ（EXIF）をブラウザで消す。サーバーでは消さず、画像は API キーなしで公開されるので、消さないと撮影場所を誰でも読める（2026-12-26 に人間が決定）。画面からアップロードできるようにするときに、一緒に入れる
 - [ ] 管理画面: アップロードのエラー（`file_too_large`・`unsupported_media_type`・`length_required`）の文言を `shared/lib/error-message.ts` と `messages.ts` に足す。今は「問題が起きました」になる
 - [ ] 管理画面で画像を表示する URL を決める（管理 API は画像の中身も URL も返さず、管理画面は公開 API のホスト名を知らない）。API の設計なので、下の画面を作る前に ADR で提案する
