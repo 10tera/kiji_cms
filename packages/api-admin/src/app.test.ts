@@ -37,6 +37,7 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
         update: unused("contents.update"),
         delete: unused("contents.delete"),
       },
+      settings: { getDefaultLocale: unused("settings.getDefaultLocale") },
     },
     storage: {
       put: unused("storage.put"),

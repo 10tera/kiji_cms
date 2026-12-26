@@ -179,6 +179,12 @@ export function describeRepositories(
       };
     };
 
+    /** 既定のロケールの設定を書く。`value` は JSON の文字列。マイグレーションで入った行があれば置き換える */
+    const setDefaultLocale = (value: string) =>
+      opened.query(
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('defaultLocale', '${value}', '2026-12-24T00:00:00.000Z')`,
+      );
+
     describe("editors", () => {
       it("登録した編集者を authId で引ける（日時は Temporal で戻る）", async () => {
         const { editors } = opened.repositories;
@@ -861,6 +867,35 @@ export function describeRepositories(
         ).toEqual([{ content_id: newContent(2).id }]);
         expect(await opened.query("SELECT id FROM media")).toHaveLength(1);
       });
+    });
+
+    describe("settings", () => {
+      it.each(["ja", "en-US"])("既定のロケール（%s）を返す", async (locale) => {
+        await setDefaultLocale(JSON.stringify(locale));
+
+        expect(await opened.repositories.settings.getDefaultLocale()).toBe(
+          locale,
+        );
+      });
+
+      it("行がなければ、ほかのロケールで補わずに例外にする", async () => {
+        await opened.query("DELETE FROM settings");
+
+        expect(
+          await rejection(opened.repositories.settings.getDefaultLocale()),
+        ).toMatch(/設定がないか、壊れています: defaultLocale/);
+      });
+
+      it.each(['"en-us"', '""', '["ja"]'])(
+        "ロケールでない値（%s）なら例外にする",
+        async (value) => {
+          await setDefaultLocale(value);
+
+          expect(
+            await rejection(opened.repositories.settings.getDefaultLocale()),
+          ).toMatch(/設定がないか、壊れています: defaultLocale/);
+        },
+      );
     });
   });
 }

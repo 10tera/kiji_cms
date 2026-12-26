@@ -4,6 +4,7 @@ import { createCollectionRepository } from "./collection-repository";
 import { createContentRepository } from "./content-repository";
 import type { Database } from "./database";
 import { createEditorRepository } from "./editor-repository";
+import { createSettingsRepository } from "./settings-repository";
 
 /**
  * `Database`（D1 や libSQL の Drizzle）から、管理用のリポジトリの束を作る（ADR 0013）。
@@ -15,6 +16,7 @@ export function createRepositories(database: Database): Repositories {
     editors: createEditorRepository(database),
     collections: createCollectionRepository(database),
     contents: createContentRepository(database),
+    settings: createSettingsRepository(database),
   };
 }
 
