@@ -41,7 +41,7 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0008](0008-admin-ui-build.md) | 管理画面を Vite + TanStack Router で作るか、TanStack Start の SPA モードで作るか | 承認 |
 | [0009](0009-access-jwt-verification.md) | Cloudflare Access の JWT の検証方法 | 承認 |
 | [0010](0010-overview.md) | 全体像（役割・MVP の流れ・画面と API の一覧） | 承認 |
-| [0011](0011-domain-model.md) | ドメインモデル（コレクション・フィールド・コンテンツ・メディア・API キー・編集者）（日時のフィールドの種類は 0018 で置き換え） | 承認 |
+| [0011](0011-domain-model.md) | ドメインモデル（コレクション・フィールド・コンテンツ・メディア・API キー・編集者）（日時のフィールドの種類は 0018、真偽値の既定値は 0027 で置き換え） | 承認 |
 | [0012](0012-portability.md) | 移植性（Cloudflare・AWS・Google Cloud・Docker） | 承認 |
 | [0013](0013-backend-structure.md) | バックエンドの構成（層・リポジトリ・エラー・API の分担） | 承認 |
 | [0014](0014-db-design.md) | DB 設計（テーブル・日時・ID・下書きと公開中の中身・楽観ロック）（中身の持ち方は 0018 で置き換え） | 承認 |
@@ -57,5 +57,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0024](0024-cn-package.md) | クラス名をまとめる関数（`cn` パッケージか、`clsx` と `tailwind-merge` か） | 承認 |
 | [0025](0025-editor-registration.md) | 編集者の登録と、認証の結果と編集者の型の分け方 | 承認 |
 | [0026](0026-media-usage-fields.md) | 画像の使用箇所を、今あるフィールドの分だけ数える（`media_usages` の `field_id`） | 承認 |
+| [0027](0027-optional-boolean-default.md) | 真偽値の既定値は、必須のフィールドだけが持つ（0011 の論点 3 の一部を置き換え） | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

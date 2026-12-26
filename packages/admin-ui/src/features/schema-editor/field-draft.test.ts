@@ -58,10 +58,7 @@ describe("buildField", () => {
       { type: "select", options: " お知らせ \n\n日記\n" },
       { type: "select", options: ["お知らせ", "日記"] },
     ],
-    [
-      { type: "boolean", default: true },
-      { type: "boolean", default: true },
-    ],
+    [{ type: "boolean" }, { type: "boolean" }],
     [{ type: "image" }, { type: "image" }],
   ])("%j から任意のフィールドを作る", (values, expected) => {
     expect(errorsOf(values)).toBeUndefined();

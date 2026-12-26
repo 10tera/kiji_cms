@@ -37,7 +37,7 @@ export function toFormValues(
 
 /**
  * API に送る中身。保存は中身の全体を置き換え、省いた項目は値が消えるので、入力欄のない種類の値も元のまま入れる。
- * 新しく作るときは、真偽値の既定値を入れる
+ * 新しく作るときは、必須の真偽値の既定値を入れる（ADR 0027）
  */
 export function toContentData(
   fields: readonly Field[],

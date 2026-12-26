@@ -54,6 +54,36 @@ describe("collections: DB の中身が壊れているとき（libSQL）", () => 
   );
 });
 
+describe("collections: 前の版で保存したフィールド定義（libSQL）", () => {
+  it("任意の真偽値に残っている既定値を取り除いて返し、必須の既定値は残す（ADR 0027）", async () => {
+    const { db, repositories, close } = await open();
+    const fields = [
+      { id: "a", label: "A", required: false, type: "boolean", default: true },
+      { id: "b", label: "B", required: true, type: "boolean", default: false },
+    ];
+    try {
+      await db.run(
+        sql`INSERT INTO collections (id, name, label, kind, fields, version, created_at, updated_at) VALUES ('c1', 'old', '前の版', 'list', ${JSON.stringify(fields)}, 1, '2026-12-24T00:00:00.000Z', '2026-12-24T00:00:00.000Z')`,
+      );
+
+      const found = await repositories.collections.findByName("old");
+
+      expect(found?.fields).toEqual([
+        {
+          id: "a",
+          label: "A",
+          required: false,
+          description: "",
+          type: "boolean",
+        },
+        { ...fields[1], description: "" },
+      ]);
+    } finally {
+      close();
+    }
+  });
+});
+
 describe("collections: 消したフィールドの ID が壊れているとき（libSQL）", () => {
   it("文字列でない値があれば、検証していない値を返さずに例外にする", async () => {
     const { query, repositories, close } = await open();

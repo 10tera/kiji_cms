@@ -42,16 +42,19 @@ const samples: Record<Field["type"], unknown> = {
   image: { mediaId, alt: "夕焼け" },
 };
 
-const settingsOf = (type: Field["type"]) =>
-  type === "select" ? { type, options: ["お知らせ", "ブログ"] } : { type };
+const settingsOf = (type: Field["type"], required = false) => ({
+  type,
+  required,
+  ...(type === "select" && { options: ["お知らせ", "ブログ"] }),
+  ...(type === "boolean" && required && { default: true }),
+});
 
 describe("createContentDataSchema", () => {
   it("8 種類の値をまとめて検証し、そのまま返す", () => {
     const fields = defineFields(
       ...fieldTypes.map((type) => ({
-        ...settingsOf(type),
+        ...settingsOf(type, true),
         id: type,
-        required: true,
       })),
     );
     for (const stage of ["draft", "publish"] as const) {
@@ -99,7 +102,7 @@ describe("createContentDataSchema", () => {
 describe("値がないとき", () => {
   describe.each(fieldTypes)("%s", (type) => {
     const optional = defineFields(settingsOf(type));
-    const required = defineFields({ ...settingsOf(type), required: true });
+    const required = defineFields(settingsOf(type, true));
 
     it.each([
       ["項目がない", {}],
@@ -139,7 +142,7 @@ describe("値がないとき", () => {
             value: null,
           },
         );
-        const required = defineFields({ ...settingsOf(type), required: true });
+        const required = defineFields(settingsOf(type, true));
         expect(parse(required, { value }, "draft").success).toBe(true);
         expect(parse(required, { value }, "publish").issues).toMatchObject([
           { type: "non_nullable" },
@@ -157,13 +160,21 @@ describe("値がないとき", () => {
 
   it("必須の数値の 0 と、必須の真偽値の false は値があるとみなす", () => {
     const number = defineFields({ type: "number", required: true });
-    const boolean = defineFields({ type: "boolean", required: true });
+    const boolean = defineFields({
+      type: "boolean",
+      required: true,
+      default: true,
+    });
     expect(parse(number, { value: 0 }, "publish").success).toBe(true);
     expect(parse(boolean, { value: false }, "publish").success).toBe(true);
   });
 
   it("真偽値の既定値は補わない（既定値は新しく作るときの値で、保存のたびに入れるものではない）", () => {
-    const fields = defineFields({ type: "boolean", default: true });
+    const fields = defineFields({
+      type: "boolean",
+      required: true,
+      default: true,
+    });
     expect(parse(fields, {}).output).toEqual({ value: null });
   });
 });
@@ -277,16 +288,15 @@ describe("collectMediaIds", () => {
 
 describe("fillInitialValues", () => {
   const fields = defineFields(
-    { id: "pinned", type: "boolean", default: true },
+    { id: "pinned", type: "boolean", required: true, default: true },
     { id: "hidden", type: "boolean" },
     { id: "title", type: "text" },
   );
 
-  it("送られてこなかった真偽値だけを、既定値で埋める", () => {
+  it("送られてこなかった必須の真偽値だけを、既定値で埋める", () => {
     expect(fillInitialValues(fields, { title: "a" })).toEqual({
       title: "a",
       pinned: true,
-      hidden: false,
     });
   });
 
@@ -312,10 +322,9 @@ describe("pickFields", () => {
 const flag = (required: boolean): Field => ({
   id: "flag",
   label: "旗",
-  required,
   description: "",
   type: "boolean",
-  default: true,
+  ...(required ? { required, default: true } : { required }),
 });
 
 describe("toPublicData", () => {

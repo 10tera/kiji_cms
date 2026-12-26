@@ -21,7 +21,7 @@ const editor: Editor = {
 const publishedImageId = "0194a000-0000-7000-8000-0000000000a1";
 const draftImageId = "0194a000-0000-7000-8000-0000000000a2";
 
-const common = { required: false, description: "" };
+const common = { required: false, description: "" } as const;
 const titleField: Field = {
   ...common,
   id: "title",
@@ -222,7 +222,7 @@ describe("公開中のコンテンツの取得", () => {
   it("公開したあとでフィールドを変えたら、今の定義に合わせて返す", async () => {
     const { id, version } = await addCollection("blogs", "list");
     await addPublished("blogs", "first", { title: "消えるタイトル" });
-    const flag = { label: "旗", type: "boolean", default: true } as const;
+    const flag = { label: "旗", type: "boolean" } as const;
     unwrap(
       await updateCollection(admin(), editor, "blogs", {
         id,
@@ -230,7 +230,13 @@ describe("公開中のコンテンツの取得", () => {
         fields: [
           { ...common, id: "body", label: "本文", type: "textarea" },
           { ...common, ...flag, id: "optionalFlag" },
-          { ...common, ...flag, id: "requiredFlag", required: true },
+          {
+            ...common,
+            ...flag,
+            id: "requiredFlag",
+            required: true,
+            default: true,
+          },
         ],
       }),
     );

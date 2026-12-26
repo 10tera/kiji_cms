@@ -163,12 +163,21 @@ const selectFieldSchema = v.strictObject({
   ),
 });
 
-const booleanFieldSchema = v.strictObject({
-  ...commonEntries,
-  type: v.literal("boolean"),
-  /** 新しいコンテンツを作ったときの値 */
-  default: v.optional(v.boolean(), false),
-});
+// 既定値は必須のときだけ持ち、必ず決めてもらう。任意では受け付けない（ADR 0027）
+const booleanFieldSchema = v.variant("required", [
+  v.strictObject({
+    ...commonEntries,
+    type: v.literal("boolean"),
+    required: v.literal(true),
+    /** 新しいコンテンツを作ったときの値。値がない記事では、公開 API がこの値を返す（ADR 0011 の論点 5） */
+    default: v.boolean(),
+  }),
+  v.strictObject({
+    ...commonEntries,
+    type: v.literal("boolean"),
+    required: v.literal(false),
+  }),
+]);
 
 const imageFieldSchema = v.strictObject({
   ...commonEntries,
@@ -204,4 +213,25 @@ export const fieldsSchema = v.pipe(
     (fields) => new Set(fields.map((field) => field.id)).size === fields.length,
     "Field IDs must be unique.",
   ),
+);
+
+/** 前の版は、任意の真偽値にも既定値を保存していた。今の規則では受け付けないので取り除く（ADR 0027） */
+function dropOptionalDefault(field: unknown): unknown {
+  if (
+    typeof field !== "object" ||
+    field === null ||
+    !("type" in field && field.type === "boolean") ||
+    !("required" in field && field.required === false) ||
+    !("default" in field)
+  ) {
+    return field;
+  }
+  const { default: _dropped, ...rest } = field;
+  return rest;
+}
+
+/** DB から読んだフィールド定義の一覧の検証。前の版で保存した定義も読めるように、今の形に直してから確かめる */
+export const storedFieldsSchema = v.pipe(
+  v.array(v.pipe(v.unknown(), v.transform(dropOptionalDefault))),
+  fieldsSchema,
 );

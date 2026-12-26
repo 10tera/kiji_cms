@@ -84,6 +84,7 @@ export {
   labelSchema,
   maxFields,
   reservedFieldIds,
+  storedFieldsSchema,
 } from "./domain/field";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export { localeSchema } from "./domain/locale";
