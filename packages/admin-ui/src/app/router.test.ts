@@ -34,6 +34,18 @@ describe("createAppRouter", () => {
     expect(match?.params).toEqual({ collection: "blogs" });
   });
 
+  it.each([
+    ["/collections/blogs", "/collections/$collection/"],
+    ["/collections/blogs/new", "/collections/$collection/new"],
+    [
+      "/collections/blogs/0194a000-0000-7000-8000-0000000000d1",
+      "/collections/$collection/$id",
+    ],
+  ])("%s でコンテンツの画面のルートに一致する", async (path, routeId) => {
+    const router = await loadAt(path);
+    expect(router.state.matches.at(-1)?.routeId).toBe(routeId);
+  });
+
   it("存在しないパスではルートのレイアウトにだけ一致する", async () => {
     const router = await loadAt("/no-such-page");
     // 子のルートに一致しないので、ルートの notFoundComponent が表示される

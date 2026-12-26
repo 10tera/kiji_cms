@@ -1,19 +1,13 @@
-import { collectionNameSchema } from "@kiji/core";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import * as v from "valibot";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { collectionQueryOptions } from "@/data/collections";
 import { SchemaEditor, useSaveFields } from "@/features/schema-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
+import { requireCollectionName } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/schema")({
-  // URL の名前は管理 API のパスに入る。`/` や `?` を含む名前を渡すと別のパスを呼んでしまうので、先に弾く
-  beforeLoad: ({ params }) => {
-    if (!v.is(collectionNameSchema, params.collection)) {
-      throw notFound();
-    }
-  },
+  beforeLoad: ({ params }) => requireCollectionName(params.collection),
   component: Schema,
 });
 

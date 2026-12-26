@@ -5,6 +5,11 @@ export const messages = defineMessages({
   ja: {
     notFound: "ページが見つかりません",
     dashboard: "ダッシュボード",
+    /** 一覧の行から、コンテンツの一覧を開くリンク */
+    contentsLink: "コンテンツ",
+    contentsLinkLabel: "「{label}」のコンテンツ",
+    createContent: "コンテンツを作成",
+    backToContents: "コンテンツの一覧に戻る",
     /** 一覧の行から、フィールドの定義の画面を開くリンク */
     schemaLink: "フィールド",
     /** 同じ文言のリンクが並ぶので、どのコレクションのものかを読み上げで伝える */
