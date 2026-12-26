@@ -33,3 +33,22 @@ export function editField(
       )
     : undefined;
 }
+
+/** 並べ替えで動かす向き */
+export type MoveDirection = "up" | "down";
+
+/** `id` のフィールドを 1 つ上か下に動かした、新しいフィールド定義の一覧を作る。動かせなければ undefined を返す */
+export function moveField(
+  fields: readonly Field[],
+  id: string,
+  direction: MoveDirection,
+): Field[] | undefined {
+  const from = fields.findIndex((field) => field.id === id);
+  const to = direction === "up" ? from - 1 : from + 1;
+  const field = fields[from];
+  if (!field || to < 0 || to >= fields.length) {
+    return undefined;
+  }
+  const others = fields.filter((other) => other !== field);
+  return [...others.slice(0, to), field, ...others.slice(to)];
+}

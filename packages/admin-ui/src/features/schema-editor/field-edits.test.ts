@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CollectionDetail } from "@/data/collections";
-import { editField } from "./field-edits";
+import { editField, moveField } from "./field-edits";
 
 const fields: CollectionDetail["fields"] = [
   {
@@ -46,5 +46,32 @@ describe("editField", () => {
     expect(
       editField(fields, "title", { label: " 題名 ", description: " " }),
     ).toEqual([{ ...fields[0], label: "題名" }, fields[1]]);
+  });
+});
+
+describe("moveField", () => {
+  const [title, body] = fields;
+  const cover: CollectionDetail["fields"][number] = {
+    id: "cover",
+    type: "image",
+    label: "画像",
+    required: false,
+    description: "",
+  };
+  const three = [...fields, cover];
+
+  it("隣のフィールドと入れ替え、ほかの並びと元の一覧は変えない", () => {
+    expect(moveField(three, "body", "up")).toEqual([body, title, cover]);
+    expect(moveField(three, "body", "down")).toEqual([title, cover, body]);
+    expect(three).toEqual([title, body, cover]);
+  });
+
+  it("端から先へは動かせず、undefined を返す", () => {
+    expect(moveField(three, "title", "up")).toBeUndefined();
+    expect(moveField(three, "cover", "down")).toBeUndefined();
+  });
+
+  it("ないフィールドは動かせない", () => {
+    expect(moveField(three, "missing", "down")).toBeUndefined();
   });
 });

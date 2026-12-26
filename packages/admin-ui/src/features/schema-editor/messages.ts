@@ -40,6 +40,14 @@ export const messages = defineMessages({
       submit: "保存",
       saved: "「{label}」を保存しました",
     },
+    move: {
+      up: "「{label}」を上へ移動",
+      down: "「{label}」を下へ移動",
+      /** 読み上げ用 */
+      moved: "「{label}」を {count} 件中 {position} 番目に移動しました",
+      versionConflict:
+        "ほかの人が先に更新したため、移動しませんでした。最新の並びを確かめてから、もう一度移動してください。",
+    },
     cancel: "キャンセル",
     empty: "フィールドはまだありません",
     loading: "読み込んでいます…",

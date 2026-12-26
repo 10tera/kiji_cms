@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError, NetworkError } from "@/shared/lib/api-error";
 import { SchemaEditor } from "./SchemaEditor";
+import type { SaveFieldsInput } from "./use-save-fields";
 
 const common = { required: false, description: "" };
 
@@ -41,7 +43,12 @@ const collection: CollectionDetail = {
 const meta = {
   title: "features/schema-editor/SchemaEditor",
   component: SchemaEditor,
-  args: { collection, error: null, onRetry: fn(), onSave: fn(async () => {}) },
+  args: {
+    collection,
+    error: null,
+    onRetry: fn(),
+    onSave: fn<(input: SaveFieldsInput) => Promise<void>>(async () => {}),
+  },
 } satisfies Meta<typeof SchemaEditor>;
 
 export default meta;
@@ -160,5 +167,132 @@ export const Edit: Story = {
         field.id === "body" ? { ...field, description: "記事の中身" } : field,
       ),
     });
+  },
+};
+
+/** 表に出ているフィールドの ID の並び */
+function fieldIds(canvasElement: HTMLElement) {
+  return within(canvasElement)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[1]?.textContent);
+}
+
+// 1 つずつ動かして、すぐ保存する。続けて押せるように、フォーカスは押したボタンに残す
+export const Move: Story = {
+  args: {
+    collection: { ...collection, fields: collection.fields.slice(0, 3) },
+  },
+  // 保存した内容を、本物の画面と同じように表に反映する
+  render: function MoveStory(args) {
+    const [current, setCurrent] = useState(args.collection);
+    return (
+      <SchemaEditor
+        {...args}
+        collection={current}
+        onSave={async (input) => {
+          await args.onSave(input);
+          setCurrent(
+            (previous) =>
+              previous && {
+                ...previous,
+                fields: input.fields.flatMap(({ id }) =>
+                  collection.fields.filter((field) => field.id === id),
+                ),
+                version: input.version + 1,
+              },
+          );
+        }}
+      />
+    );
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const down = canvas.getByRole("button", { name: "「タイトル」を下へ移動" });
+    await expect(
+      canvas.getByRole("button", { name: "「タイトル」を上へ移動" }),
+    ).toHaveAttribute("aria-disabled", "true");
+
+    down.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(fieldIds(canvasElement)).toEqual(["body", "title", "price"]),
+    );
+    await waitFor(() =>
+      expect(canvas.getByRole("status")).toHaveTextContent(
+        "「タイトル」を 3 件中 2 番目に移動しました",
+      ),
+    );
+    await expect(down).toHaveFocus();
+
+    // 端まで動かすと押せなくなるが、フォーカスは残る
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(fieldIds(canvasElement)).toEqual(["body", "price", "title"]),
+    );
+    await waitFor(() => expect(down).toHaveAttribute("aria-disabled", "true"));
+    await expect(down).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「タイトル」を上へ移動" }),
+    );
+    await waitFor(() =>
+      expect(fieldIds(canvasElement)).toEqual(["body", "title", "price"]),
+    );
+    await expect(args.onSave).toHaveBeenCalledTimes(3);
+    await expect(args.onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: collection.id, name: "blogs", version: 3 }),
+    );
+  },
+};
+
+let finishMove: () => void = () => {};
+
+// 保存している間は、次の移動も編集も始められない（古い版を送ってしまうため）
+export const Moving: Story = {
+  args: {
+    onSave: fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishMove = resolve;
+        }),
+    ),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const down = canvas.getByRole("button", { name: "「本文」を下へ移動" });
+    const edit = canvas.getByRole("button", { name: "「本文」を編集" });
+    await userEvent.click(down);
+    await userEvent.click(down);
+    await userEvent.click(edit);
+    await expect(args.onSave).toHaveBeenCalledOnce();
+    await expect(screen.queryByRole("dialog")).toBeNull();
+
+    finishMove();
+    await waitFor(() => expect(edit).toHaveAttribute("aria-disabled", "false"));
+  },
+};
+
+export const MoveConflict: Story = {
+  args: {
+    onSave: fn(async () => {
+      throw new ApiError(409, "version_conflict", "x");
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「本文」を下へ移動" }),
+    );
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "ほかの人が先に更新したため、移動しませんでした。",
+    );
+
+    // 別の操作を始めたら、前の失敗は消す
+    await userEvent.click(
+      canvas.getByRole("button", { name: "「本文」を編集" }),
+    );
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
   },
 };
