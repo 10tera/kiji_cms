@@ -15,10 +15,10 @@ describe("createTestPublicApp", () => {
   }
 
   it("GET は後ろのルートに進み、書き込みのメソッドは 405 になる", async () => {
-    const { app } = await open();
+    const { app, get } = await open();
     app.get("/ping", (c) => c.text("pong"));
 
-    expect((await app.request("/v1/ping")).status).toBe(200);
+    expect((await get("/v1/ping")).status).toBe(200);
     expect((await app.request("/v1/ping", { method: "POST" })).status).toBe(
       405,
     );

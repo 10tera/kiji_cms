@@ -9,6 +9,7 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export { apiKeyPrefix, createApiKeyValue, hashApiKey } from "./domain/api-key";
 export type {
   Collection,
   CollectionChanges,

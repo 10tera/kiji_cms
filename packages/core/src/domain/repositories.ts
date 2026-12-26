@@ -130,8 +130,14 @@ export interface SettingsRepository {
  * public-worker に渡す束には、実行時にも書き込みのメソッドがない（R2 を `readOnlyStorage` で包むのと同じ考え方）。
  * 公開 API は `published`（と公開時刻を過ぎた `scheduled`）だけを返すので、その絞り込みもこの束のメソッドの中で行う。
  */
-// まだリポジトリが 1 つもないので空にしてある。最初のリポジトリを足したら、この行の lint の除外も外す。
 // 管理用の束が書き込みのメソッドを持つので、公開用の束（`PublicAdapters`）を管理 API に渡すと型エラーになる
-// （adapters/index.test.ts）。逆向き（管理用の束を公開 API に渡す）は、型の上では防げないので、入口で別に組み立てる
-// oxlint-disable-next-line typescript/no-empty-object-type
-export interface PublicRepositories {}
+// （adapters/index.test.ts）
+export interface PublicRepositories {
+  apiKeys: PublicApiKeyRepository;
+}
+
+/** 公開 API が照合に使う API キーのリポジトリ（ADR 0016） */
+export interface PublicApiKeyRepository {
+  /** このハッシュのキーがあり、失効していないか */
+  isActive(keyHash: string): Promise<boolean>;
+}
