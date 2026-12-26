@@ -10,6 +10,7 @@ import type {
   PublishedContentPage,
 } from "./content";
 import type { Editor } from "./editor";
+import type { Media, MediaPage, MediaUsage } from "./media";
 import type { Result, ServiceError } from "./result";
 
 /**
@@ -24,6 +25,7 @@ export interface Repositories {
   editors: EditorRepository;
   collections: CollectionRepository;
   contents: ContentRepository;
+  media: MediaRepository;
   settings: SettingsRepository;
 }
 
@@ -120,6 +122,30 @@ export interface ContentRepository {
   >;
   /** すべてのロケールの中身ごと消す（ADR 0011）。使っていたメディアは「使われていない」扱いになる。なければ何もしない */
   delete(id: string): Promise<void>;
+}
+
+/** メディアのメタデータのリポジトリ（ADR 0011・0014）。ファイルの中身は `Storage` に置き、ここでは触れない */
+export interface MediaRepository {
+  /** 新しい順の一覧と総件数 */
+  list(query: { limit: number; offset: number }): Promise<MediaPage>;
+  findById(id: string): Promise<Media | null>;
+  /** 使っているコンテンツ。どれかのロケールの下書きか公開中の中身で使っていれば、1 件として返す */
+  listUsages(id: string): Promise<MediaUsage[]>;
+  insert(media: Media): Promise<void>;
+  /**
+   * 消し、消したものを返す（呼ぶ側が `key` でファイルを消せるように）。
+   * - 使われていれば消さずに `media_in_use`（`details.usages` に使用箇所。弾いた直後に使われなくなると空のことがあり、もう一度消せば消える）
+   * - なければ `not_found`
+   */
+  delete(id: string): Promise<
+    Result<
+      Media,
+      | ServiceError<"not_found">
+      | (ServiceError<"media_in_use"> & {
+          readonly details: { readonly usages: readonly MediaUsage[] };
+        })
+    >
+  >;
 }
 
 /** 編集者のリポジトリ（ADR 0025） */
