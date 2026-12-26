@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import * as v from "valibot";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
-import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
 import {
@@ -24,6 +23,7 @@ import {
 } from "@/shared/ui/dialog";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
+import { validateLabel, validateName } from "./collection-validators";
 import { messages } from "./messages";
 
 const defaultValues: { label: string; name: string; kind: CollectionKind } = {
@@ -102,32 +102,21 @@ export function CreateCollectionDialog({
           <FieldGroup>
             <form.AppField
               name="label"
-              validators={{
-                onChange: fieldValidator(newCollectionSchema.entries.label),
-              }}
+              validators={{ onChange: validateLabel }}
             >
               {(field) => (
                 <field.TextField
                   label={text.columns.label}
-                  description={text.create.labelHint}
+                  description={text.fields.labelHint}
                   autoComplete="off"
                 />
               )}
             </form.AppField>
-            <form.AppField
-              name="name"
-              validators={{
-                onChange: fieldValidator(newCollectionSchema.entries.name, {
-                  regex: text.create.namePattern,
-                  // 名前の規則のうち、check を使うのは予約語だけ
-                  check: text.create.nameReserved,
-                }),
-              }}
-            >
+            <form.AppField name="name" validators={{ onChange: validateName }}>
               {(field) => (
                 <field.TextField
                   label={text.columns.name}
-                  description={text.create.nameHint}
+                  description={text.fields.nameHint}
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -150,7 +139,7 @@ export function CreateCollectionDialog({
           <FieldError>{submitError}</FieldError>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
-              {text.create.cancel}
+              {text.cancel}
             </DialogClose>
             <form.AppForm>
               <form.SubmitButton>{text.create.submit}</form.SubmitButton>

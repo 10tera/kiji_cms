@@ -61,9 +61,10 @@ export const Create: Story = {
       fields: [],
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await expect(
-      await screen.findByText("「サイトの概要」を作成しました"),
-    ).toBeVisible();
+    // 浮かび上がる途中は透明なので、見えるまで待つ
+    await waitFor(() =>
+      expect(screen.getByText("「サイトの概要」を作成しました")).toBeVisible(),
+    );
   },
 };
 

@@ -65,3 +65,142 @@ test("コレクションを作ると、一覧に出る", async ({ page }) => {
     page.getByRole("row", { name: "ブログ blogs リスト形式" }),
   ).toBeVisible();
 });
+
+test("コレクションの名前を変えると、変えたものだけを送り、一覧に出る", async ({
+  page,
+}) => {
+  let collection = {
+    id: "0194a000-0000-7000-8000-0000000000c1",
+    name: "blogs",
+    label: "ブログ",
+    kind: "list",
+    version: 1,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  };
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections: [collection] } }),
+  );
+  await page.route("**/api/collections/blogs", async (route) => {
+    expect(route.request().method()).toBe("PATCH");
+    expect(route.request().postDataJSON()).toEqual({
+      version: 1,
+      name: "posts",
+    });
+    collection = { ...collection, name: "posts", version: 2 };
+    await route.fulfill({ json: { ...collection, fields: [] } });
+  });
+  await page.goto("/collections");
+
+  await page.getByRole("button", { name: "「ブログ」を編集" }).click();
+  await page.getByLabel("名前", { exact: true }).fill("posts");
+  await page.getByRole("button", { name: "保存" }).click();
+
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(
+    page.getByRole("row", { name: "ブログ posts リスト形式" }),
+  ).toBeVisible();
+});
+
+// 楽観ロックの版は、編集を始めたときのものを送り続ける。一覧の取り直しに合わせて差し替えると、ほかの人の更新に気づかずに
+// 上書きしてしまう
+test("ほかの人が先に更新していたら、開き直して最新の内容から編集できる", async ({
+  page,
+}) => {
+  let collection = {
+    id: "0194a000-0000-7000-8000-0000000000c1",
+    name: "blogs",
+    label: "ブログ",
+    kind: "list",
+    version: 1,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  };
+  const sentVersions: number[] = [];
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections: [collection] } }),
+  );
+  await page.route("**/api/collections/blogs", async (route) => {
+    const changes = route.request().postDataJSON();
+    sentVersions.push(changes.version);
+    if (changes.version !== collection.version) {
+      await route.fulfill({
+        status: 409,
+        json: {
+          error: { code: "version_conflict", message: "x", details: {} },
+        },
+      });
+      return;
+    }
+    collection = {
+      ...collection,
+      ...changes,
+      version: collection.version + 1,
+    };
+    await route.fulfill({ json: { ...collection, fields: [] } });
+  });
+  await page.goto("/collections");
+  await page.getByRole("button", { name: "「ブログ」を編集" }).click();
+  // 編集を始めたあとで、ほかの人が更新した
+  collection = { ...collection, label: "ほかの人のブログ", version: 2 };
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("日記");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "ほかの人が先に更新しました。",
+  );
+  // このとき一覧はもう取り直してあるが、開いたままもう一度保存しても上書きしない
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect.poll(() => sentVersions).toEqual([1, 1]);
+  await expect(dialog.getByRole("alert")).toBeVisible();
+
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await page
+    .getByRole("button", { name: "「ほかの人のブログ」を編集" })
+    .click();
+  await expect(dialog.getByLabel("表示名")).toHaveValue("ほかの人のブログ");
+  await dialog.getByLabel("表示名").fill("日記");
+  await dialog.getByRole("button", { name: "保存" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("row", { name: "日記 blogs リスト形式" }),
+  ).toBeVisible();
+  expect(sentVersions).toEqual([1, 1, 2]);
+});
+
+test("一覧の取り直しが終わらなくても、続けて編集すると保存した内容から始まる", async ({
+  page,
+}) => {
+  const collection = {
+    id: "0194a000-0000-7000-8000-0000000000c1",
+    name: "blogs",
+    label: "ブログ",
+    kind: "list",
+    version: 1,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    updatedAt: "2026-12-24T00:00:00.000Z",
+  };
+  let updated = false;
+  await page.route("**/api/collections", async (route) => {
+    // 保存したあとの取り直しには応答しない
+    if (!updated) {
+      await route.fulfill({ json: { collections: [collection] } });
+    }
+  });
+  await page.route("**/api/collections/blogs", async (route) => {
+    updated = true;
+    await route.fulfill({
+      json: { ...collection, name: "posts", version: 2, fields: [] },
+    });
+  });
+  await page.goto("/collections");
+  await page.getByRole("button", { name: "「ブログ」を編集" }).click();
+  await page.getByLabel("名前", { exact: true }).fill("posts");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  await page.getByRole("button", { name: "「ブログ」を編集" }).click();
+  await expect(page.getByLabel("名前", { exact: true })).toHaveValue("posts");
+});
