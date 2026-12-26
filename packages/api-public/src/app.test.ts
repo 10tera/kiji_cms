@@ -15,7 +15,10 @@ function createAdapters(): PublicAdapters {
     repositories: {
       apiKeys: { isActive: async () => true },
       collections: { findByName: unused("collections.findByName") },
-      contents: { findPublished: unused("contents.findPublished") },
+      contents: {
+        findPublished: unused("contents.findPublished"),
+        listPublished: unused("contents.listPublished"),
+      },
       settings: { getDefaultLocale: unused("settings.getDefaultLocale") },
     },
     storage: {

@@ -45,6 +45,12 @@ const NOT_FOUND = {
 
 const notFound = (path: string) => ({ path, status: 404, body: NOT_FOUND });
 
+/** 一覧の応答。記事はスラッグだけを比べる */
+const pageOf = (slugs: string[], page: object) => ({
+  contents: slugs.map((slug) => expect.objectContaining({ slug })),
+  ...page,
+});
+
 function unwrap<T>(
   result: { ok: true; value: T } | { ok: false; error: { code: string } },
 ): T {
@@ -52,7 +58,7 @@ function unwrap<T>(
   return result.value;
 }
 
-describe("公開中のコンテンツ 1 件の取得", () => {
+describe("公開中のコンテンツの取得", () => {
   let opened: TestPublicApp;
   let now: Temporal.Instant;
 
@@ -104,6 +110,14 @@ describe("公開中のコンテンツ 1 件の取得", () => {
     return unwrap(
       await publishContent(admin(), editor, args[0], id, { version }),
     );
+  }
+
+  /** 公開した順に first・second・third を持つ blogs */
+  async function addThree() {
+    await addCollection("blogs", "list", [titleField, coverField]);
+    for (const slug of ["first", "second", "third"]) {
+      await addPublished("blogs", slug, { title: slug });
+    }
   }
 
   async function fetchAll(...paths: string[]) {
@@ -184,7 +198,9 @@ describe("公開中のコンテンツ 1 件の取得", () => {
       cover: { mediaId: publishedImageId, alt: "表紙" },
     });
 
-    const res = await opened.get("https://api.example.com/v1/blogs/first?a=1");
+    const res = await opened.get(
+      "https://api.example.com/v1/blogs/first?locale=ja",
+    );
 
     expect(await res.json()).toMatchObject({
       cover: {
@@ -261,6 +277,41 @@ describe("公開中のコンテンツ 1 件の取得", () => {
     expect(await fetchAll(...paths)).toEqual(paths.map(notFound));
   });
 
+  it("オブジェクト形式では、一覧のクエリを付けても 1 件をそのまま返す", async () => {
+    await addCollection("about", "object");
+    await addPublished("about", undefined, { title: "a" });
+
+    const [plain, withQuery] = await fetchAll(
+      "/v1/about",
+      "/v1/about?offset=5",
+    );
+
+    expect(plain?.status).toBe(200);
+    expect(withQuery?.body).toEqual(plain?.body);
+  });
+
+  it.each(["blogs/first", "about", "blogs/missing"])(
+    "対応していないクエリは、無視せずに 400 にする（/v1/%s）",
+    async (path) => {
+      await addCollection("blogs", "list");
+      await addPublished("blogs", "first", { title: "a" });
+      await addCollection("about", "object");
+      await addPublished("about", undefined, { title: "b" });
+
+      const [found] = await fetchAll(`/v1/${path}?fields=title`);
+
+      expect(found).toMatchObject({
+        status: 400,
+        body: {
+          error: {
+            code: "invalid_request",
+            details: { issues: [{ path: ["fields"] }] },
+          },
+        },
+      });
+    },
+  );
+
   it("locale に既定のロケールを指定したら、指定しないときと同じ応答にする", async () => {
     await addCollection("blogs", "list");
     await addPublished("blogs", "first", { title: "a" });
@@ -307,5 +358,140 @@ describe("公開中のコンテンツ 1 件の取得", () => {
         },
       })),
     );
+  });
+
+  describe("リスト形式の一覧", () => {
+    it("公開日時が新しい順に、1 件の取得と同じ形で返す", async () => {
+      await addThree();
+
+      const [list, third] = await fetchAll("/v1/blogs", "/v1/blogs/third");
+
+      expect(list).toMatchObject({
+        status: 200,
+        body: { contents: [third?.body, {}, {}] },
+      });
+      expect(list?.body).toEqual(
+        pageOf(["third", "second", "first"], {
+          totalCount: 3,
+          offset: 0,
+          limit: 10,
+        }),
+      );
+    });
+
+    it("offset・limit・orders で、範囲と並びを変えられる", async () => {
+      await addThree();
+
+      const [middle, beyond] = await fetchAll(
+        "/v1/blogs?offset=1&limit=1&orders=publishedAt",
+        "/v1/blogs?offset=3",
+      );
+
+      expect(middle?.body).toEqual(
+        pageOf(["second"], { totalCount: 3, offset: 1, limit: 1 }),
+      );
+      expect(beyond?.body).toEqual(
+        pageOf([], { totalCount: 3, offset: 3, limit: 10 }),
+      );
+    });
+
+    it("公開していないものは、一覧にも総件数にも入れない。公開中のものは下書きがあっても公開中の中身を返す", async () => {
+      await addCollection("blogs", "list");
+      await addDraft("blogs", "draft", { title: "下書き" });
+      const { id, version } = await addPublished("blogs", "first", {
+        title: "公開中",
+      });
+      unwrap(
+        await saveContentDraft(admin(), editor, "blogs", id, {
+          version,
+          data: { title: "書きかけ" },
+        }),
+      );
+
+      const res = await opened.get("/v1/blogs");
+
+      expect(await res.json()).toMatchObject({
+        contents: [{ slug: "first", title: "公開中" }],
+        totalCount: 1,
+      });
+    });
+
+    it("公開中の記事がなければ、404 ではなく空の一覧にする", async () => {
+      await addCollection("blogs", "list");
+
+      const [list] = await fetchAll("/v1/blogs");
+
+      expect(list).toMatchObject({
+        status: 200,
+        body: { contents: [], totalCount: 0 },
+      });
+    });
+
+    it("画像と、値のない項目の扱いも 1 件の取得と同じにする", async () => {
+      await addCollection("blogs", "list", [
+        coverField,
+        {
+          id: "flag",
+          label: "旗",
+          required: true,
+          description: "",
+          type: "boolean",
+          default: true,
+        },
+      ]);
+      await opened.insertMedia({
+        id: publishedImageId,
+        key: "9f3k2.webp",
+        createdBy: editor.id,
+      });
+      const cover = { mediaId: publishedImageId, alt: "表紙" };
+      await addPublished("blogs", "first", { cover, flag: false });
+      await addPublished("blogs", "second", { cover, flag: true });
+
+      const res = await opened.get("https://api.example.com/v1/blogs");
+
+      const image = {
+        url: "https://api.example.com/v1/media/9f3k2.webp",
+        alt: "表紙",
+        width: 1200,
+        height: 630,
+      };
+      expect(await res.json()).toMatchObject({
+        contents: [
+          { cover: image, flag: true },
+          { cover: image, flag: false },
+        ],
+      });
+    });
+
+    it.each([
+      ["offset", "offset=-1"],
+      ["offset", "offset=1.5"],
+      ["offset", "offset=1000001"],
+      ["limit", "limit=0"],
+      ["limit", "limit=101"],
+      ["limit", "limit="],
+      ["limit", "limit=1&limit=2"],
+      ["orders", "orders=title"],
+      ["orders", "orders=-publishedAt,createdAt"],
+      ["locale", "locale=en"],
+      ["fields", "fields=title"],
+      ["filters", "filters=title[equals]a&limit=5"],
+    ])("%s が正しくなければ（%s）400 にする", async (name, query) => {
+      await addCollection("blogs", "list");
+
+      const res = await opened.get(`/v1/blogs?${query}`);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "invalid_request",
+          message: "The query parameters are invalid.",
+          details: {
+            issues: [{ path: [name], message: expect.any(String) }],
+          },
+        },
+      });
+    });
   });
 });

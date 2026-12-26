@@ -7,6 +7,7 @@ import type {
   ContentPage,
   NewContent,
   PublishedContent,
+  PublishedContentPage,
 } from "./content";
 import type { Editor } from "./editor";
 import type { Result, ServiceError } from "./result";
@@ -166,6 +167,10 @@ export interface PublicContentRepository {
     slug: string | null,
     locale: string,
   ): Promise<PublishedContent | null>;
+  /** コレクションの中の、公開中のものの一覧と総件数。日時が同じものは ID の順に並べる */
+  listPublished(
+    query: Omit<ContentListQuery, "status">,
+  ): Promise<PublishedContentPage>;
 }
 
 /** 公開 API が照合に使う API キーのリポジトリ（ADR 0016） */

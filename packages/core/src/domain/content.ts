@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import type { ContentData } from "./content-data";
+import { err, ok, type Result, type ServiceError } from "./result";
 import { slugSchema } from "./slug";
 
 /**
@@ -185,14 +186,18 @@ function parseOrder(
   }
 }
 
+/** `orders` の検証。省くと `fallback` の順にする */
+const ordersSchema = (fallback: (typeof contentOrders)[number]) =>
+  v.pipe(
+    v.optional(v.picklist(contentOrders), fallback),
+    v.transform(parseOrder),
+  );
+
 /** 管理 API の一覧のクエリの検証（ADR 0015 の論点 6）。省くと、更新が新しい順の 1 ページ目を 20 件返す */
 export const contentListParamsSchema = v.object({
   page: v.optional(positiveInteger(MAX_PAGE), "1"),
   limit: v.optional(positiveInteger(MAX_LIMIT), "20"),
-  orders: v.pipe(
-    v.optional(v.picklist(contentOrders), "-updatedAt"),
-    v.transform(parseOrder),
-  ),
+  orders: ordersSchema("-updatedAt"),
   /** 絞り込みの意味は `ContentListQuery` の `status` と同じ */
   status: v.optional(v.picklist(contentStatuses)),
 });
@@ -201,6 +206,79 @@ export type ContentListParams = v.InferOutput<typeof contentListParamsSchema>;
 /** 一覧の 1 ページと、ページ分けをする前の総件数 */
 export interface ContentPage {
   readonly contents: readonly Content[];
+  readonly totalCount: number;
+}
+
+const MAX_OFFSET = 1_000_000;
+
+// 公開 API は、対応していないクエリを無視せずに断る（2026-12-26 に人間が決定）。無視すると、`?filters=` などを付けたサイトが、
+// 絞り込めていないことに気づけない
+
+/** 公開 API の 1 件の取得のクエリの検証 */
+const publishedContentParamsSchema = v.strictObject({
+  /** 指定されたロケール（なければ空）。使えるかはサービスが設定と比べる */
+  locale: v.pipe(
+    v.optional(v.union([v.string(), v.array(v.string())]), []),
+    v.transform((locale) => [locale].flat()),
+  ),
+});
+export type PublishedContentParams = v.InferOutput<
+  typeof publishedContentParamsSchema
+>;
+
+/** 公開 API の一覧のクエリの検証（ADR 0016 の論点 3）。省くと、公開日時が新しい順に、はじめの 10 件を返す */
+const publishedListParamsSchema = v.strictObject({
+  ...publishedContentParamsSchema.entries,
+  offset: v.optional(
+    v.pipe(
+      v.string(),
+      v.regex(/^(0|[1-9][0-9]*)$/, "Must be a non-negative integer."),
+      v.transform(Number),
+      v.maxValue(MAX_OFFSET),
+    ),
+    "0",
+  ),
+  limit: v.optional(positiveInteger(MAX_LIMIT), "10"),
+  orders: ordersSchema("-publishedAt"),
+});
+export type PublishedListParams = v.InferOutput<
+  typeof publishedListParamsSchema
+>;
+
+/** 同じ項目が 2 回以上あれば、1 つ目だけを見て通さないように配列で渡す */
+type PublicQuery = Readonly<Record<string, string | readonly string[]>>;
+
+/** 公開 API の 1 件の取得のクエリを読む */
+export function parsePublishedContentParams(query: PublicQuery) {
+  return parsePublicQuery(publishedContentParamsSchema, query);
+}
+
+/** 公開 API の一覧のクエリを読む */
+export function parsePublishedListParams(query: PublicQuery) {
+  return parsePublicQuery(publishedListParamsSchema, query);
+}
+
+/** 合わなければ、管理 API の検証のエラーと同じ形の `details.issues` を持つ `invalid_request` を返す */
+function parsePublicQuery<T>(
+  schema: v.GenericSchema<unknown, T>,
+  query: PublicQuery,
+): Result<T, ServiceError<"invalid_request">> {
+  const parsed = v.safeParse(schema, query);
+  if (parsed.success) return ok(parsed.output);
+  return err({
+    code: "invalid_request",
+    details: {
+      issues: parsed.issues.map(({ path = [], message }) => ({
+        path: path.map(({ key }) => key),
+        message,
+      })),
+    },
+  });
+}
+
+/** 公開 API の一覧の 1 ページと、ページ分けをする前の総件数 */
+export interface PublishedContentPage {
+  readonly contents: readonly PublishedContent[];
   readonly totalCount: number;
 }
 
