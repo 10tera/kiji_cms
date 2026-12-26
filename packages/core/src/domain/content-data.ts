@@ -1,0 +1,132 @@
+import * as v from "valibot";
+import type { Field } from "./field";
+import { isInstantText } from "./instant";
+import { isPlainDateText } from "./plain-date";
+
+// コンテンツの中身（フィールドの ID をキーにした JSON）の検証（ADR 0011 の論点 5、ADR 0013 の論点 4）。
+// コレクションのフィールド定義から組み立て、管理 API と管理画面のフォームで同じものを使う。
+// 画像がメディア一覧にあるかは、ここでは確かめられない（DB の外部キーで守る。ADR 0014）
+
+/**
+ * 画像のフィールドの値。alt はメディアではなく使う側に持つ（ADR 0011 の論点 8）。
+ * 飾りの画像では空の alt が正しいので、空文字を許す
+ */
+const imageValueSchema = v.strictObject({
+  mediaId: v.pipe(v.string(), v.uuid()),
+  alt: v.string(),
+});
+export type ImageValue = v.InferOutput<typeof imageValueSchema>;
+
+/** フィールド 1 つの値。日付と日時は、保存する形の文字列（plain-date.ts・instant.ts） */
+export type ContentValue = string | number | boolean | ImageValue;
+
+/** コンテンツの中身。検証を通ったものは定義にあるキーがすべてそろい、値がないものは null になる */
+export type ContentData = Record<string, ContentValue | null>;
+
+/** 検証する前の中身。値がないものは、項目を省いても null・undefined でもよい */
+type ContentDataInput = Record<string, ContentValue | null | undefined>;
+
+/**
+ * 何のための検証か。下書きでは値の型と形だけを確かめ、必須と、フィールドの設定による条件（文字数・範囲・整数・選択肢）は
+ * 公開するときだけ確かめる（2026-12-26 に人間が決定）。書きかけの記事や、設定を厳しくして条件に合わなくなった下書きも保存できるようにするため
+ */
+export type ContentStage = "draft" | "publish";
+
+type ValueSchema = v.GenericSchema<ContentValue, ContentValue | null>;
+type EntrySchema = v.GenericSchema<
+  ContentValue | null | undefined,
+  ContentValue | null
+>;
+
+// 文字数は UTF-16 の単位で数える（HTML の `maxlength` と同じ。絵文字などは 2 以上になる）。
+// 数え方をあとから緩めても保存済みの記事は条件を満たしたままだが、厳しくすると食い違うので、厳しいほうから始める
+const maxLength = (limit = Number.POSITIVE_INFINITY) =>
+  v.maxLength<string, number>(limit);
+
+/**
+ * 空文字と空白だけの文字列を null にそろえ、残りだけを `rules` で検証する。
+ * 入力欄を空にすると空文字になる。「値がない」の表し方が 2 つあると、必須の判定や公開 API の `null` と食い違うため
+ */
+const blankToNull = (rules: v.GenericSchema<string, string>): ValueSchema =>
+  v.pipe(
+    v.string(),
+    v.transform((text) => (text.trim() === "" ? null : text)),
+    v.nullable(rules),
+  );
+
+function createValueSchema(field: Field, stage: ContentStage): ValueSchema {
+  const isPublish = stage === "publish";
+  switch (field.type) {
+    case "text": {
+      const line = v.pipe(
+        v.string(),
+        v.regex(/^[^\r\n]*$/, "Line breaks are not allowed."),
+      );
+      return blankToNull(
+        isPublish ? v.pipe(line, maxLength(field.maxLength)) : line,
+      );
+    }
+    case "textarea":
+      return blankToNull(
+        isPublish ? v.pipe(v.string(), maxLength(field.maxLength)) : v.string(),
+      );
+    case "number": {
+      const finite = v.pipe(v.number(), v.finite());
+      if (!isPublish) {
+        return finite;
+      }
+      const { min = -Infinity, max = Infinity } = field;
+      const range = v.pipe(finite, v.minValue(min), v.maxValue(max));
+      return field.integer ? v.pipe(range, v.integer()) : range;
+    }
+    case "date":
+      return blankToNull(
+        v.pipe(v.string(), v.check(isPlainDateText, "Invalid date.")),
+      );
+    case "datetime":
+      return blankToNull(
+        v.pipe(v.string(), v.check(isInstantText, "Invalid datetime.")),
+      );
+    case "select":
+      return blankToNull(isPublish ? v.picklist(field.options) : v.string());
+    case "boolean":
+      return v.boolean();
+    case "image":
+      return imageValueSchema;
+    default:
+      // 種類を足して書き忘れたら、型チェックで気づけるようにする
+      return field satisfies never;
+  }
+}
+
+function createEntrySchema(field: Field, stage: ContentStage): EntrySchema {
+  const value = v.nullish(createValueSchema(field, stage), null);
+  // 値がないエラーの種類を、項目がないときも null のときも `non_nullable` にそろえる（フォームで「必須」の文言に変えられるように）
+  // 型を書き換えるのは、nonNullable が入力の型からも null を外し、既定値に null を渡せなくなるため（実行時は null を受け取ってエラーにする）
+  return stage === "publish" && field.required
+    ? v.optional(v.nonNullable(value) as EntrySchema, null)
+    : value;
+}
+
+/**
+ * フィールド定義から、コンテンツの中身のスキーマを組み立てる。
+ * 定義にない項目はエラーにせず取り除く。フィールドを消しても記事の JSON には値が残るので（ADR 0011 の論点 5）、
+ * エラーにすると、その下書きを保存も公開もできなくなる
+ */
+export function createContentDataSchema(
+  fields: readonly Field[],
+  stage: ContentStage,
+): v.GenericSchema<ContentDataInput, ContentData> {
+  return v.pipe(
+    // v.object は配列も通し、定義にない項目として要素を取り除くので、形の違う入力が「全部の値がない中身」になってしまう
+    v.custom<ContentDataInput>(
+      (data) => !Array.isArray(data),
+      "Content data must be an object.",
+    ),
+    v.object(
+      Object.fromEntries(
+        fields.map((field) => [field.id, createEntrySchema(field, stage)]),
+      ),
+    ),
+  );
+}

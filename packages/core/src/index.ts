@@ -20,6 +20,13 @@ export {
   collectionNameSchema,
   reservedCollectionNames,
 } from "./domain/collection-name";
+export type {
+  ContentData,
+  ContentStage,
+  ContentValue,
+  ImageValue,
+} from "./domain/content-data";
+export { createContentDataSchema } from "./domain/content-data";
 export type { Editor } from "./domain/editor";
 export type { Field, FieldType } from "./domain/field";
 export {
