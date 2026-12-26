@@ -14,7 +14,16 @@ export const messages = defineMessages({
       published_with_draft: "公開中（下書きあり）",
     },
     untitled: "（タイトルなし）",
+    /** 表示する列を選ぶメニューを開くボタン */
+    chooseColumns: "表示する列",
+    /** 状態での絞り込み */
+    filterByStatus: "状態で絞り込む",
+    allStatuses: "すべての状態",
+    /** 真偽値の列の値 */
+    on: "オン",
+    off: "オフ",
     empty: "コンテンツはまだありません",
+    emptyStatus: "「{status}」のコンテンツはありません",
     /** 消されて件数が減ったときなど */
     emptyPage: "このページにはコンテンツがありません",
     loading: "読み込んでいます…",

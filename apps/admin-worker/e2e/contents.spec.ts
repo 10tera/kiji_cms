@@ -74,11 +74,22 @@ async function serveBlogs(page: Page, fields: object[] = collection.fields) {
       await route.fulfill({ status: 201, json: toJson(created) });
       return;
     }
+    const query = new URL(request.url()).searchParams;
+    const status = query.get("status");
+    const number = Number(query.get("page"));
+    const contents = server.contents
+      .map(toJson)
+      .filter(
+        (content) =>
+          !status ||
+          content.status === status ||
+          (status === "published" && content.published),
+      );
     await route.fulfill({
       json: {
-        contents: server.contents.map(toJson),
-        totalCount: server.contents.length,
-        page: 1,
+        contents: contents.slice((number - 1) * 20, number * 20),
+        totalCount: contents.length,
+        page: number,
         limit: 20,
       },
     });
@@ -696,4 +707,55 @@ test("非公開を送っている間に離れたあとで失敗したら、移�
   await expect(
     page.getByText("非公開にできたかを確かめられませんでした。"),
   ).toBeVisible();
+});
+
+test("状態で絞り込むと 1 ページ目から見せ、URL に残し、フィールドの列の選択は開き直しても残る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page, [
+    ...collection.fields,
+    {
+      id: "author",
+      label: "著者",
+      type: "text",
+      required: false,
+      description: "",
+    },
+  ]);
+  server.contents = Array.from({ length: 25 }, (_, index) => ({
+    ...saved,
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+    slug: `s${index}`,
+    draft: index === 0 ? null : { title: `下書き${index}`, author: "山田" },
+    published: index === 0 ? { title: "公開した記事", author: "佐藤" } : null,
+  }));
+  await page.goto("/collections/blogs");
+  await expect(
+    page.getByRole("row", { name: "公開した記事 s0 公開中 佐藤" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(page).toHaveURL(/page=2/);
+
+  const filter = page.getByRole("combobox", { name: "状態で絞り込む" });
+  await filter.click();
+  await page.getByRole("option", { name: "下書き", exact: true }).click();
+  await expect(page).toHaveURL(/\/blogs\?status=draft$/);
+  await expect(page.getByText("1 / 2 ページ（全 24 件）")).toBeVisible();
+  // 取り直している間も絞り込みの欄は残り、フォーカスが外れない
+  await expect(filter).toBeFocused();
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(page).toHaveURL(/status=draft/);
+  await expect(page.getByText("2 / 2 ページ（全 24 件）")).toBeVisible();
+
+  await page.getByRole("button", { name: "表示する列" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "著者" }).click();
+  await expect(page.getByRole("columnheader", { name: "著者" })).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("2 / 2 ページ（全 24 件）")).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "状態" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "著者" })).toBeHidden();
+
+  // 壊れた URL は、絞り込みなしで開く
+  await page.goto("/collections/blogs?status=broken");
+  await expect(page.getByText("1 / 2 ページ（全 25 件）")).toBeVisible();
 });

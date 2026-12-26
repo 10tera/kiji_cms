@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
 import { NetworkError } from "@/shared/lib/api-error";
@@ -78,6 +78,8 @@ const meta = {
     error: null,
     onRetry: fn(),
     onPageChange: fn(),
+    status: undefined,
+    onStatusChange: fn(),
     renderContentLink: (id, title) => <a href={`#${id}`}>{title}</a>,
     createLink: <a href="#new">作成</a>,
   },
@@ -104,6 +106,59 @@ export const Default: Story = {
     await expect(canvas.getByRole("link", { name: "作成" })).toBeVisible();
     // 1 ページに収まるなら、ページ送りは出さない
     await expect(canvas.queryByRole("navigation")).toBeNull();
+  },
+};
+
+export const FilterByStatus: Story = {
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole("combobox", { name: "状態で絞り込む" }),
+    );
+    const option = await screen.findByRole("option", { name: "公開中" });
+    await waitFor(() => expect(option).toBeVisible());
+    await userEvent.click(option);
+    await expect(args.onStatusChange).toHaveBeenCalledExactlyOnceWith(
+      "published",
+    );
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  },
+};
+
+// 絞り込みを外すと undefined を渡す
+export const FilteredEmpty: Story = {
+  args: {
+    status: "draft",
+    page: { contents: [], totalCount: 0, page: 1, limit: 20 },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("「下書き」のコンテンツはありません"),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "状態で絞り込む" }),
+    );
+    const option = await screen.findByRole("option", { name: "すべての状態" });
+    await waitFor(() => expect(option).toBeVisible());
+    await userEvent.click(option);
+    await expect(args.onStatusChange).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+    );
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  },
+};
+
+// 絞り込んで 0 件でも、ほかの状態のものがあるかもしれないので、オブジェクト形式では作成に誘わない
+export const ObjectFiltered: Story = {
+  args: {
+    collection: { ...collection, kind: "object" },
+    status: "published",
+    page: { contents: [], totalCount: 0, page: 1, limit: 20 },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole("link", { name: "作成" }),
+    ).toBeNull();
   },
 };
 
@@ -160,6 +215,7 @@ export const ObjectCollection: Story = {
       canvas.queryByRole("columnheader", { name: "スラッグ" }),
     ).toBeNull();
     await expect(canvas.queryByRole("link", { name: "作成" })).toBeNull();
+    await expect(canvas.queryByRole("combobox")).toBeNull();
   },
 };
 

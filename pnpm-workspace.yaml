@@ -31,6 +31,8 @@ catalog:
   "@tanstack/react-query": ^5.108.9
   # フォーム（ADR 0002・0017）。Valibot のスキーマは Standard Schema として TanStack Form にそのまま渡す（ADR 0001）
   "@tanstack/react-form": ^1.33.6
+  # コンテンツの一覧の表（ADR 0029）
+  "@tanstack/react-table": ^9.3.8
   valibot: ^1.6.0
   # 管理画面で、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ読み込む（ADR 0005）。
   # iOS Safari が Temporal にネイティブ対応したら外す

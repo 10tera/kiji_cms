@@ -11,19 +11,19 @@ const respondWith = (body: object) =>
   vi.fn<typeof fetch>(async () => Response.json(body));
 
 describe("contentsQueryOptions", () => {
-  it("指定したページを取り、一覧のキーを無効にすると一緒に無効になる", async () => {
+  it("指定したページと状態で取り、一覧のキーを無効にすると一緒に無効になる", async () => {
     const page = { contents: [], totalCount: 0, page: 2, limit: 20 };
     const fetchImpl = respondWith(page);
     const queryClient = new QueryClient();
     const options = contentsQueryOptions(
       "blogs",
-      2,
+      { page: 2, status: "draft" },
       createAdminApiClient(fetchImpl),
     );
 
     expect(await queryClient.fetchQuery(options)).toEqual(page);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(
-      "/api/collections/blogs/contents?page=2",
+      "/api/collections/blogs/contents?page=2&status=draft",
     );
 
     await queryClient.invalidateQueries({ queryKey: contentListKey("blogs") });

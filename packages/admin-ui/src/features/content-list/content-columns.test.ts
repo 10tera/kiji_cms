@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import type { CollectionDetail } from "@/data/collections";
+import {
+  columnFields,
+  columnVisibility,
+  emptyMessage,
+  fieldCellText,
+} from "./content-columns";
+
+const common = { required: false, description: "" };
+const fields: CollectionDetail["fields"] = [
+  { ...common, id: "body", type: "textarea", label: "本文" },
+  { ...common, id: "title", type: "text", label: "タイトル" },
+  { ...common, id: "startsAt", type: "datetime", label: "開始日時" },
+  { ...common, id: "cover", type: "image", label: "画像" },
+  { ...common, id: "status", type: "text", label: "進み具合" },
+  { ...common, id: "price", type: "number", label: "価格", integer: false },
+  { ...common, id: "day", type: "date", label: "開催日" },
+];
+
+describe("columnFields", () => {
+  it("見出しに使うフィールドと、一覧に出せない種類を除く", () => {
+    expect(columnFields(fields).map(({ id }) => id)).toEqual([
+      "status",
+      "price",
+      "day",
+    ]);
+  });
+});
+
+describe("columnVisibility", () => {
+  it("選んでいなければ、フィールドの列は定義の順に 2 つまで出す。ID が状態の列と同じでも区別する", () => {
+    expect(columnVisibility(fields, undefined)).toEqual({
+      slug: true,
+      status: true,
+      "field:status": true,
+      "field:price": true,
+      "field:day": false,
+    });
+  });
+
+  it("選んだものを使い、あとで増えたフィールドは出さず、消えたものは捨てる", () => {
+    expect(
+      columnVisibility(fields, {
+        slug: false,
+        "field:day": true,
+        "field:gone": true,
+      }),
+    ).toEqual({
+      slug: false,
+      status: true,
+      "field:status": false,
+      "field:price": false,
+      "field:day": true,
+    });
+  });
+});
+
+const show = (
+  field: Parameters<typeof fieldCellText>[0],
+  a: number | boolean | null,
+) => fieldCellText(field, { draft: { a }, published: null });
+
+describe("fieldCellText", () => {
+  const text = { ...common, id: "a", type: "text", label: "A" } as const;
+  const flag = {
+    ...common,
+    id: "a",
+    type: "boolean",
+    label: "A",
+    required: false,
+  } as const;
+
+  it("下書きがあれば下書きの値を出し、空でも公開中の値では補わない", () => {
+    const published = { a: "公開中" };
+    expect(fieldCellText(text, { draft: null, published })).toBe("公開中");
+    expect(fieldCellText(text, { draft: { a: null }, published })).toBe("");
+  });
+
+  it("0 は空にしない", () => {
+    expect(
+      show(
+        { ...common, id: "a", type: "number", label: "A", integer: false },
+        0,
+      ),
+    ).toBe("0");
+  });
+
+  it("真偽値は、任意で値がなければ空、必須で値がなければ既定値にする", () => {
+    expect([show(flag, true), show(flag, false), show(flag, null)]).toEqual([
+      "オン",
+      "オフ",
+      "",
+    ]);
+    expect(show({ ...flag, required: true, default: true }, null)).toBe("オン");
+  });
+});
+
+describe("emptyMessage", () => {
+  it("件数と絞り込みで言い分ける", () => {
+    expect(emptyMessage(0, undefined)).toBe("コンテンツはまだありません");
+    expect(emptyMessage(0, "下書き")).toBe(
+      "「下書き」のコンテンツはありません",
+    );
+    expect(emptyMessage(3, "下書き")).toBe(
+      "このページにはコンテンツがありません",
+    );
+  });
+});
