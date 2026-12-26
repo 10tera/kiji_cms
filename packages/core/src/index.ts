@@ -80,6 +80,7 @@ export {
   fieldsSchema,
   fieldTypes,
   labelSchema,
+  maxFields,
   reservedFieldIds,
 } from "./domain/field";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
