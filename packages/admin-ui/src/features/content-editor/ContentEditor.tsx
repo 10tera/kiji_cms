@@ -487,6 +487,9 @@ function ContentForm({
 /** 非公開と削除の失敗の文言 */
 function actionErrorMessage(error: unknown): string {
   const text = messagesFor(messages);
+  if (isUnauthenticated(error)) {
+    return text.actionLoginExpired;
+  }
   switch (error instanceof ApiError ? error.code : undefined) {
     // 版を送るのは非公開だけ
     case "version_conflict":

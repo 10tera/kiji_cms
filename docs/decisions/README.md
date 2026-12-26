@@ -60,6 +60,6 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0027](0027-optional-boolean-default.md) | 真偽値の既定値は、必須のフィールドだけが持つ（0011 の論点 3 の一部を置き換え） | 承認 |
 | [0028](0028-admin-media-url.md) | 管理画面で画像を表示する URL | 承認 |
 | [0029](0029-content-list-table.md) | コンテンツの一覧の表に TanStack Table を使うか | 承認 |
-| [0030](0030-unauthenticated-on-save.md) | 記事の保存のときにログインが切れていたら、読み込み直さずに案内する（0015 の論点 5 の例外） | 承認 |
+| [0030](0030-unauthenticated-on-save.md) | 記事の保存のときにログインが切れていたら、読み込み直さずに案内する（0015 の論点 5 の例外。非公開と削除も対象） | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。
