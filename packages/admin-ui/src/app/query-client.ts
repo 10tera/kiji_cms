@@ -20,7 +20,7 @@ export function createQueryClient({
   onUnauthenticated = reloadForLoginInBrowser,
 }: QueryClientOptions = {}) {
   // 401 は Access のセッションが切れたということなので、どの取得・保存で受けても同じに扱う（ADR 0015 の論点 5）。
-  // 入力の多い画面の保存だけは、meta で外せる（ADR 0030）
+  // 入力の多い画面（コンテンツの編集）の操作だけは、meta で外す（ADR 0030）
   const handleError = (error: unknown) => {
     if (isUnauthenticated(error)) {
       onUnauthenticated();

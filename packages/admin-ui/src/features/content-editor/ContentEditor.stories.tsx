@@ -738,6 +738,28 @@ export const UnpublishConflict: Story = {
   },
 };
 
+// ログインが切れていても、入力を残して案内し、そのままやり直せる（ADR 0030）
+export const UnpublishLoginExpired: Story = {
+  args: { content: published, actions },
+  play: async ({ canvasElement, args }) => {
+    mocked(actions.onUnpublish).mockRejectedValueOnce(
+      new ApiError(401, "unauthenticated", "x"),
+    );
+    const { body } = getForm(canvasElement);
+    await userEvent.type(body, "書きかけ");
+    const dialog = await openAction(canvasElement, "非公開にする");
+    const submit = within(dialog).getByRole("button", { name: "非公開にする" });
+    await userEvent.click(submit);
+    await expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "ログインが切れたため、実行しませんでした。",
+    );
+    await userEvent.click(submit);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(args.actions?.onUnpublish).toHaveBeenCalledTimes(2);
+    await expect(body).toHaveValue("書きかけ");
+  },
+};
+
 export const Delete: Story = {
   args: { content: published, actions },
   play: async ({ canvasElement, args }) => {

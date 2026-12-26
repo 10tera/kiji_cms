@@ -759,3 +759,57 @@ test("状態で絞り込むと 1 ページ目から見せ、URL に残し、フ�
   await page.goto("/collections/blogs?status=broken");
   await expect(page.getByText("1 / 2 ページ（全 25 件）")).toBeVisible();
 });
+
+for (const { open, submit, path, method, done } of [
+  {
+    open: "非公開にする",
+    submit: "非公開にする",
+    path: "**/contents/*/unpublish",
+    method: "POST",
+    done: "非公開にしました",
+  },
+  {
+    open: "削除",
+    submit: "削除する",
+    path: "**/contents/*",
+    method: "DELETE",
+    done: "コンテンツを削除しました",
+  },
+]) {
+  test(`「${open}」のときにログインが切れていても、読み込み直さずに入力を残し、もう一度実行できる`, async ({
+    page,
+  }) => {
+    const server = await serveBlogs(page);
+    server.contents = [{ ...saved, draft: null, published: saved.draft }];
+    // 読み込み直そうとすると、保存していない変更があるので、ブラウザの確認が出る
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => {
+      asked.push(dialog.type());
+      void dialog.accept();
+    });
+    await page.goto(`/collections/blogs/${saved.id}`);
+    await page.getByLabel("本文").fill("書きかけ");
+    let loggedIn = false;
+    await page.route(path, (route) =>
+      loggedIn || route.request().method() !== method
+        ? route.fallback()
+        : route.fulfill({
+            status: 401,
+            json: { error: { code: "unauthenticated", message: "x" } },
+          }),
+    );
+    await page.getByRole("button", { name: open }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("button", { name: submit }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "ログインが切れたため、実行しませんでした。",
+    );
+    expect(asked).toEqual([]);
+    expect(server.contents[0]?.published).not.toBeNull();
+    await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+
+    loggedIn = true;
+    await dialog.getByRole("button", { name: submit }).click();
+    await expect(page.getByText(done)).toBeVisible();
+  });
+}

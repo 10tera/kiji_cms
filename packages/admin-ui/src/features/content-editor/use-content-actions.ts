@@ -43,6 +43,8 @@ export function storeContent(
 export function useUnpublishContent() {
   const queryClient = useQueryClient();
   return useMutation({
+    // 読み込み直すと、保存していない入力が消えるので、ダイアログで案内する（ADR 0030）
+    meta: { keepPageOnUnauthenticated: true },
     mutationFn: ({ collectionName, id, version }: UnpublishContentInput) =>
       parseResponse(
         adminApi.api.collections[":collection"].contents[":id"].unpublish.$post(
@@ -61,6 +63,8 @@ export function useUnpublishContent() {
 export function useDeleteContent() {
   const queryClient = useQueryClient();
   return useMutation({
+    // 読み込み直すと、保存していない入力が消えるので、ダイアログで案内する（ADR 0030）
+    meta: { keepPageOnUnauthenticated: true },
     mutationFn: async ({ collectionName, id }: DeleteContentInput) => {
       await adminApi.api.collections[":collection"].contents[":id"].$delete({
         param: { collection: collectionName, id },
