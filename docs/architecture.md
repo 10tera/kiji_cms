@@ -49,6 +49,7 @@ api.<domain>    ────────────────────→ 
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
+| 一覧の表 | TanStack Table（[ADR 0029](decisions/0029-content-list-table.md)） | |
 | テスト | Vitest（workerd 上は `@cloudflare/vitest-plugin`）、Storybook の Vitest 連携（管理画面のコンポーネント）、Playwright（E2E） | `core/domain` は単体テスト、`db` は D1 と libSQL の両方、サービスは API のリクエスト単位のテストで確かめる。ブラウザを使うテストは CI の別のジョブで流す（[ADR 0019](decisions/0019-testing-strategy.md)） |
 | 開発ツール | oxlint（type-aware、oxlint-tsgolint。[ADR 0004](decisions/0004-oxlint-type-aware.md)）+ oxfmt、Knip、tsgo（TypeScript ネイティブ版）、Node 26（[ADR 0006](decisions/0006-node-26.md)）、pnpm catalogs（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | tsgo への移行が終わるまでは tsc を使う。CSS の lint はしない（[ADR 0003](decisions/0003-css-linting.md)） |
 | エディタ | Tiptap | リッチテキストの入力。Tiptap（ProseMirror）の JSON で保存する（[ADR 0021](decisions/0021-rich-text.md)） |
