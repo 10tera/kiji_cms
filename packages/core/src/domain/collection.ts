@@ -45,12 +45,23 @@ export const newCollectionSchema = v.strictObject({
 /** コレクションを作るときの入力（検証を通ったもの） */
 export type NewCollection = v.InferOutput<typeof newCollectionSchema>;
 
+// 更新と削除の対象は URL の名前で引くが、名前は付け替えられるので、画面を開いている間に別のコレクションを指すことがある。
+// 版は 1 から始まり、別のコレクションと一致しうるので、見ていたコレクションの内部の ID も送らせて確かめる
+const targetIdSchema = v.pipe(v.string(), v.uuid());
+
+/** コレクションを削除するときの入力の検証。`id` は見ていたコレクションの内部の ID */
+export const collectionDeletionSchema = v.strictObject({ id: targetIdSchema });
+
+/** コレクションを削除するときの入力（検証を通ったもの） */
+export type CollectionDeletion = v.InferOutput<typeof collectionDeletionSchema>;
+
 /**
- * コレクションを更新するときの入力の検証（ADR 0015）。`version` は読んだときの版。ほかは変えるものだけを送り、
+ * コレクションを更新するときの入力の検証（ADR 0015）。`id` は見ていたコレクションの内部の ID、`version` は読んだときの版。ほかは変えるものだけを送り、
  * 省いたものは変わらない。`fields` は一部だけを送れず、送ったもので全体を置き換える（並べ替えと削除もこれで表す）。
  * 形式（`kind`）は作ったあと変えられないので、知らない項目として受け付けない（ADR 0011）
  */
 export const collectionUpdateSchema = v.strictObject({
+  id: targetIdSchema,
   version: v.pipe(v.number(), v.integer(), v.minValue(1)),
   name: v.optional(collectionNameSchema),
   label: v.optional(labelSchema),

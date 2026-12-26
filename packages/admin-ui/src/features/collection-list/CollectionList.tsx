@@ -15,6 +15,7 @@ import {
 import { DeleteCollectionDialog } from "./DeleteCollectionDialog";
 import { EditCollectionDialog } from "./EditCollectionDialog";
 import { messages } from "./messages";
+import type { DeleteCollectionInput } from "./use-delete-collection";
 import type { UpdateCollectionInput } from "./use-update-collection";
 
 interface CollectionListProps {
@@ -29,8 +30,8 @@ interface CollectionListProps {
   renderRowLinks?: (collection: CollectionSummary) => React.ReactNode;
   /** 表示名と名前の変更を保存する。失敗したら例外を投げる */
   onUpdate: (input: UpdateCollectionInput) => Promise<unknown>;
-  /** 名前で指定したコレクションを中身ごと削除する。失敗したら例外を投げる */
-  onDelete: (name: string) => Promise<unknown>;
+  /** コレクションを中身ごと削除する。失敗したら例外を投げる */
+  onDelete: (input: DeleteCollectionInput) => Promise<unknown>;
 }
 
 interface HeadingRefProps {

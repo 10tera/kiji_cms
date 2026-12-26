@@ -68,7 +68,11 @@ export const SaveLabel: Story = {
     await waitFor(() =>
       expect(args.onUpdate).toHaveBeenCalledExactlyOnceWith({
         name: "blogs",
-        changes: { version: 3, label: "日記" },
+        changes: {
+          id: "0194a000-0000-7000-8000-0000000000c1",
+          version: 3,
+          label: "日記",
+        },
       }),
     );
     await waitFor(() =>

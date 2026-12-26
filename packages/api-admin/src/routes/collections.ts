@@ -1,5 +1,6 @@
 import {
   type Collection,
+  collectionDeletionSchema,
   collectionUpdateSchema,
   formatInstant,
   newCollectionSchema,
@@ -16,6 +17,7 @@ import { forbiddenError } from "../common-errors";
 import type { AdminEnv } from "../env";
 import { type ErrorMapping, serviceErrorResponse } from "../error-response";
 import { validateJson } from "../validate-json";
+import { validateQuery } from "../validate-query";
 
 const nameTakenError: ErrorMapping<"name_taken"> = {
   name_taken: {
@@ -89,20 +91,26 @@ export const collectionRoutes = new Hono<AdminEnv>()
     }
     return c.json(toCollectionJson(result.value), 200);
   })
-  .delete("/:collection", async (c) => {
-    const result = await deleteCollection(
-      c.get("adapters"),
-      c.get("editor"),
-      c.req.param("collection"),
-    );
-    if (!result.ok) {
-      return serviceErrorResponse(c, result.error, {
-        ...forbiddenError,
-        ...notFoundError,
-      });
-    }
-    return c.body(null, 204);
-  });
+  // DELETE の本文は途中のプロキシなどに捨てられることがあるので、ID はクエリで受け取る
+  .delete(
+    "/:collection",
+    validateQuery(collectionDeletionSchema),
+    async (c) => {
+      const result = await deleteCollection(
+        c.get("adapters"),
+        c.get("editor"),
+        c.req.param("collection"),
+        c.req.valid("query"),
+      );
+      if (!result.ok) {
+        return serviceErrorResponse(c, result.error, {
+          ...forbiddenError,
+          ...notFoundError,
+        });
+      }
+      return c.body(null, 204);
+    },
+  );
 
 /** 一覧の 1 件。フィールド定義は 1 つを取るときにだけ返す（ADR 0015） */
 function toSummaryJson(collection: Collection) {

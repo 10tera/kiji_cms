@@ -84,6 +84,7 @@ test("コレクションの名前を変えると、変えたものだけを送�
   await page.route("**/api/collections/blogs", async (route) => {
     expect(route.request().method()).toBe("PATCH");
     expect(route.request().postDataJSON()).toEqual({
+      id: "0194a000-0000-7000-8000-0000000000c1",
       version: 1,
       name: "posts",
     });
@@ -237,8 +238,9 @@ test("名前を入力してコレクションを削除すると、取り直し�
       await route.fulfill({ json: { collections } });
     }
   });
-  await page.route("**/api/collections/blogs", async (route) => {
-    deletions.push(route.request().method());
+  await page.route("**/api/collections/blogs?*", async (route) => {
+    const url = new URL(route.request().url());
+    deletions.push(`${route.request().method()} ${url.searchParams.get("id")}`);
     await route.fulfill({ status: 204 });
   });
   await page.goto("/collections");
@@ -256,7 +258,7 @@ test("名前を入力してコレクションを削除すると、取り直し�
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("row", { name: /blogs/ })).toBeHidden();
   await expect(page.getByRole("row", { name: /about/ })).toBeVisible();
-  expect(deletions).toEqual(["DELETE"]);
+  expect(deletions).toEqual(["DELETE 0194a000-0000-7000-8000-0000000000c1"]);
   // 押したボタンは行ごと消えるので、見出しに移す
   await expect(
     page.getByRole("heading", { level: 1, name: "コレクション" }),
@@ -280,7 +282,7 @@ test("ほかの人が先に消していたら、理由を出したまま一覧�
   await page.route("**/api/collections", (route) =>
     route.fulfill({ json: { collections } }),
   );
-  await page.route("**/api/collections/blogs", (route) =>
+  await page.route("**/api/collections/blogs?*", (route) =>
     route.fulfill({
       status: 404,
       json: { error: { code: "not_found", message: "x", details: {} } },
@@ -392,7 +394,7 @@ test("コレクションを消して同じ名前で作り直すと、前のフ�
     }
     await route.fulfill({ json: { collections } });
   });
-  await page.route("**/api/collections/blogs", async (route) => {
+  await page.route(/\/api\/collections\/blogs(\?|$)/, async (route) => {
     if (route.request().method() === "DELETE") {
       collections = [];
       deleted = true;
