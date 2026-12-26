@@ -2,7 +2,7 @@
 
 Cloudflare ファーストで、日本語を第一に考えたセルフホスト型のヘッドレス CMS です。microCMS の代わりに、Cloudflare の無料〜少額のプランの中で動かせることを目指しています。管理画面とコンテンツは多言語にも対応する予定です。
 
-> **開発中です。** 今は土台を作り直している段階（TODO.md の Phase 0）で、CMS としてはまだ使えません。進み具合は [TODO.md](TODO.md) を見てください。
+> **開発中です。** 今は最小限の機能を作っている段階（TODO.md の Phase 1）で、CMS としてはまだ使えません。進み具合は [TODO.md](TODO.md) を見てください。
 
 ## 構成
 
@@ -61,11 +61,86 @@ pnpm db:migrate:local
 # 管理画面と admin-worker を一緒に動かす（http://localhost:5173）
 pnpm dev:admin
 
-# public-worker を動かす（http://localhost:8787）
+# 別のターミナルで、public-worker を動かす（http://localhost:8787）
 pnpm dev:public
 ```
 
+2 つは同時に動かせます。管理側で公開した記事は、再起動しなくても、すぐに公開 API から読めます。
+
 wrangler の D1・R2 のコマンド（`wrangler d1 execute --local` など）を手で打つときは、`apps/<worker>` で実行し、`--persist-to ../../.wrangler/state` を付けてください。付けないと `apps/<worker>/.wrangler/state` の別の（空の）DB を見ます。
+
+### 記事を公開して、公開 API で読む
+
+コレクション（記事の入れ物）とフィールドは、管理画面（http://localhost:5173/collections）で作れます。API キーと記事の画面はまだないので、管理 API を直接呼びます。上の 2 つのサーバーを動かしたまま、別のターミナルで順に実行してください。
+
+**1. コレクションを作る**（管理画面で作っても同じです。そのときは、下の `blogs` と `title` を作った名前に読み替えてください）
+
+```bash
+curl -X POST http://localhost:5173/api/collections \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"blogs","label":"ブログ","kind":"list","fields":[{"id":"title","label":"タイトル","type":"text","required":true}]}'
+```
+
+**2. API キーを発行する**
+
+```bash
+curl -X POST http://localhost:5173/api/api-keys \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"手元の確認用"}'
+```
+
+応答の `key`（`kiji_` で始まる文字列）が API キーです。**見られるのはこのときだけ**なので、控えておきます。応答の `id` は、失効させるときに使います。次の `kiji_...` を、応答の `key` に置き換えて実行します。
+
+```bash
+API_KEY='kiji_...'
+```
+
+**3. 記事を下書きとして作り、公開する**
+
+```bash
+curl -X POST http://localhost:5173/api/collections/blogs/contents \
+  -H 'Content-Type: application/json' \
+  -d '{"slug":"hello","data":{"title":"はじめての記事"}}'
+```
+
+次の `...` を、応答の `id` に置き換えて実行します。`version` には、直前の応答にあった `version`（作った直後は 1）を入れます。
+
+```bash
+CONTENT_ID='...'
+curl -X POST "http://localhost:5173/api/collections/blogs/contents/$CONTENT_ID/publish" \
+  -H 'Content-Type: application/json' \
+  -d '{"version":1}'
+```
+
+**4. 公開 API で読む**
+
+一覧です。`offset`・`limit`・`orders` を付けられます（既定は、公開日時の新しい順に 10 件）。
+
+```bash
+curl -H "Authorization: Bearer $API_KEY" 'http://localhost:8787/v1/blogs?limit=5'
+```
+
+1 件は、スラッグで引きます。
+
+```bash
+curl -H "Authorization: Bearer $API_KEY" http://localhost:8787/v1/blogs/hello
+```
+
+うまくいかないとき:
+
+| 応答 | 確かめること |
+|---|---|
+| 公開 API が 401 | `Authorization` ヘッダーと、キーが失効していないか |
+| 公開 API が 404 | コレクションの名前とスラッグ、記事を公開したか（下書きは「ない」扱いになる） |
+| 公開 API が 400 | 対応していないクエリや、範囲の外の値を付けていないか（`details.issues` に項目名が入る） |
+| 管理 API が 401 | `apps/admin-worker/.dev.vars` があるか（作ったら `pnpm dev:admin` を起動し直す） |
+| 500 | `pnpm db:migrate:local` を実行したか |
+
+**5. 後片付け**: キーは失効させられます。失効すると、すぐに公開 API で使えなくなります。
+
+```bash
+curl -X DELETE http://localhost:5173/api/api-keys/<キーの id>
+```
 
 ## スクリプト
 
