@@ -24,7 +24,10 @@ async function openDialog(canvasElement: HTMLElement) {
   await userEvent.click(
     within(canvasElement).getByRole("button", { name: "コレクションを作成" }),
   );
-  return within(await screen.findByRole("dialog"));
+  const dialog = await screen.findByRole("dialog");
+  // 開く動きは透明から始まる。描画が遅れると透明のまま操作が進むので、見えるまで待ってから始める
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
 }
 
 type Dialog = Awaited<ReturnType<typeof openDialog>>;
@@ -156,7 +159,10 @@ export const Submitting: Story = {
 
     await expect(dialog.getByRole("button", { name: "作成" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
-    await expect(screen.getByRole("dialog")).toBeVisible();
+    // 閉じる動きの途中でもまだ見えているので、見えるかだけでなく、閉じ始めていないこと（data-open）も確かめる
+    const popup = screen.getByRole("dialog");
+    await expect(popup).toHaveAttribute("data-open");
+    await expect(popup).toBeVisible();
 
     finish();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

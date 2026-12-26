@@ -34,7 +34,10 @@ type Story = StoryObj<typeof meta>;
 
 /** ダイアログはストーリーの外（body の直下）に出るので、画面全体から探す */
 async function findDialog() {
-  return within(await screen.findByRole("dialog"));
+  const dialog = await screen.findByRole("dialog");
+  // 開く動きは透明から始まる。描画が遅れると透明のまま操作が進むので、見えるまで待ってから始める
+  await waitFor(() => expect(dialog).toBeVisible());
+  return within(dialog);
 }
 
 async function retype(input: HTMLElement, value: string) {
