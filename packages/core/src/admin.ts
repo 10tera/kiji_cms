@@ -7,6 +7,7 @@ export type {
   CollectionRepository,
   ContentRepository,
   EditorRepository,
+  MediaRepository,
   Repositories,
   SettingsRepository,
 } from "./domain/repositories";

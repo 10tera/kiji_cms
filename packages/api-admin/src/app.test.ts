@@ -42,6 +42,13 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
         update: unused("contents.update"),
         delete: unused("contents.delete"),
       },
+      media: {
+        list: unused("media.list"),
+        findById: unused("media.findById"),
+        listUsages: unused("media.listUsages"),
+        insert: unused("media.insert"),
+        delete: unused("media.delete"),
+      },
       settings: { getDefaultLocale: unused("settings.getDefaultLocale") },
     },
     storage: {

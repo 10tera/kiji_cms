@@ -5,6 +5,7 @@ import { createCollectionRepository } from "./collection-repository";
 import { createContentRepository } from "./content-repository";
 import type { Database } from "./database";
 import { createEditorRepository } from "./editor-repository";
+import { createMediaRepository } from "./media-repository";
 import { createPublicApiKeyRepository } from "./public-api-key-repository";
 import { createPublicContentRepository } from "./public-content-repository";
 import { createSettingsRepository } from "./settings-repository";
@@ -20,6 +21,7 @@ export function createRepositories(database: Database): Repositories {
     editors: createEditorRepository(database),
     collections: createCollectionRepository(database),
     contents: createContentRepository(database),
+    media: createMediaRepository(database),
     settings: createSettingsRepository(database),
   };
 }
