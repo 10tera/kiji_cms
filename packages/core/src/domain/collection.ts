@@ -31,6 +31,8 @@ export interface CollectionChanges {
   readonly label: string;
   readonly fields: readonly Field[];
   readonly retiredFieldIds: readonly string[];
+  /** この更新でフィールドを消すか。消すなら、今の定義にないフィールドの画像の使用箇所を一緒に消す（ADR 0026） */
+  readonly deletesFields: boolean;
   readonly updatedAt: Temporal.Instant;
 }
 
@@ -99,14 +101,11 @@ export function findRetiredFieldIds(
   );
 }
 
-/** フィールド定義を `next` に置き換えたあとの、消したフィールドの ID の一覧。今回消えたものを最後に足す */
-export function retireFieldIds(
-  { fields, retiredFieldIds }: Pick<Collection, "fields" | "retiredFieldIds">,
+/** フィールド定義を `next` に置き換えると消えるフィールドの ID */
+export function findDeletedFieldIds(
+  current: readonly Field[],
   next: readonly Field[],
 ): string[] {
   const nextIds = new Set(next.map(({ id }) => id));
-  return [
-    ...retiredFieldIds,
-    ...fields.map(({ id }) => id).filter((id) => !nextIds.has(id)),
-  ];
+  return current.map(({ id }) => id).filter((id) => !nextIds.has(id));
 }

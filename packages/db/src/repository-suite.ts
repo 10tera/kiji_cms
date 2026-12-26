@@ -43,13 +43,21 @@ const titleField: Field = {
   maxLength: 100,
 };
 
+const imageField = (id: string): Field => ({
+  id,
+  label: "画像",
+  required: false,
+  description: "",
+  type: "image",
+});
+
 function collection(overrides: Partial<Collection> = {}): Collection {
   return {
     id: "0194a000-0000-7000-8000-0000000000c1",
     name: "blogs",
     label: "ブログ",
     kind: "list",
-    fields: [titleField],
+    fields: [titleField, imageField("cover"), imageField("icon")],
     retiredFieldIds: [],
     version: 1,
     createdAt: T1,
@@ -65,7 +73,7 @@ function otherCollection(): Collection {
     name: "news",
     label: "お知らせ",
     kind: "object",
-    fields: [],
+    fields: [imageField("cover")],
     createdAt: T2,
     updatedAt: T2,
   });
@@ -176,7 +184,25 @@ export function describeRepositories(
       );
     const usages = () =>
       opened.query(
-        "SELECT content_id, media_id FROM media_usages ORDER BY media_id",
+        "SELECT content_id, field_id, media_id FROM media_usages ORDER BY content_id, field_id, media_id",
+      );
+    /** フィールド定義を置き換える。`deletedFieldIds` は、置き換えで消えるフィールド */
+    const setFields = (
+      fields: Field[],
+      deletedFieldIds: string[] = [],
+      readVersion = 1,
+    ) =>
+      opened.repositories.collections.update(
+        collection().id,
+        {
+          name: "blogs",
+          label: "ブログ",
+          fields,
+          retiredFieldIds: deletedFieldIds,
+          deletesFields: deletedFieldIds.length > 0,
+          updatedAt: T2,
+        },
+        readVersion,
       );
     const countContents = () =>
       opened.query("SELECT id FROM contents").then((rows) => rows.length);
@@ -364,12 +390,14 @@ export function describeRepositories(
             { ...titleField, id: "body", type: "textarea" as const },
           ],
           retiredFieldIds: ["summary"],
+          deletesFields: false,
           updatedAt: T2,
         };
 
         const result = await collections.update(collection().id, changes, 1);
 
-        const expected = collection({ ...changes, version: 2 });
+        const { deletesFields: _, ...saved } = changes;
+        const expected = collection({ ...saved, version: 2 });
         expect(result).toEqual({ ok: true, value: expected });
         expect(await collections.findByName("posts")).toEqual(expected);
         expect(await collections.findByName("blogs")).toBeNull();
@@ -383,6 +411,7 @@ export function describeRepositories(
           label: "1 人目",
           fields: [],
           retiredFieldIds: [],
+          deletesFields: false,
           updatedAt: T2,
         };
         await collections.update(collection().id, changes, 1);
@@ -415,6 +444,7 @@ export function describeRepositories(
             label: "ブログ",
             fields: [],
             retiredFieldIds: [],
+            deletesFields: false,
             updatedAt: T2,
           },
           1,
@@ -436,6 +466,7 @@ export function describeRepositories(
             label: "ブログ",
             fields: [],
             retiredFieldIds: [],
+            deletesFields: false,
             updatedAt: T2,
           },
           1,
@@ -538,21 +569,23 @@ export function describeRepositories(
           expect(await countContents()).toBe(1);
         });
 
-        it("中身の画像を使用箇所として、重なりなく記録する", async () => {
+        it("中身の画像を、フィールドごとに使用箇所として記録する", async () => {
           await addMedia(1, 2, 3);
           await opened.repositories.contents.insert(
             newContent(1, {
               draft: {
                 cover: { mediaId: mediaId(2), alt: "表紙" },
                 icon: { mediaId: mediaId(1), alt: "" },
-                again: { mediaId: mediaId(2), alt: "" },
+                // 今の定義にないフィールドの値は記録しない（ADR 0026）
+                old: { mediaId: mediaId(3), alt: "" },
               },
             }),
           );
 
+          const contentId = newContent().id;
           expect(await usages()).toEqual([
-            { content_id: newContent().id, media_id: mediaId(1) },
-            { content_id: newContent().id, media_id: mediaId(2) },
+            { content_id: contentId, field_id: "cover", media_id: mediaId(2) },
+            { content_id: contentId, field_id: "icon", media_id: mediaId(1) },
           ]);
         });
 
@@ -560,6 +593,7 @@ export function describeRepositories(
         it("画像が 100 枚あっても作れる", async () => {
           const numbers = Array.from({ length: 100 }, (_, index) => index + 1);
           await addMedia(...numbers);
+          await setFields(numbers.map((n) => imageField(`f${n}`)));
           const draft = Object.fromEntries(
             numbers.map((n) => [`f${n}`, { mediaId: mediaId(n), alt: "" }]),
           );
@@ -707,7 +741,7 @@ export function describeRepositories(
         const { id, collectionId } = newContent();
         const usedMedia = () =>
           opened.query(
-            `SELECT media_id FROM media_usages WHERE content_id = '${id}' ORDER BY media_id`,
+            `SELECT DISTINCT media_id FROM media_usages WHERE content_id = '${id}' ORDER BY media_id`,
           );
 
         it("大きさの上限の中身を、下書きと公開中の両方に入れられる", async () => {
@@ -789,7 +823,7 @@ export function describeRepositories(
             "ja",
             contentChanges({
               draft: cover(2),
-              // 画像 2 は下書きと重なり、画像 3 は公開中の中身だけが使う
+              // 画像 2 は下書きと別のフィールドで、画像 3 は公開中の中身だけが使う
               published: { ...cover(3), icon: cover(2).cover },
               publishedAt: T2,
               revisedAt: T2,
@@ -804,8 +838,26 @@ export function describeRepositories(
           // ほかのコンテンツの使用箇所は変わらない
           expect(await usages()).toContainEqual({
             content_id: newContent(2).id,
+            field_id: "cover",
             media_id: mediaId(1),
           });
+        });
+
+        it("下書きと公開中の同じフィールドで同じ画像を使っていても、保存できて 1 組になる", async () => {
+          const { contents } = opened.repositories;
+          await addMedia(1);
+          await contents.insert(newContent(1, { draft: cover(1) }));
+
+          const changes = contentChanges({
+            draft: cover(1),
+            published: cover(1),
+            publishedAt: T2,
+            revisedAt: T2,
+          });
+          expect(await contents.update(id, "ja", changes, 1)).toMatchObject({
+            ok: true,
+          });
+          expect(await usages()).toHaveLength(1);
         });
 
         it("ほかのロケールが使っている画像は、使用箇所に残る", async () => {
@@ -892,6 +944,7 @@ export function describeRepositories(
           const { contents } = opened.repositories;
           const numbers = Array.from({ length: 100 }, (_, index) => index + 1);
           await addMedia(...numbers);
+          await setFields(numbers.map((n) => imageField(`f${n}`)));
           await contents.insert(newContent());
 
           const result = await contents.update(
@@ -901,7 +954,7 @@ export function describeRepositories(
               draft: Object.fromEntries(
                 numbers.map((n) => [`f${n}`, cover(n).cover]),
               ),
-              published: cover(101),
+              published: { f1: cover(101).cover },
               publishedAt: T2,
               revisedAt: T2,
             }),
@@ -913,6 +966,35 @@ export function describeRepositories(
             error: {
               code: "media_not_found",
               details: { mediaIds: [mediaId(101)] },
+            },
+          });
+        });
+
+        it("消したフィールドの画像が削除されたあとも保存でき、ない画像として返すのは今あるフィールドの分だけ", async () => {
+          const { contents, media } = opened.repositories;
+          await addMedia(1);
+          await contents.insert(newContent(1, { draft: cover(1) }));
+          await setFields([titleField, imageField("icon")], ["cover"]);
+          expect(await media.delete(mediaId(1))).toMatchObject({ ok: true });
+          // 公開中の中身には、消したフィールドの値が残っていることがある
+          const stale = { published: cover(1), publishedAt: T2, revisedAt: T2 };
+
+          expect(
+            await contents.update(id, "ja", contentChanges(stale), 1),
+          ).toMatchObject({ ok: true });
+          expect(await usages()).toEqual([]);
+          expect(
+            await contents.update(
+              id,
+              "ja",
+              contentChanges({ ...stale, draft: { icon: cover(2).cover } }),
+              2,
+            ),
+          ).toEqual({
+            ok: false,
+            error: {
+              code: "media_not_found",
+              details: { mediaIds: [mediaId(2)] },
             },
           });
         });
@@ -1000,6 +1082,91 @@ export function describeRepositories(
         expect((await media.list({ limit: 10, offset: 0 })).media).toEqual([
           mediaItem(2),
         ]);
+      });
+
+      it("フィールドを消すと、その画像だけが使われていない扱いになる。記事の中身と、ほかのフィールド・コレクションの使用箇所は変わらない", async () => {
+        const { collections, contents, media } = opened.repositories;
+        await collections.insert(collection());
+        await collections.insert(otherCollection());
+        for (const n of [1, 2, 3]) {
+          await media.insert(mediaItem(n));
+        }
+        const draft = { ...cover(1), icon: cover(2).cover };
+        await contents.insert(newContent(1, { draft }));
+        await contents.insert(
+          newContent(2, {
+            collectionId: otherCollection().id,
+            draft: cover(3),
+          }),
+        );
+
+        expect(
+          await setFields([titleField, imageField("icon")], ["cover"]),
+        ).toMatchObject({ ok: true, value: { version: 2 } });
+
+        expect(await usages()).toEqual([
+          {
+            content_id: newContent(1).id,
+            field_id: "icon",
+            media_id: mediaId(2),
+          },
+          {
+            content_id: newContent(2).id,
+            field_id: "cover",
+            media_id: mediaId(3),
+          },
+        ]);
+        expect(
+          await contents.findById(collection().id, newContent(1).id, "ja"),
+        ).toMatchObject({ draft, version: 1 });
+        expect(await media.delete(mediaId(1))).toMatchObject({ ok: true });
+        expect(await media.delete(mediaId(2))).toMatchObject({
+          error: { code: "media_in_use" },
+        });
+      });
+
+      it("前から残っている、今の定義にないフィールドの使用箇所も、フィールドを消すときに消す", async () => {
+        const { collections, contents, media } = opened.repositories;
+        await collections.insert(collection());
+        await media.insert(mediaItem(1));
+        await contents.insert(newContent(1));
+        await opened.query(
+          `INSERT INTO media_usages (content_id, field_id, media_id) VALUES ('${newContent(1).id}', 'old', '${mediaId(1)}')`,
+        );
+
+        await setFields([titleField, imageField("cover")], ["icon"]);
+
+        expect(await usages()).toEqual([]);
+      });
+
+      it("フィールドを消す更新が版の食い違いで失敗したら、使用箇所も変えない", async () => {
+        const { collections, contents, media } = opened.repositories;
+        await collections.insert(collection());
+        await media.insert(mediaItem(1));
+        await contents.insert(newContent(1, { draft: cover(1) }));
+        await setFields([...collection().fields]);
+
+        expect(await setFields([titleField], ["cover", "icon"], 1)).toEqual({
+          ok: false,
+          error: { code: "version_conflict" },
+        });
+        expect(await media.listUsages(mediaId(1))).toMatchObject({
+          usageCount: 1,
+        });
+      });
+
+      it("1 件の記事が複数のフィールドで使っていても、1 件と数える", async () => {
+        const { collections, contents, media } = opened.repositories;
+        await collections.insert(collection());
+        await media.insert(mediaItem(1));
+        await contents.insert(
+          newContent(1, { draft: { ...cover(1), icon: cover(1).cover } }),
+        );
+
+        expect(await usages()).toHaveLength(2);
+        const listed = await media.listUsages(mediaId(1));
+        expect(listed.usages).toHaveLength(1);
+        expect(listed.usageCount).toBe(1);
       });
 
       it("使用箇所は 100 件までを返し、総件数は全部を数える", async () => {
@@ -1167,6 +1334,24 @@ export function describeRepositories(
             [mediaId(2), { key: "k2.webp", width: 1, height: 1 }],
           ]),
         });
+      });
+
+      // フィールドの定義を読んでから記事を読むまでの間に、フィールドが消されたときのため（ADR 0026）
+      it("フィールドが消されて使用箇所がなくなっても、中身にある画像の情報を返す", async () => {
+        await opened.repositories.contents.update(
+          newContent(1).id,
+          "ja",
+          contentChanges({
+            published: cover(2),
+            publishedAt: T1,
+            revisedAt: T1,
+          }),
+          1,
+        );
+        await setFields([titleField, imageField("icon")], ["cover"]);
+
+        expect(await usages()).toEqual([]);
+        expect((await findPublished())?.images.has(mediaId(2))).toBe(true);
       });
 
       it("公開していないもの・ほかのコレクション・中身のないロケール・ないスラッグは null", async () => {

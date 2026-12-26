@@ -436,6 +436,26 @@ describe("/api/media", () => {
     expect(await fileExists(key)).toBe(true);
   });
 
+  it("画像のフィールドを消すと、記事に値が残っていても画像を消せる", async () => {
+    const { id } = await addMedia(1);
+    await useMedia(id);
+    const { collections } = testClient(opened.app).api;
+    const param = { collection: "blogs" };
+    const before = await collections[":collection"].$get({ param });
+    if (!before.ok) throw new Error(`取得に失敗: ${before.status}`);
+    const { id: collectionId, version } = await before.json();
+
+    const updated = await collections[":collection"].$patch({
+      param,
+      json: { id: collectionId, version, fields: [] },
+    });
+
+    expect(await updated.json()).toMatchObject({ retiredFieldIds: ["cover"] });
+    const media = await routes()[":id"].$get({ param: { id } });
+    expect(await media.json()).toMatchObject({ usages: [], usageCount: 0 });
+    expect((await routes()[":id"].$delete({ param: { id } })).status).toBe(204);
+  });
+
   it("ないメディアの取得と削除は 404 にする", async () => {
     const param = { id: "missing" };
 

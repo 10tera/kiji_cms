@@ -235,7 +235,7 @@ export const storedContentDataSchema: v.GenericSchema<unknown, ContentData> =
     "Stored content data is malformed.",
   );
 
-/** 中身が使っている画像のメディアの ID を、重なりなく集める（`media_usages` に記録する。ADR 0014） */
+/** 中身が使っている画像のメディアの ID を、重なりなく集める（メディア一覧にない画像を調べるときに使う） */
 export function collectMediaIds(
   ...contents: readonly (ContentData | null)[]
 ): string[] {

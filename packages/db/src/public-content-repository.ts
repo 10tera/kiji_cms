@@ -11,11 +11,12 @@ import {
   isNotNull,
   isNull,
   type SQL,
+  sql,
   type SQLWrapper,
 } from "drizzle-orm";
 import { contentOrder } from "./content-order";
 import type { Database } from "./database";
-import { contentLocales, contents, media, mediaUsages } from "./schema";
+import { contentLocales, contents, media } from "./schema";
 import { parseStoredContentData } from "./stored-content-data";
 
 const columns = {
@@ -43,7 +44,7 @@ export function createPublicContentRepository(
       );
       const [rows, images] = await database.batch([
         selectContents(where),
-        selectImages(selectIds(where)),
+        selectImages(selectIds(where), locale),
       ]);
       return toPublishedContents(rows, images)[0] ?? null;
     },
@@ -60,6 +61,7 @@ export function createPublicContentRepository(
             .orderBy(...contentOrder(order))
             .limit(limit)
             .offset(offset),
+          locale,
         ),
         db
           .select({ value: count() })
@@ -91,10 +93,12 @@ export function createPublicContentRepository(
   }
 
   /**
-   * `contentIds` の記事が使っている画像。記事と別々に読むと、間に差し替えと画像の削除が入ったときに画像が見つからなくなるので、
-   * 記事と同じ batch で読む。使用箇所には下書きやほかのロケールの画像も入っていて、どれを出すかは公開中の中身で決まる
+   * `contentIds` の記事が、公開中の中身で使っている画像。記事と別々に読むと、間に差し替えと画像の削除が入ったときに
+   * 画像が見つからなくなるので、記事と同じ batch で読む。使用箇所（`media_usages`）は、フィールドを消すと一緒に消える。
+   * フィールドの定義を先に読んだリクエストで画像が見つからなくならないように、中身の JSON から引く（ADR 0026）
    */
-  function selectImages(contentIds: SQLWrapper) {
+  function selectImages(contentIds: SQLWrapper, locale: string) {
+    const { contentId, locale: ownLocale, publishedData } = contentLocales;
     return db
       .select({
         id: media.id,
@@ -106,10 +110,7 @@ export function createPublicContentRepository(
       .where(
         inArray(
           media.id,
-          db
-            .select({ id: mediaUsages.mediaId })
-            .from(mediaUsages)
-            .where(inArray(mediaUsages.contentId, contentIds)),
+          sql`(SELECT json_extract(field.value, '$.mediaId') FROM ${contentLocales}, json_each(${publishedData}) AS field WHERE ${inArray(contentId, contentIds)} AND ${ownLocale} = ${locale} AND field.type = 'object')`,
         ),
       );
   }
