@@ -58,7 +58,7 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0025](0025-editor-registration.md) | 編集者の登録と、認証の結果と編集者の型の分け方 | 承認 |
 | [0026](0026-media-usage-fields.md) | 画像の使用箇所を、今あるフィールドの分だけ数える（`media_usages` の `field_id`） | 承認 |
 | [0027](0027-optional-boolean-default.md) | 真偽値の既定値は、必須のフィールドだけが持つ（0011 の論点 3 の一部を置き換え） | 承認 |
-| [0028](0028-admin-media-url.md) | 管理画面で画像を表示する URL | 提案 |
+| [0028](0028-admin-media-url.md) | 管理画面で画像を表示する URL | 承認 |
 | [0029](0029-content-list-table.md) | コンテンツの一覧の表に TanStack Table を使うか | 提案 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。
