@@ -1,10 +1,14 @@
 import { slugSchema } from "@kiji/core";
 import { useStore } from "@tanstack/react-form";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
-import { ApiError, NetworkError } from "@/shared/lib/api-error";
+import {
+  ApiError,
+  isUnauthenticated,
+  NetworkError,
+} from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
 import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
@@ -16,6 +20,7 @@ import {
   editingData,
   fieldHint,
   findProblems,
+  hasChanges,
   isEditable,
   selectOptions,
   toContentData,
@@ -24,7 +29,16 @@ import {
 import { messages } from "./messages";
 import type { SaveContentInput, SaveContentResult } from "./save-content";
 
+/** 画面を離れてよいかを、使う側（ルート）が調べるためのもの */
+export interface ContentEditorHandle {
+  /** 保存していない変更があるか。送っている途中のものも、まだ保存していないとみなす */
+  hasUnsavedChanges: () => boolean;
+  /** 保存か公開を送っている途中か */
+  isSending: () => boolean;
+}
+
 interface SaveProps {
+  ref?: React.Ref<ContentEditorHandle>;
   /** 保存か公開をする。失敗したら例外を投げる */
   onSave: (input: SaveContentInput) => Promise<SaveContentResult>;
   /** 新しく作り終えたとき。使う側は、作ったものの編集の画面に移る */
@@ -87,6 +101,7 @@ function ContentForm({
   content,
   onSave,
   onCreated,
+  ref,
 }: SaveProps & {
   collection: CollectionDetail;
   content: ContentDetail | undefined;
@@ -113,6 +128,8 @@ function ContentForm({
   /** 途中まで打った日付の欄の名前。値は空なので、欄の値からは分からない */
   const incompleteRef = useRef<string[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
+  /** 最後に保存した欄の値（まだ保存していなければ初期値） */
+  const savedValuesRef = useRef(initialValues);
   const { fields } = collection;
 
   const form = useAppForm({
@@ -184,6 +201,7 @@ function ContentForm({
         );
       }
       setBase(result.saved);
+      savedValuesRef.current = value;
       // 送っている間にほかの画面へ移っていたら、引き戻さない（移った先で入力中のものが消える）
       if (!base && mountedRef.current) {
         onCreated?.(result.saved.id);
@@ -191,14 +209,30 @@ function ContentForm({
     },
   });
 
+  const findIncompleteDates = () =>
+    [...(formRef.current?.elements ?? [])]
+      .filter((element) => element instanceof HTMLInputElement)
+      .filter(({ validity }) => validity.badInput)
+      .map(({ name }) => name);
+
+  useImperativeHandle(ref, () => ({
+    isSending: () => form.state.isSubmitting,
+    hasUnsavedChanges: () => {
+      const { slug, fields: values } = form.state.values;
+      const saved = savedValuesRef.current;
+      return (
+        slug !== saved.slug ||
+        hasChanges(values, saved.fields) ||
+        findIncompleteDates().length > 0
+      );
+    },
+  }));
+
   const isSubmitting = useStore(form.store, (state) => state.isSubmitting);
 
   const submit = (action: SaveContentInput["action"]) => {
     actionRef.current = action;
-    incompleteRef.current = [...(formRef.current?.elements ?? [])]
-      .filter((element) => element instanceof HTMLInputElement)
-      .filter(({ validity }) => validity.badInput)
-      .map(({ name }) => name);
+    incompleteRef.current = findIncompleteDates();
     // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
     setSubmitError(undefined);
     // 公開で見つかった欄の誤りも消す。残っていると、下書きの保存まで止められる
@@ -345,6 +379,9 @@ function ContentForm({
 
 function saveErrorMessage(error: unknown, creating: boolean): string {
   const text = messagesFor(messages);
+  if (isUnauthenticated(error)) {
+    return text.loginExpired;
+  }
   if (creating && error instanceof NetworkError) {
     return text.createUnconfirmed;
   }

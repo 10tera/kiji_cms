@@ -1,5 +1,5 @@
 // 管理 API のエラーの応答（ADR 0015 の論点 5。{ error: { code, message, details } }）を、管理画面の中で扱う形。
-// 管理 API のクライアント（shared/infrastructure/admin-api.ts）は、応答が成功でなければこの ApiError を投げる。QueryClient の共通の処理（401 で読み込み直す）と、
+// 管理 API のクライアント（shared/infrastructure/admin-api.ts）は、応答が成功でなければこの ApiError を投げる。QueryClient の共通の処理（401 で読み込み直す。記事の保存は除く。ADR 0030）と、
 // 画面の文言への変換（error-message.ts）は、この型だけを見る
 
 export class ApiError extends Error {

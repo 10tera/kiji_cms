@@ -11,7 +11,7 @@ export type AdminApiClient = ReturnType<typeof hc<AdminApp>>;
  * 管理 API のクライアントを作る。呼んだ結果は次のどれかになる。成功しなかった応答を例外にするのはここだけにして、
  * API を呼ぶ関数（data/）ごとに確かめ忘れないようにする
  * - 成功した応答（2xx）: そのまま返す。`res.json()` に AdminApp から引いた型が付く
- * - 成功しなかった応答: `ApiError` を投げる（401 なら QueryClient の共通の処理がページを読み込み直す）
+ * - 成功しなかった応答: `ApiError` を投げる（401 なら QueryClient の共通の処理がページを読み込み直す。記事の保存は除く。ADR 0030）
  * - 管理 API に届かなかった: `NetworkError` を投げる
  *
  * `fetchImpl` はテストで差し替えるためのもの

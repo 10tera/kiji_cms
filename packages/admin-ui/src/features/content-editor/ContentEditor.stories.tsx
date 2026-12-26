@@ -623,3 +623,22 @@ export const CreateUnconfirmed: Story = {
     await expect(title).toHaveValue("題名");
   },
 };
+
+// ログインが切れていても、入力を残して案内し、そのまま保存し直せる（ADR 0030）
+export const LoginExpired: Story = {
+  play: async ({ canvasElement, args }) => {
+    mocked(args.onSave).mockRejectedValueOnce(
+      new ApiError(401, "unauthenticated", "x"),
+    );
+    const { canvas, body, saveDraft } = getForm(canvasElement);
+    await userEvent.type(body, "本文です");
+    await userEvent.click(saveDraft);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "別のタブで管理画面を開いてログインし直してから、もう一度保存してください。",
+    );
+    await expect(body).toHaveValue("本文です");
+    await userEvent.click(saveDraft);
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    await expect(args.onSave).toHaveBeenCalledTimes(2);
+  },
+};

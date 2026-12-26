@@ -2,6 +2,15 @@ import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { reloadForLoginInBrowser } from "@/shared/infrastructure/reload-for-login";
 import { ApiError, isUnauthenticated } from "@/shared/lib/api-error";
 
+declare module "@tanstack/react-query" {
+  interface Register {
+    mutationMeta: {
+      /** 401 でもページを読み込み直さない。呼ぶ側が、ログインし直すよう案内する（ADR 0030） */
+      keepPageOnUnauthenticated?: boolean;
+    };
+  }
+}
+
 interface QueryClientOptions {
   /** 管理 API から 401 を受けたときの処理。既定では、ページを読み込み直して Access のログインに戻す */
   onUnauthenticated?: () => void;
@@ -10,7 +19,8 @@ interface QueryClientOptions {
 export function createQueryClient({
   onUnauthenticated = reloadForLoginInBrowser,
 }: QueryClientOptions = {}) {
-  // 401 は Access のセッションが切れたということなので、どの取得・保存で受けても同じに扱う（ADR 0015 の論点 5）
+  // 401 は Access のセッションが切れたということなので、どの取得・保存で受けても同じに扱う（ADR 0015 の論点 5）。
+  // 入力の多い画面の保存だけは、meta で外せる（ADR 0030）
   const handleError = (error: unknown) => {
     if (isUnauthenticated(error)) {
       onUnauthenticated();
@@ -18,7 +28,13 @@ export function createQueryClient({
   };
   return new QueryClient({
     queryCache: new QueryCache({ onError: handleError }),
-    mutationCache: new MutationCache({ onError: handleError }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _onMutateResult, { meta }) => {
+        if (!meta?.keepPageOnUnauthenticated) {
+          handleError(error);
+        }
+      },
+    }),
     defaultOptions: {
       queries: {
         // 管理画面は編集中の画面に戻るたびに取り直すと、入力中のフォームの初期値が変わってしまうので、
