@@ -23,6 +23,13 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
         insertIfAbsent: unused("editors.insertIfAbsent"),
         updateEmail: unused("editors.updateEmail"),
       },
+      collections: {
+        list: unused("collections.list"),
+        findByName: unused("collections.findByName"),
+        insert: unused("collections.insert"),
+        update: unused("collections.update"),
+        delete: unused("collections.delete"),
+      },
     },
     storage: {
       put: unused("storage.put"),

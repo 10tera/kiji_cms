@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@kiji/core": "workspace:*",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "valibot": "catalog:"
   },
   "devDependencies": {
     "@libsql/client": "catalog:",

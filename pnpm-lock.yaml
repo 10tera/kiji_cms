@@ -410,6 +410,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261217.1)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)
+      valibot:
+        specifier: 'catalog:'
+        version: 1.6.0(typescript@6.0.3)
     devDependencies:
       '@libsql/client':
         specifier: 'catalog:'

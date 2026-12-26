@@ -1,5 +1,5 @@
 // テーブルの定義（ADR 0014）。カラム名は snake_case、日時は ISO 8601 の文字列（ミリ秒 3 桁・末尾 Z）で持つ。
-import { editorRoles } from "@kiji/core";
+import { collectionKinds, editorRoles } from "@kiji/core";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -10,9 +10,6 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-
-/** コレクションの形式（ADR 0010）。作ったあとは変えられない（ADR 0011） */
-export const collectionKinds = ["list", "object"] as const;
 
 /**
  * コレクション 1 つ。フィールド定義は JSON で持ち、スキーマを変えても DB のマイグレーションを要しない。

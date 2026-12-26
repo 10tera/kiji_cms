@@ -9,6 +9,12 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
+export type {
+  Collection,
+  CollectionChanges,
+  CollectionKind,
+} from "./domain/collection";
+export { collectionKinds } from "./domain/collection";
 export {
   collectionNameSchema,
   reservedCollectionNames,

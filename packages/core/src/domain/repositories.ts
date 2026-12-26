@@ -1,4 +1,6 @@
+import type { Collection, CollectionChanges } from "./collection";
 import type { Editor } from "./editor";
+import type { Result, ServiceError } from "./result";
 
 /**
  * 管理用のリポジトリの束（ADR 0013）。サービスは DB に直接触れず、ここにあるリポジトリを通して読み書きする。
@@ -9,6 +11,37 @@ import type { Editor } from "./editor";
  */
 export interface Repositories {
   editors: EditorRepository;
+  collections: CollectionRepository;
+}
+
+/** コレクションのリポジトリ（ADR 0011・0013・0014） */
+export interface CollectionRepository {
+  /** すべてのコレクションを、作った順に返す */
+  list(): Promise<Collection[]>;
+  /** URL に使う名前で引く。いなければ null */
+  findByName(name: string): Promise<Collection | null>;
+  /** 作る。版は 1 から始める（ADR 0014）。同じ名前のコレクションがあれば `name_taken` を返す */
+  insert(
+    collection: Omit<Collection, "version">,
+  ): Promise<Result<void, ServiceError<"name_taken">>>;
+  /**
+   * 名前・表示名・フィールド定義を変える。版は `readVersion` + 1 にする。
+   * - 読んだあとで、ほかの人が先に更新していれば `version_conflict`
+   * - 変えた名前がほかのコレクションと重なれば `name_taken`
+   * - 読んだあとで消されていれば `not_found`
+   */
+  update(
+    id: string,
+    changes: CollectionChanges,
+    readVersion: number,
+  ): Promise<
+    Result<
+      Collection,
+      ServiceError<"version_conflict" | "name_taken" | "not_found">
+    >
+  >;
+  /** 中身（コンテンツ）ごと消す（ADR 0011）。なければ何もしない */
+  delete(id: string): Promise<void>;
 }
 
 /** 編集者のリポジトリ（ADR 0025） */

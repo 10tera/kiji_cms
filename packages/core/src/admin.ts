@@ -2,7 +2,11 @@
 // 管理用のサービスと、それに渡すアダプタ・リポジトリの束を置く。サービスは機能を作るときにここへ足していく。
 // ドメインのモデルとルールは `@kiji/core` から使う。
 export type { Adapters } from "./domain/adapters";
-export type { EditorRepository, Repositories } from "./domain/repositories";
+export type {
+  CollectionRepository,
+  EditorRepository,
+  Repositories,
+} from "./domain/repositories";
 export type { Me } from "./application/get-me";
 export { getMe } from "./application/get-me";
 export { resolveEditor } from "./application/resolve-editor";

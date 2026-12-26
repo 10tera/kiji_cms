@@ -8,6 +8,13 @@ import worker from "./index";
 // D1・R2 はこのテストでは呼ばれないので、中身のない偽物を渡す。認証を通ると管理 API が編集者を引く（ADR 0025）ので、
 // D1 のリポジトリの束だけはメモリ上の偽物に差し替える（D1 の実物での確認は index.workerd.test.ts で行う）。
 // workerd 上での確認（wrangler.jsonc の設定のままローカル用の Auth が効くか）は index.workerd.test.ts で行う
+// vi.mock はファイルの先頭に持ち上げられるので、モックの中で使う値は vi.hoisted で一緒に持ち上げる
+const { notCalled } = vi.hoisted(() => ({
+  notCalled: () => {
+    throw new Error("このテストでは使わない");
+  },
+}));
+
 vi.mock(import("@kiji/adapter-cloudflare"), async (importOriginal) => ({
   ...(await importOriginal()),
   createD1Repositories: (): Repositories => {
@@ -21,6 +28,14 @@ vi.mock(import("@kiji/adapter-cloudflare"), async (importOriginal) => ({
           }
         },
         updateEmail: async () => {},
+      },
+      // 認証の配線のテストでは呼ばれない
+      collections: {
+        list: notCalled,
+        findByName: notCalled,
+        insert: notCalled,
+        update: notCalled,
+        delete: notCalled,
       },
     };
   },
