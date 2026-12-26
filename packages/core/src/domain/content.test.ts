@@ -123,17 +123,23 @@ const isValid = (input: unknown) =>
   v.safeParse(newContentSchema, input).success;
 
 describe("newContentSchema", () => {
-  it("中身と、あればスラッグを受け付ける", () => {
-    expect(isValid({ data: {} })).toBe(true);
-    expect(isValid({ slug: "first", data: { title: 1 } })).toBe(true);
+  const collectionId = "0194a000-0000-7000-8000-0000000000c1";
+
+  it("コレクションの ID と中身と、あればスラッグを受け付ける", () => {
+    expect(isValid({ collectionId, data: {} })).toBe(true);
+    expect(isValid({ collectionId, slug: "first", data: { title: 1 } })).toBe(
+      true,
+    );
   });
 
   it.each([
-    ["中身がない", { slug: "first" }],
-    ["中身が配列", { data: [] }],
-    ["中身が null", { data: null }],
-    ["スラッグの形が違う", { slug: "First", data: {} }],
-    ["知らない項目がある", { data: {}, status: "published" }],
+    ["コレクションの ID がない", { data: {} }],
+    ["コレクションの ID が UUID でない", { collectionId: "blogs", data: {} }],
+    ["中身がない", { collectionId, slug: "first" }],
+    ["中身が配列", { collectionId, data: [] }],
+    ["中身が null", { collectionId, data: null }],
+    ["スラッグの形が違う", { collectionId, slug: "First", data: {} }],
+    ["知らない項目がある", { collectionId, data: {}, status: "published" }],
   ])("%s入力は受け付けない", (_label, input) => {
     expect(isValid(input)).toBe(false);
   });

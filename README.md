@@ -97,10 +97,13 @@ API_KEY='kiji_...'
 
 **3. 記事を下書きとして作り、公開する**
 
+作る先のコレクションの ID も送ります。手順 1 の応答の `id` です（管理画面で作ったときは、`curl http://localhost:5173/api/collections/blogs` の応答にあります）。次の `...` を置き換えて実行します。
+
 ```bash
+COLLECTION_ID='...'
 curl -X POST http://localhost:5173/api/collections/blogs/contents \
   -H 'Content-Type: application/json' \
-  -d '{"slug":"hello","data":{"title":"はじめての記事"}}'
+  -d '{"collectionId":"'"$COLLECTION_ID"'","slug":"hello","data":{"title":"はじめての記事"}}'
 ```
 
 次の `...` を、応答の `id` に置き換えて実行します。`version` には、直前の応答にあった `version`（作った直後は 1）を入れます。

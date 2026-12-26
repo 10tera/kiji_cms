@@ -48,9 +48,9 @@ export const newCollectionSchema = v.strictObject({
 /** コレクションを作るときの入力（検証を通ったもの） */
 export type NewCollection = v.InferOutput<typeof newCollectionSchema>;
 
-// 更新と削除の対象は URL の名前で引くが、名前は付け替えられるので、画面を開いている間に別のコレクションを指すことがある。
+// 更新と削除の対象と、コンテンツを作る先は URL の名前で引くが、名前は付け替えられるので、画面を開いている間に別のコレクションを指すことがある。
 // 版は 1 から始まり、別のコレクションと一致しうるので、見ていたコレクションの内部の ID も送らせて確かめる
-const targetIdSchema = v.pipe(v.string(), v.uuid());
+export const targetIdSchema = v.pipe(v.string(), v.uuid());
 
 /** コレクションを削除するときの入力の検証。`id` は見ていたコレクションの内部の ID */
 export const collectionDeletionSchema = v.strictObject({ id: targetIdSchema });

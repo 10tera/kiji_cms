@@ -99,8 +99,15 @@ describe("公開中のコンテンツの取得", () => {
     slug: string | undefined,
     data: Record<string, unknown>,
   ) {
+    const found =
+      await opened.adminRepositories.collections.findByName(collection);
+    if (!found) throw new Error(`コレクションがない: ${collection}`);
     return unwrap(
-      await createContent(admin(), editor, collection, { slug, data }),
+      await createContent(admin(), editor, collection, {
+        collectionId: found.id,
+        slug,
+        data,
+      }),
     );
   }
 

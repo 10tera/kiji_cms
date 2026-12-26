@@ -175,6 +175,41 @@ export function toPublicData(
   return { ...picked, ...Object.fromEntries(defaults) };
 }
 
+/**
+ * 1 回に保存できる中身の大きさの上限（保存する形の JSON の UTF-8 のバイト数。2026-12-26 に人間が決定）。
+ * D1 の 1 行は 2,000,000 バイトまでで、下書きと公開中の中身が同じ行に入るので、その半分より少し小さくする
+ */
+export const maxContentDataBytes = 900_000;
+
+/**
+ * 中身が、保存できる大きさに収まっているか。値がない項目は数えない。保存するときに省いた項目を null で埋めるので、
+ * 数えると、上限の近くで保存できた下書きを、そのまま公開できないことがある
+ */
+export function fitsContentDataLimit(
+  data: Readonly<Record<string, unknown>>,
+): boolean {
+  const present = Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== null),
+  );
+  return (
+    new TextEncoder().encode(JSON.stringify(present)).length <=
+    maxContentDataBytes
+  );
+}
+
+/** 一覧に出す中身。1 件ごとに全文を返すと応答が大きくなりすぎるので、長い文章の種類は項目ごと省く */
+export function omitLongText(
+  fields: readonly Field[],
+  data: ContentData,
+): ContentData {
+  const longTextIds = new Set(
+    fields.filter(({ type }) => type === "textarea").map(({ id }) => id),
+  );
+  return Object.fromEntries(
+    Object.entries(data).filter(([id]) => !longTextIds.has(id)),
+  );
+}
+
 const storedValueSchema = v.nullable(
   v.union([
     v.string(),

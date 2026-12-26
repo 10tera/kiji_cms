@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { targetIdSchema } from "./collection";
 import type { ContentData } from "./content-data";
 import { err, ok, type Result, type ServiceError } from "./result";
 import { slugSchema } from "./slug";
@@ -92,6 +93,8 @@ const versionSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
  * コンテンツを作るときの入力の検証。管理 API のリクエストと、管理画面で同じものを使う（ADR 0013）。
  */
 export const newContentSchema = v.strictObject({
+  /** 作る先として見ていたコレクションの内部の ID */
+  collectionId: targetIdSchema,
   /** 省くと自動で振る。オブジェクト形式では指定できない */
   slug: v.optional(slugSchema),
   data: sentDataSchema,

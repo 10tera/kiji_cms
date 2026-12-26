@@ -16,6 +16,8 @@ export const messages = defineMessages({
       "選んだ画像が見つかりませんでした。削除された可能性があります。画像を選び直してください。",
     contentExists:
       "このコレクションのコンテンツはすでに作られています。読み込み直してください。",
+    contentTooLarge:
+      "内容が大きすぎるため、保存できませんでした。文章を短くするか、いくつかに分けてください。",
     validationFailed: "入力に誤りがあります。各欄の表示を確かめてください。",
     schemaChangeRejected:
       "公開中のコンテンツと合わない変更のため、保存できませんでした。",

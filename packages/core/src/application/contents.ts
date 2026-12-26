@@ -19,6 +19,9 @@ import {
   type ContentStage,
   createContentDataSchema,
   fillInitialValues,
+  fitsContentDataLimit,
+  maxContentDataBytes,
+  omitLongText,
   pickFields,
 } from "../domain/content-data";
 import type { Editor } from "../domain/editor";
@@ -32,7 +35,7 @@ import { createUuidV7 } from "../domain/uuid-v7";
 // `collectionName` は URL に使う名前。コレクションがなければ、どの操作も `not_found` を返す。
 // 中身は既定のロケールのものだけを扱う（MVP。ADR 0018）
 
-/** コレクションの中の 1 ページ分と、総件数 */
+/** コレクションの中の 1 ページ分と、総件数。中身からは、長い文章（テキストエリア）の項目を省く */
 export async function listContents(
   { repositories }: { repositories: Repositories },
   editor: Editor,
@@ -55,7 +58,14 @@ export async function listContents(
     offset: (page - 1) * limit,
   });
   return ok({
-    contents: contents.map((content) => fitToFields(collection, content)),
+    contents: contents.map((content) => {
+      const { draft, published, ...rest } = fitToFields(collection, content);
+      return {
+        ...rest,
+        draft: draft && omitLongText(collection.fields, draft),
+        published: published && omitLongText(collection.fields, published),
+      };
+    }),
     totalCount,
   });
 }
@@ -84,7 +94,7 @@ export async function createContent(
   { repositories, clock }: { repositories: Repositories; clock: Clock },
   editor: Editor,
   collectionName: string,
-  { slug, data }: NewContentInput,
+  { collectionId, slug, data }: NewContentInput,
 ): Promise<
   Result<
     Content,
@@ -92,6 +102,7 @@ export async function createContent(
       | "forbidden"
       | "not_found"
       | "invalid_request"
+      | "content_too_large"
       | "validation_failed"
       | "slug_taken"
       | "content_exists"
@@ -103,7 +114,7 @@ export async function createContent(
     return err({ code: "forbidden" });
   }
   const collection = await repositories.collections.findByName(collectionName);
-  if (!collection) {
+  if (collection?.id !== collectionId) {
     return err({ code: "not_found" });
   }
   // オブジェクト形式は `/v1/:collection` で引き、スラッグを持たない（ADR 0010）。黙って捨てると、効いたと誤解させる
@@ -160,6 +171,7 @@ type SaveErrorCode =
   | "forbidden"
   | "not_found"
   | "version_conflict"
+  | "content_too_large"
   | "validation_failed"
   | "media_not_found";
 
@@ -343,14 +355,23 @@ async function writeChanges(
 }
 
 /**
- * 送られてきた中身を確かめる（必須などは `stage` が `publish` のときだけ）。定義にない項目は、黙って捨てると入力が消えたことに気づけないので拒否する
+ * 送られてきた中身の大きさと、フィールド定義に沿っているかを確かめる（必須などは `stage` が `publish` のときだけ）。定義にない項目は、黙って捨てると入力が消えたことに気づけないので拒否する
  * （`createContentDataSchema` が取り除くのは、保存済みの下書きに残った、消したフィールドの値のため）
  */
 function parseSentData(
   { fields }: Collection,
   data: Readonly<Record<string, unknown>>,
   stage: ContentStage,
-): Result<ContentData, ServiceError<"validation_failed">> {
+): Result<
+  ContentData,
+  ServiceError<"content_too_large" | "validation_failed">
+> {
+  if (!fitsContentDataLimit(data)) {
+    return err({
+      code: "content_too_large",
+      details: { maxBytes: maxContentDataBytes },
+    });
+  }
   const parsed = v.safeParse(createContentDataSchema(fields, stage), data);
   const fieldIds = new Set(fields.map(({ id }) => id));
   const issues = [
