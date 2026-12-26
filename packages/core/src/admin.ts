@@ -31,4 +31,5 @@ export {
 } from "./application/contents";
 export type { Me } from "./application/get-me";
 export { getMe } from "./application/get-me";
+export { uploadMedia } from "./application/media";
 export { resolveEditor } from "./application/resolve-editor";

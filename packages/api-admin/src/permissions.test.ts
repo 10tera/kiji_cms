@@ -10,7 +10,12 @@ import {
 // 足し忘れは「すべてのルートが表にある」のテストで失敗する
 
 /** 権限を確かめるルート。本文が要るものは、検証を通る本文を書く（検証は権限の判定より前に行われるため） */
-const guardedRoutes: { route: string; path?: string; body?: object }[] = [
+const guardedRoutes: {
+  route: string;
+  path?: string;
+  body?: object;
+  headers?: Record<string, string>;
+}[] = [
   { route: "GET /api/api-keys" },
   { route: "POST /api/api-keys", body: { name: "本番サイト用" } },
   { route: "DELETE /api/api-keys/:id", path: "/api/api-keys/missing" },
@@ -65,6 +70,12 @@ const guardedRoutes: { route: string; path?: string; body?: object }[] = [
     route: "DELETE /api/collections/:collection/contents/:id",
     path: "/api/collections/missing/contents/missing",
   },
+  {
+    route: "POST /api/media",
+    path: "/api/media?filename=a.png&width=1&height=1",
+    body: {},
+    headers: { "Content-Length": "2" },
+  },
 ];
 
 /** 権限を確かめないルート。自分の情報を読むだけ */
@@ -95,7 +106,7 @@ describe("管理 API の権限", () => {
 
   it.each(guardedRoutes)(
     "$route は、許されていない役割なら 403 の forbidden にする",
-    async ({ route, path, body }) => {
+    async ({ route, path, body, headers }) => {
       opened = await createTestAdminApp();
       // 初めてのリクエストでは管理者として登録されるので、何も許していない役割の編集者を先に入れておく
       await opened.adapters.repositories.editors.insertIfAbsent({
@@ -109,7 +120,7 @@ describe("管理 API の権限", () => {
       const res = await opened.app.request(path ?? routePath, {
         method,
         ...(body && {
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...headers },
           body: JSON.stringify(body),
         }),
       });
