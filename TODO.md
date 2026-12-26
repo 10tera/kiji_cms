@@ -493,6 +493,10 @@
 - [x] API キーは `kiji_` で始まる十分に長いランダムな文字列にし、DB には SHA-256 のハッシュ（16 進数の小文字）と、一覧で見分けるための先頭の数文字（`kiji_` と 4〜8 文字。DB の CHECK 制約に合わせる）だけを残す（[ADR 0016](docs/decisions/0016-public-api.md)）
   > 対応: `core/domain/api-key.ts` に、値の生成（`kiji_` と、読み間違えにくい英小文字と数字 40 文字。200 ビット）・ハッシュ・先頭の数文字（`kiji_` と 8 文字）を作る関数を置いた。DB に書くのは発行の API（サブタスク 2）
 - [ ] 管理画面と管理 API: API キーの発行・一覧・失効（`/api/api-keys`。失効は `DELETE` で、行は残して失効日時を入れる。[ADR 0015](docs/decisions/0015-admin-api.md)）。値は発行したときに一度だけ表示する。1 つのキーで全コレクションを読める（[ADR 0011](docs/decisions/0011-domain-model.md)）
+  - [x] 管理 API（`GET`・`POST /api/api-keys`、`DELETE /api/api-keys/:id`）
+    > 対応: サービスを `core/application/api-keys.ts`、ルートを `api-admin/src/routes/api-keys.ts`、リポジトリを `db/src/api-key-repository.ts` に置いた。発行の本文は `{ name }`、応答は `id`・`name`・`keyPrefix`・`createdAt`・`revokedAt` と、発行のときだけ値の `key`（`Cache-Control: no-store` を付ける）。一覧は `{ apiKeys }`
+    > 決定（人間が決定済み: 2026-12-26。ADR にない挙動）: 失効したキーも、失効日時を付けて一覧に出し続ける。失効済みのキーをもう一度失効させたら 204 にし、失効日時は最初のまま変えない。名前は必須で、前後の空白を除いて 1〜100 文字。同じ名前で何本でも発行できる。一覧は新しい順に全件を返し、ページ分けと発行数の上限は設けない
+  - [ ] 管理画面（`/settings/api-keys`。[ADR 0010](docs/decisions/0010-overview.md)）: 一覧・発行（値を一度だけ表示する）・失効（確認のダイアログ）
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
   > メモ: 既定のロケールは `settings` から読む（`ja` を直接書かない）。今は管理用の束にしかないので、公開用の束（`PublicRepositories`）にも読み取りのメソッドを足す（管理用の実装は `packages/db/src/settings-repository.ts`）
 - [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）

@@ -18,6 +18,11 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
   return {
     auth,
     repositories: {
+      apiKeys: {
+        list: unused("apiKeys.list"),
+        insert: unused("apiKeys.insert"),
+        revoke: unused("apiKeys.revoke"),
+      },
       editors: {
         findByAuthId: unused("editors.findByAuthId"),
         insertIfAbsent: unused("editors.insertIfAbsent"),

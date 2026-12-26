@@ -9,7 +9,13 @@ export type {
   Storage,
   StoredObject,
 } from "./domain/adapters";
-export { apiKeyPrefix, createApiKeyValue, hashApiKey } from "./domain/api-key";
+export type { ApiKey, NewApiKey } from "./domain/api-key";
+export {
+  apiKeyPrefix,
+  createApiKeyValue,
+  hashApiKey,
+  newApiKeySchema,
+} from "./domain/api-key";
 export type {
   Collection,
   CollectionChanges,
