@@ -16,6 +16,8 @@ import { isVersionConflictError } from "./version-conflict";
 
 const NAME_COLUMN = "collections.name";
 
+const retiredFieldIdsSchema = v.array(v.string());
+
 /** コレクションのリポジトリの Drizzle による実装（ADR 0011・0013・0014） */
 export function createCollectionRepository({
   db,
@@ -47,6 +49,7 @@ export function createCollectionRepository({
           label: collection.label,
           kind: collection.kind,
           fields: collection.fields,
+          retiredFieldIds: collection.retiredFieldIds,
           // 作ったときの版は 1（ADR 0014）。呼ぶ側に決めさせない
           version: 1,
           createdAt: formatInstant(collection.createdAt),
@@ -71,6 +74,7 @@ export function createCollectionRepository({
             name: changes.name,
             label: changes.label,
             fields: changes.fields,
+            retiredFieldIds: changes.retiredFieldIds,
             version: readVersion + 1,
             updatedAt: formatInstant(changes.updatedAt),
           })
@@ -104,12 +108,23 @@ function toCollection(row: typeof collections.$inferSelect): Collection {
       cause: v.flatten(fields.issues),
     });
   }
+  const retiredFieldIds = v.safeParse(
+    retiredFieldIdsSchema,
+    row.retiredFieldIds,
+  );
+  if (!retiredFieldIds.success) {
+    throw new Error(
+      `コレクションの消したフィールドの ID が壊れています: ${row.name}`,
+      { cause: v.flatten(retiredFieldIds.issues) },
+    );
+  }
   return {
     id: row.id,
     name: row.name,
     label: row.label,
     kind: row.kind,
     fields: fields.output,
+    retiredFieldIds: retiredFieldIds.output,
     version: row.version,
     createdAt: parseInstant(row.createdAt),
     updatedAt: parseInstant(row.updatedAt),

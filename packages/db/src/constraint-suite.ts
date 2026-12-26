@@ -215,6 +215,17 @@ export function describeSchemaConstraints(
         },
       );
 
+      it.each([["{}"], ['"x"'], ["not json"]])(
+        "retired_field_ids は JSON の配列に限る（%s を弾く）",
+        async (ids) => {
+          const { run } = await setup(collection("c1", "blogs"));
+          const query = `UPDATE collections SET retired_field_ids = '${ids}', version = 2 WHERE id = 'c1'`;
+          expect(await rejection(run(query))).toMatch(
+            /CHECK constraint failed: collections_retired_field_ids_check/,
+          );
+        },
+      );
+
       it("name は一意", async () => {
         const { run } = await setup(collection("c1", "blogs"));
         expect(await rejection(run(collection("c2", "blogs")))).toMatch(

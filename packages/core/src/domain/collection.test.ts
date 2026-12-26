@@ -4,7 +4,9 @@ import {
   collectionDeletionSchema,
   collectionUpdateSchema,
   findFieldTypeChanges,
+  findRetiredFieldIds,
   newCollectionSchema,
+  retireFieldIds,
 } from "./collection";
 import type { Field } from "./field";
 
@@ -105,5 +107,37 @@ describe("findFieldTypeChanges", () => {
         { ...field("title", "text"), label: "題名", required: true },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe("findRetiredFieldIds", () => {
+  it("消した ID を使っているフィールドの、新しい並びでの位置を返す", () => {
+    const next = [field("title", "text"), field("day", "date")];
+    expect(findRetiredFieldIds(["body", "day"], next)).toEqual([1]);
+    expect(findRetiredFieldIds(["body"], next)).toEqual([]);
+  });
+});
+
+describe("retireFieldIds", () => {
+  const current = {
+    fields: [field("title", "text"), field("body", "textarea")],
+    retiredFieldIds: ["old"],
+  };
+
+  it("今回なくなったフィールドの ID を、前からの記録に足す", () => {
+    expect(retireFieldIds(current, [field("title", "text")])).toEqual([
+      "old",
+      "body",
+    ]);
+  });
+
+  it("並べ替え・追加・設定の変更では増えない", () => {
+    expect(
+      retireFieldIds(current, [
+        field("day", "date"),
+        field("body", "textarea"),
+        { ...field("title", "text"), label: "題名" },
+      ]),
+    ).toEqual(["old"]);
   });
 });

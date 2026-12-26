@@ -60,6 +60,7 @@ describe("collectionQueryOptions", () => {
   it("GET /api/collections/:collection を、フィールド定義と一緒に返す", async () => {
     const detail: CollectionDetail = {
       ...blogs,
+      retiredFieldIds: [],
       fields: [
         {
           id: "title",
@@ -87,7 +88,11 @@ describe("collectionQueryOptions", () => {
   it("一覧を無効にすると、一緒に無効になる", async () => {
     const queryClient = new QueryClient();
     const { queryKey } = collectionQueryOptions("blogs");
-    queryClient.setQueryData(queryKey, { ...blogs, fields: [] });
+    queryClient.setQueryData(queryKey, {
+      ...blogs,
+      fields: [],
+      retiredFieldIds: [],
+    });
 
     await queryClient.invalidateQueries({
       queryKey: collectionsQueryOptions().queryKey,

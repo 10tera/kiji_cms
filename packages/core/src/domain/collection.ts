@@ -17,6 +17,8 @@ export interface Collection {
   readonly kind: CollectionKind;
   /** フィールド定義。並び順は配列の順 */
   readonly fields: readonly Field[];
+  /** 消したフィールドの ID。記事に残った古い値が復活しないように、同じ ID のフィールドは足せない（ADR 0011 の論点 2・5） */
+  readonly retiredFieldIds: readonly string[];
   /** 楽観ロック用の版。作ったときは 1 で、更新のたびに 1 ずつ増える（ADR 0014） */
   readonly version: number;
   readonly createdAt: Temporal.Instant;
@@ -28,6 +30,7 @@ export interface CollectionChanges {
   readonly name: string;
   readonly label: string;
   readonly fields: readonly Field[];
+  readonly retiredFieldIds: readonly string[];
   readonly updatedAt: Temporal.Instant;
 }
 
@@ -73,7 +76,7 @@ export type CollectionUpdate = v.InferOutput<typeof collectionUpdateSchema>;
 
 /**
  * 今と同じ ID なのに種類が違うフィールドの、`next` の中での位置を返す。種類は作ったあと変えられない（ADR 0011 の論点 2）。
- * ID を変えることは「消して足す」のと見分けられず、フィールドを消すことも足すこともできるので、ここでは扱わない
+ * ID を変えることは「消して足す」のと見分けられず、新しい ID なら足せるので、ここでは扱わない
  */
 export function findFieldTypeChanges(
   current: readonly Field[],
@@ -84,4 +87,26 @@ export function findFieldTypeChanges(
     const currentType = currentTypes.get(id);
     return currentType !== undefined && currentType !== type ? [index] : [];
   });
+}
+
+/** 前に消したフィールドの ID を使っているフィールドの、`next` の中での位置を返す */
+export function findRetiredFieldIds(
+  retiredFieldIds: readonly string[],
+  next: readonly Field[],
+): number[] {
+  return next.flatMap(({ id }, index) =>
+    retiredFieldIds.includes(id) ? [index] : [],
+  );
+}
+
+/** フィールド定義を `next` に置き換えたあとの、消したフィールドの ID の一覧。今回消えたものを最後に足す */
+export function retireFieldIds(
+  { fields, retiredFieldIds }: Pick<Collection, "fields" | "retiredFieldIds">,
+  next: readonly Field[],
+): string[] {
+  const nextIds = new Set(next.map(({ id }) => id));
+  return [
+    ...retiredFieldIds,
+    ...fields.map(({ id }) => id).filter((id) => !nextIds.has(id)),
+  ];
 }

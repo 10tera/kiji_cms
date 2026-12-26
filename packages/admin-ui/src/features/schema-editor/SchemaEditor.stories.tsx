@@ -16,6 +16,7 @@ const collection: CollectionDetail = {
   version: 1,
   createdAt: "2026-12-24T00:00:00.000Z",
   updatedAt: "2026-12-24T00:00:00.000Z",
+  retiredFieldIds: [],
   fields: [
     { ...common, id: "title", label: "タイトル", type: "text", required: true },
     { ...common, id: "body", label: "本文", type: "textarea" },

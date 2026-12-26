@@ -54,6 +54,23 @@ describe("collections: DB の中身が壊れているとき（libSQL）", () => 
   );
 });
 
+describe("collections: 消したフィールドの ID が壊れているとき（libSQL）", () => {
+  it("文字列でない値があれば、検証していない値を返さずに例外にする", async () => {
+    const { query, repositories, close } = await open();
+    try {
+      await query(
+        `INSERT INTO collections (id, name, label, kind, fields, retired_field_ids, created_at, updated_at) VALUES ('c1', 'broken', '壊れた', 'list', '[]', '[1]', '2026-12-24T00:00:00.000Z', '2026-12-24T00:00:00.000Z')`,
+      );
+
+      await expect(
+        repositories.collections.findByName("broken"),
+      ).rejects.toThrow(/消したフィールドの ID が壊れています: broken/);
+    } finally {
+      close();
+    }
+  });
+});
+
 describe("contents: DB の中身が壊れているとき（libSQL）", () => {
   it.each(["draft_data", "published_data"])(
     "%s に知らない形の値があれば、検証していない値を返さずに例外にする",

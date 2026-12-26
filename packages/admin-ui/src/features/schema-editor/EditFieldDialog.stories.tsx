@@ -21,6 +21,7 @@ const collection: CollectionDetail = {
   version: 3,
   createdAt: "2026-12-24T00:00:00.000Z",
   updatedAt: "2026-12-24T00:00:00.000Z",
+  retiredFieldIds: [],
   fields: [field],
 };
 
