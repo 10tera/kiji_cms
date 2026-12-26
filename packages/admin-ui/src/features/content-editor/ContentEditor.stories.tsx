@@ -42,12 +42,11 @@ const collection: CollectionDetail = {
       description: "記事の中身",
     },
     {
-      id: "price",
-      label: "価格",
-      type: "number",
+      id: "startsAt",
+      label: "開始日時",
+      type: "datetime",
       required: false,
       description: "",
-      integer: true,
     },
   ],
 };
@@ -57,7 +56,11 @@ const content: ContentDetail = {
   slug: "hello",
   locale: "ja",
   status: "draft",
-  draft: { title: "はじめまして", body: null, price: 100 },
+  draft: {
+    title: "はじめまして",
+    body: null,
+    startsAt: "2026-12-24T03:00:00.000Z",
+  },
   published: null,
   version: 3,
   createdAt: "2026-12-24T00:00:00.000Z",
@@ -121,8 +124,12 @@ export const Edit: Story = {
         collection: { id: collection.id, name: "blogs" },
         content: { id: content.id, version: 3 },
         slug: undefined,
-        // 入力欄のない「価格」の値も、消えないように送る
-        data: { title: "はじめまして", body: "本文です", price: 100 },
+        // 入力欄のない「開始日時」の値も、消えないように送る
+        data: {
+          title: "はじめまして",
+          body: "本文です",
+          startsAt: "2026-12-24T03:00:00.000Z",
+        },
         action: "draft",
       }),
     );
@@ -170,6 +177,197 @@ export const Create: Story = {
     await waitFor(() =>
       expect(args.onCreated).toHaveBeenCalledExactlyOnceWith(content.id),
     );
+  },
+};
+
+const typedCollection: CollectionDetail = {
+  ...collection,
+  fields: [
+    {
+      id: "price",
+      label: "価格",
+      type: "number",
+      required: false,
+      description: "税込み",
+      min: 0,
+      integer: true,
+    },
+    {
+      id: "day",
+      label: "開催日",
+      type: "date",
+      required: true,
+      description: "",
+    },
+    {
+      id: "category",
+      label: "分類",
+      type: "select",
+      required: false,
+      description: "",
+      options: ["お知らせ", "ブログ"],
+    },
+    {
+      id: "pinned",
+      label: "固定する",
+      type: "boolean",
+      required: true,
+      description: "一覧の上に出します",
+      default: true,
+    },
+  ],
+};
+
+// 数値・日付・セレクト・真偽値の値を、API に送る形にする
+export const OtherTypes: Story = {
+  args: { collection: typedCollection, content: "new" },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const price = canvas.getByLabelText("価格");
+    await expect(price).toHaveAccessibleDescription("税込み 0 以上 整数のみ");
+    await userEvent.type(price, "1200");
+    await userEvent.type(canvas.getByLabelText("開催日（必須）"), "2026-12-24");
+    await userEvent.click(canvas.getByRole("combobox", { name: "分類" }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: "ブログ" }),
+    );
+    // 新しく作るときは既定値で始まる
+    const pinned = canvas.getByRole("checkbox", { name: "固定する" });
+    await expect(pinned).toHaveAccessibleDescription("一覧の上に出します");
+    await expect(pinned).toBeChecked();
+    await userEvent.click(pinned);
+    await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          data: {
+            price: 1200,
+            day: "2026-12-24",
+            category: "ブログ",
+            pinned: false,
+          },
+        }),
+      ),
+    );
+  },
+};
+
+// 値は空に戻せる。今の選択肢にない値は、それと分かるように見せる
+export const ClearValues: Story = {
+  args: {
+    collection: typedCollection,
+    content: {
+      ...content,
+      draft: {
+        price: 100,
+        day: "2026-12-24",
+        category: "廃止した分類",
+        pinned: null,
+      },
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const category = canvas.getByRole("combobox", { name: "分類" });
+    await expect(category).toHaveTextContent(
+      "廃止した分類（今の選択肢にありません）",
+    );
+    await userEvent.click(category);
+    await userEvent.click(
+      await screen.findByRole("option", { name: "（選択なし）" }),
+    );
+    await userEvent.clear(canvas.getByLabelText("価格"));
+    await userEvent.clear(canvas.getByLabelText("開催日（必須）"));
+    // 必須の真偽値に値がなければ、公開 API が返している既定値で始める
+    await expect(
+      canvas.getByRole("checkbox", { name: "固定する" }),
+    ).toBeChecked();
+    await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          data: { price: null, day: "", category: "", pinned: true },
+        }),
+      ),
+    );
+  },
+};
+
+// 任意の真偽値は、値がない状態から始まり、選んだあとでも戻せる（ADR 0027）
+export const OptionalBoolean: Story = {
+  args: {
+    collection: {
+      ...collection,
+      fields: [
+        {
+          id: "featured",
+          label: "おすすめ",
+          type: "boolean",
+          required: false,
+          description: "",
+        },
+      ],
+    },
+    content: "new",
+    // 作り終えると入力できなくなるので、続けて何度も保存できるように失敗させる
+    onSave: fn(() => Promise.reject(new ApiError(500, "internal_error", "x"))),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const featured = canvas.getByRole("combobox", { name: "おすすめ" });
+    const saveDraft = canvas.getByRole("button", { name: "下書きを保存" });
+    const choose = async (name: string) => {
+      await userEvent.click(featured);
+      await userEvent.click(await screen.findByRole("option", { name }));
+      await expect(featured).toHaveTextContent(name);
+      // 閉じる途中の一覧が残っていると、次に開けない
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    };
+    const saveAndExpect = async (value: boolean | null) => {
+      await waitFor(() => expect(saveDraft).toBeEnabled());
+      await userEvent.click(saveDraft);
+      await waitFor(() =>
+        expect(args.onSave).toHaveBeenLastCalledWith(
+          expect.objectContaining({ data: { featured: value } }),
+        ),
+      );
+    };
+    await expect(featured).toHaveTextContent("未設定");
+    await saveAndExpect(null);
+    await choose("オフ");
+    await saveAndExpect(false);
+    await choose("オン");
+    await saveAndExpect(true);
+    await choose("未設定");
+    await saveAndExpect(null);
+  },
+};
+
+// 数として読めない入力は、下書きでも保存できない。範囲や整数は公開するときだけ確かめる
+export const InvalidNumber: Story = {
+  args: { collection: typedCollection, content: "new" },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const price = canvas.getByLabelText("価格");
+    const saveDraft = canvas.getByRole("button", { name: "下書きを保存" });
+    await userEvent.type(price, "千円");
+    await userEvent.click(saveDraft);
+    await waitFor(() =>
+      expect(price).toHaveAccessibleDescription(/数で入力してください。/),
+    );
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    await userEvent.clear(price);
+    await userEvent.type(price, "-1");
+    await userEvent.click(canvas.getByRole("button", { name: "公開" }));
+    await waitFor(() =>
+      expect(price).toHaveAccessibleDescription(/0 以上で入力してください。/),
+    );
+    await expect(canvas.getByLabelText("開催日（必須）")).toBeInvalid();
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    await userEvent.click(saveDraft);
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledOnce());
   },
 };
 
@@ -228,13 +426,13 @@ export const RequiredUnsupported: Story = {
         field.type === "boolean" ? field : { ...field, required: true },
       ),
     },
-    content: { ...content, draft: { title: "題", body: "文", price: null } },
+    content: { ...content, draft: { title: "題", body: "文", startsAt: null } },
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "公開" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "「価格」は、まだ入力できないため、公開できません。",
+      "「開始日時」は、まだ入力できないため、公開できません。",
     );
     await expect(args.onSave).not.toHaveBeenCalled();
   },

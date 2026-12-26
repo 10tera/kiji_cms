@@ -17,6 +17,7 @@ const articleSchema = v.object({
     v.string(),
     v.maxLength(200, "概要は 200 文字以内で入力してください"),
   ),
+  publishedOn: v.string(),
   category: v.picklist(["news", "blog"]),
   pinned: v.boolean(),
 });
@@ -52,6 +53,9 @@ function ArticleForm({ defaultValues }: { defaultValues: Article }) {
             />
           )}
         </form.AppField>
+        <form.AppField name="publishedOn">
+          {(field) => <field.DateField label="掲載日" />}
+        </form.AppField>
         <form.AppField name="category">
           {(field) => (
             <field.SelectField
@@ -65,7 +69,12 @@ function ArticleForm({ defaultValues }: { defaultValues: Article }) {
           )}
         </form.AppField>
         <form.AppField name="pinned">
-          {(field) => <field.CheckboxField label="一覧の上に固定する" />}
+          {(field) => (
+            <field.CheckboxField
+              label="一覧の上に固定する"
+              description="新しい記事より先に出ます。"
+            />
+          )}
         </form.AppField>
       </FieldGroup>
       <form.AppForm>
@@ -86,7 +95,13 @@ const meta = {
   title: "shared/ui/Form",
   component: ArticleForm,
   args: {
-    defaultValues: { title: "", summary: "", category: "news", pinned: false },
+    defaultValues: {
+      title: "",
+      summary: "",
+      publishedOn: "",
+      category: "news",
+      pinned: false,
+    },
   },
 } satisfies Meta<typeof ArticleForm>;
 
@@ -103,6 +118,7 @@ export const TooLong: Story = {
     defaultValues: {
       title: "あ".repeat(101),
       summary: "",
+      publishedOn: "",
       category: "news",
       pinned: false,
     },
@@ -128,6 +144,19 @@ export const SelectOption: Story = {
 
     await expect(await canvas.findByText(/送信した値/)).toHaveTextContent(
       '"category":"blog"',
+    );
+  },
+};
+
+// 日付は `2026-12-24` の形の文字列で送られる
+export const EnterDate: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("タイトル"), "年末のお知らせ");
+    await userEvent.type(canvas.getByLabelText("掲載日"), "2026-12-24");
+    await userEvent.click(canvas.getByRole("button", { name: "保存" }));
+    await expect(await canvas.findByText(/送信した値/)).toHaveTextContent(
+      '"publishedOn":"2026-12-24"',
     );
   },
 };

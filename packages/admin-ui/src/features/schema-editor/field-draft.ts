@@ -10,6 +10,7 @@ import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
 import { fieldValidator } from "@/shared/lib/field-validator";
 import { messagesFor } from "@/shared/lib/i18n";
+import { parseNumber } from "@/shared/lib/parse-number";
 import { messages } from "./messages";
 import { optionsError, parseOptions } from "./select-options";
 
@@ -45,29 +46,6 @@ export const emptyFieldDraft: FieldDraft = {
 };
 
 type DraftErrors = Partial<Record<keyof FieldDraft, string>>;
-
-/**
- * 数の欄の文字列を数にする。空なら undefined（設定なし）、数として読めなければ NaN、
- * 大きすぎて別の整数に丸められるなら無限大（入力と違う値を黙って保存しない）。
- * 日本語の入力のまま打った全角の数字とマイナスも受け付ける
- */
-function parseNumber(text: string): number | undefined {
-  const normalized = text
-    .normalize("NFKC")
-    // 変換の候補に出るマイナス（U+2212）は、NFKC では半角にならない
-    .replace("\u2212", "-")
-    .trim();
-  if (normalized === "") {
-    return undefined;
-  }
-  if (!/^-?\d+(\.\d+)?$/.test(normalized)) {
-    return Number.NaN;
-  }
-  const value = Number(normalized);
-  return Math.abs(value) > Number.MAX_SAFE_INTEGER
-    ? Number.POSITIVE_INFINITY
-    : value;
-}
 
 /** 欄の値を、`fieldSchema` に渡す形にする。選んでいる種類の設定だけを入れる */
 function toFieldInput(draft: FieldDraft): v.InferInput<typeof fieldSchema> {

@@ -18,7 +18,28 @@ export const messages = defineMessages({
     slugPattern: "英小文字・数字・「-」・「_」だけで入力してください。",
     requiredLabel: "{label}（必須）",
     maxLengthHint: "{max} 文字以内",
-    /** 入力欄をまだ作っていない種類（TODO.md のサブタスク 2 で足す） */
+    rangeHint: "{min} 以上 {max} 以下",
+    minHint: "{min} 以上",
+    maxHint: "{max} 以下",
+    integerHint: "整数のみ",
+    /** 任意の真偽値の選択肢。未設定は、値がない状態 */
+    unset: "未設定",
+    on: "オン",
+    off: "オフ",
+    /** セレクトで、値を空にする選択肢 */
+    noSelection: "（選択なし）",
+    /** 今の選択肢にない値が保存されているとき */
+    removedOption: "{value}（今の選択肢にありません）",
+    problems: {
+      number: "数で入力してください。",
+      numberTooLarge: "桁が多すぎます。",
+      integer: "整数で入力してください。",
+      min: "{min} 以上で入力してください。",
+      max: "{max} 以下で入力してください。",
+      option: "選択肢から選び直してください。",
+      incompleteDate: "日付を最後まで入力するか、空にしてください。",
+    },
+    /** 入力欄をまだ作っていない種類（日時と画像） */
     unsupported:
       "この種類の入力欄は、まだありません。保存してある値は、そのまま残ります。",
     unsupportedRequired:
