@@ -11,6 +11,9 @@
 import { Route as rootRouteImport } from './../routes/__root'
 import { Route as IndexRouteImport } from './../routes/index'
 import { Route as CollectionsIndexRouteImport } from './../routes/collections/index'
+import { Route as CollectionsCollectionIndexRouteImport } from './../routes/collections/$collection/index'
+import { Route as CollectionsCollectionIdRouteImport } from './../routes/collections/$collection/$id'
+import { Route as CollectionsCollectionNewRouteImport } from './../routes/collections/$collection/new'
 import { Route as CollectionsCollectionSchemaRouteImport } from './../routes/collections/$collection/schema'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +26,23 @@ const CollectionsIndexRoute = CollectionsIndexRouteImport.update({
   path: '/collections/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CollectionsCollectionIndexRoute =
+  CollectionsCollectionIndexRouteImport.update({
+    id: '/collections/$collection/',
+    path: '/collections/$collection/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CollectionsCollectionIdRoute = CollectionsCollectionIdRouteImport.update({
+  id: '/collections/$collection/$id',
+  path: '/collections/$collection/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CollectionsCollectionNewRoute =
+  CollectionsCollectionNewRouteImport.update({
+    id: '/collections/$collection/new',
+    path: '/collections/$collection/new',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CollectionsCollectionSchemaRoute =
   CollectionsCollectionSchemaRouteImport.update({
     id: '/collections/$collection/schema',
@@ -33,31 +53,62 @@ const CollectionsCollectionSchemaRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/collections/': typeof CollectionsIndexRoute
+  '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
+  '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
+  '/collections/$collection/': typeof CollectionsCollectionIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/collections': typeof CollectionsIndexRoute
+  '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
+  '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
+  '/collections/$collection': typeof CollectionsCollectionIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/collections/': typeof CollectionsIndexRoute
+  '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
+  '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
+  '/collections/$collection/': typeof CollectionsCollectionIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/collections/' | '/collections/$collection/schema'
+  fullPaths:
+    | '/'
+    | '/collections/'
+    | '/collections/$collection/$id'
+    | '/collections/$collection/new'
+    | '/collections/$collection/schema'
+    | '/collections/$collection/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/collections' | '/collections/$collection/schema'
-  id: '__root__' | '/' | '/collections/' | '/collections/$collection/schema'
+  to:
+    | '/'
+    | '/collections'
+    | '/collections/$collection/$id'
+    | '/collections/$collection/new'
+    | '/collections/$collection/schema'
+    | '/collections/$collection'
+  id:
+    | '__root__'
+    | '/'
+    | '/collections/'
+    | '/collections/$collection/$id'
+    | '/collections/$collection/new'
+    | '/collections/$collection/schema'
+    | '/collections/$collection/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CollectionsIndexRoute: typeof CollectionsIndexRoute
+  CollectionsCollectionIdRoute: typeof CollectionsCollectionIdRoute
+  CollectionsCollectionNewRoute: typeof CollectionsCollectionNewRoute
   CollectionsCollectionSchemaRoute: typeof CollectionsCollectionSchemaRoute
+  CollectionsCollectionIndexRoute: typeof CollectionsCollectionIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -76,6 +127,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CollectionsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/collections/$collection/': {
+      id: '/collections/$collection/'
+      path: '/collections/$collection'
+      fullPath: '/collections/$collection/'
+      preLoaderRoute: typeof CollectionsCollectionIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collections/$collection/$id': {
+      id: '/collections/$collection/$id'
+      path: '/collections/$collection/$id'
+      fullPath: '/collections/$collection/$id'
+      preLoaderRoute: typeof CollectionsCollectionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collections/$collection/new': {
+      id: '/collections/$collection/new'
+      path: '/collections/$collection/new'
+      fullPath: '/collections/$collection/new'
+      preLoaderRoute: typeof CollectionsCollectionNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/collections/$collection/schema': {
       id: '/collections/$collection/schema'
       path: '/collections/$collection/schema'
@@ -89,7 +161,10 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CollectionsIndexRoute: CollectionsIndexRoute,
+  CollectionsCollectionIdRoute: CollectionsCollectionIdRoute,
+  CollectionsCollectionNewRoute: CollectionsCollectionNewRoute,
   CollectionsCollectionSchemaRoute: CollectionsCollectionSchemaRoute,
+  CollectionsCollectionIndexRoute: CollectionsCollectionIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

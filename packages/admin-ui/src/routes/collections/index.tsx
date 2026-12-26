@@ -30,14 +30,24 @@ function Collections() {
       onUpdate={updateCollection.mutateAsync}
       onDelete={deleteCollection.mutateAsync}
       renderRowLinks={({ name, label }) => (
-        <Link
-          to="/collections/$collection/schema"
-          params={{ collection: name }}
-          aria-label={formatMessage(text.schemaLinkLabel, { label })}
-          className={buttonVariants({ variant: "ghost", size: "sm" })}
-        >
-          {text.schemaLink}
-        </Link>
+        <>
+          <Link
+            to="/collections/$collection"
+            params={{ collection: name }}
+            aria-label={formatMessage(text.contentsLinkLabel, { label })}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            {text.contentsLink}
+          </Link>
+          <Link
+            to="/collections/$collection/schema"
+            params={{ collection: name }}
+            aria-label={formatMessage(text.schemaLinkLabel, { label })}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            {text.schemaLink}
+          </Link>
+        </>
       )}
       actions={
         <CreateCollectionDialog onCreate={createCollection.mutateAsync} />

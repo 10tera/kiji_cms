@@ -308,6 +308,7 @@
   > 対応: `@tanstack/react-form` と `valibot` を catalog と admin-ui の dependencies に足した（Valibot は ADR 0001 で採用済みで、サンプルを消したときに catalog から外していたもの）。欄の見た目は `pnpm exec shadcn add field` で `src/shared/ui/field.tsx` と `separator.tsx` に写した（新しい依存はない。CLI が `label.tsx` を上書きするか聞いてくるので、上書きしない）。CLI の出力のうち oxlint に引っかかった 3 か所は、`==` を `===` に、エラーの一覧の `key` を配列の番号から文言に（文言で重複を除いたあとなので一意）直し、1 つの欄をまとめる箱の `role="group"`（`prefer-tag-over-role`）は、`fieldset` にすると既定の枠と余白が付き `FieldSet` と役割も重なるので、その行だけ理由を書いて外した。共通部品は `src/shared/ui/form.tsx` に置き、`createFormHook` で 1 行の欄（`TextField`）・複数行の欄（`TextareaField`）・送信のボタン（`SubmitButton`。送信中は押せない）を `useAppForm` に結び付けた。ラベル・説明・エラーと、それらを入力欄に結ぶ属性（`htmlFor`・`aria-describedby`・`aria-invalid`）は部品の中でそろえる。エラーをいつ・どう見せるか（触ったあとか送信を試みたあとにだけ見せる、文字列と Valibot の issue を `{ message }` にそろえて重複を除く）は `src/shared/lib/field-error.ts` の純粋な関数にして単体テストを書き、TanStack Form と Valibot を組み合わせたときにその前提のとおりになること（送信で全部の欄が触った扱いになる、スキーマのエラーが欄に届く）も、React を使わずに `FormApi` で確かめた。選択・チェックボックス・スイッチ・数値などの欄は、使う画面を作るときに専用の部品として足す（`TextField` などは値が string の欄にだけ使う）。validators に渡したスキーマの変換（trim など）は `onSubmit` の値に反映されないので、送る前に `v.parse` を通すこと、オブジェクト全体に付けた検証は `v.forward` で欄に向けることを `form.tsx` のコメントに書き、変換が反映されないことをテストで確かめた。`field.tsx` の `FieldError` の `useMemo` は、React Compiler に任せるので外した。ストーリーは、フォーム（記事のタイトルと概要）・欄の見た目・区切り線の 3 つで、Storybook のビルドで 5 つのストーリーが出ることを確かめた。ブラウザでの見た目と操作は、まだ人の目で確かめていない（`pnpm test:ui` のタスクで自動で確かめる）
   > メモ: 欄のエラーは `role="alert"` で読み上げ、`aria-describedby` でも入力欄に結んでいるので、`onChange` で検証すると入力のたびに読み上げ直されるかもしれない。`pnpm test:ui` のタスクで読み上げを確かめるときに、`aria-live="polite"` に変えるかを決める
   > メモ: Valibot の既定のエラーの文言は英語なので、今はスキーマに日本語の文言を書く。入稿のフォームで `@kiji/core` のバリデータ（API と共有する）を使うときに、文言をどこで日本語にするか（`@valibot/i18n` のような依存を足すか、エラーの種類から `messages.ts` の文言に変えるか）を決める。依存を足すなら ADR で提案する
+  > 対応: エラーの種類から `messages.ts` の文言に変えた（`features/content-editor/content-form.ts`）。依存は足していない
 - [x] Playwright を導入し、`pnpm test:e2e` で管理画面の E2E テストを実行できるようにする（CI では別ジョブで実行する）
   > 対応: `@playwright/test` を catalog と `apps/admin-worker` の devDependencies に足した。E2E は管理画面の SPA と管理 API の Worker を一緒に動かす開発サーバー（`apps/admin-worker/vite.config.ts`）に対して流すので、設定（`apps/admin-worker/playwright.config.ts`）とテスト（`apps/admin-worker/e2e/*.spec.ts`）は `apps/admin-worker` に置いた（新しいパッケージは作らない。型チェックは `tsconfig.node.json` に含めた。Vitest は `*.test.ts` だけを拾うので `*.spec.ts` とは重ならない）。開発サーバーは Playwright の `webServer` で起動し、ふだんの開発サーバーと取り違えないように E2E だけの番号（今は固定の 5180 ではなく、worktree の場所から決める）で `--strictPort` にした。ブラウザはまず Chromium だけ。今は、ダッシュボードが出ること、ないページで「ページが見つかりません」が出ること、`/api` の下が SPA の HTML ではなく管理 API から返ることの 3 本で、手元で通ることを確かめた。ルートに `pnpm test:e2e` を足し、CI（`.github/workflows/ci.yml`）に `verify` と並べて流す `e2e` のジョブを足した（Chromium を入れて流し、失敗したら `test-results/` を 7 日残す。ブラウザはキャッシュせず毎回入れるので、ジョブが遅くて困ったら `~/.cache/ms-playwright` を Playwright のバージョンをキーにして `actions/cache` で残す）。CI の開発サーバーの起動を待つ時間は 120 秒にした。CI のジョブはまだ GitHub で動かしていない（push したときに確かめる）。`test-results/` と `playwright-report/` は `.gitignore` に足した
   > メモ: 「スキーマを定義する → 入稿する → 公開する → 公開 API で取る」の流れ（[ADR 0019](docs/decisions/0019-testing-strategy.md)）を足すときに、次を決める。(1) 今の開発サーバーはローカルの D1・R2 をふだんの開発と同じ `.wrangler/state` に置くので、E2E のデータが混ざる。E2E だけの置き場所にし、流す前にマイグレーションを当てる。(2) 管理 API の認証を通すために、E2E の開発サーバーにローカル用の Auth のフラグ（`KIJI_DEV_AUTH`）を渡す方法。(3) 公開 API の Worker も `webServer` で一緒に起動する
@@ -461,14 +462,21 @@
   > メモ: コンテンツの作成の API は、コレクションを URL の名前だけで決める。作成の画面を開いている間に名前が付け替えられると、別のコレクションに記事が入りうる。コレクションの更新・削除と同じように ID も送る形にするかを、作成の画面を作る前に人間に確認する
   > 決定（人間が決定済み: 2026-12-26）: 作成の API でもコレクションの ID を送る。違えば 404 の `not_found`
   > 対応: 作成の本文に `collectionId`（必須）を足した。URL の名前で引いたコレクションの ID と違えば、作らない
-  > メモ: API の `no_draft`（公開する下書きがない）と `not_published`（公開していない）の日本語の文言を、`admin-ui/src/shared/lib/error-message.ts` の表に足す
+  > メモ: 次の「フィールド種別ごとの入力 UI」と合わせて、下の 1〜3 の順に進める（人間が決定済み: 2026-12-26）
+  - [x] 1. 一覧と、テキスト・テキストエリアだけの作成・編集、下書きの保存、公開。表は `src/shared/ui/table.tsx` だけで作る
+    > 決定（人間が決定済み: 2026-12-26）: 一覧の見出しには、最初の「テキスト」のフィールドの値を使う（下書きがあれば下書きの値。空なら「（タイトルなし）」）。入力欄がまだない種類は「入力欄はまだありません」と出して、保存してある値を残す。その種類が必須で値がなければ、公開できない理由を伝える
+    > 対応: 画面は `/collections/:collection`（一覧）・`/new`（作成）・`/:id`（編集）（ADR 0010）。機能は `features/content-list` と `features/content-editor`、取得は `data/contents.ts` に置いた。保存は中身の全体を置き換えるので、入力欄のない種類の値も元のまま送る。必須と文字数は公開するときだけ、`core` の `createContentDataSchema` で確かめ、文言は issue の種類から決める（依存は足さない）。新しく作って公開するときは、作成と公開の 2 回に分けて送る。公開だけが失敗したら、作ったものの編集の画面に移り、理由を閉じるまで出す。フォームは開いたときの中身と版で始め、途中の取り直しでは差し替えない（取り直しに失敗したら、前に取った内容では始めない）。1 行の欄で Enter を押しても保存せず、保存はボタンだけで行う。`version_conflict` では入力を残し、控えてから読み込み直すよう伝える。スラッグは作るときだけ指定できる。一覧は 20 件ずつで、前後のページに移れる。更新日時は、タイムゾーンの設定の読み取りができてから出す
+    > メモ: 保存せずに画面を離れると、確認なしで入力が消える（3 で確認を足す）。オブジェクト形式を一覧を挟まずに開くのは、「スキーマ管理」の「コレクションの形式」で行う（今は一覧を通り、1 件あれば作成のリンクを出さない）
+  - [ ] 2. 残りの入力欄（数値・日付・セレクト・真偽値）。日時はタイムゾーンの設定の読み取りが、画像はメディアが要るので、それぞれができてから
+  - [ ] 3. 仕上げ。下の TanStack Table の ADR の提案を先に行う。一覧の表の機能、保存せずに離れるときの確認、非公開と削除（確認のダイアログ）
+    > メモ: 編集中にログインが切れて保存が 401 になると、共通の処理がページを読み込み直すので（ADR 0015 の論点 5）、入力が消える。保存の 401 では読み込み直さずに案内するかを、人間に確認する
   - [ ] 編集中の下書きがある記事を非公開にするとき、公開中の中身が失われて戻せないことを、確認のダイアログで警告する
   - [ ] 一覧の表に TanStack Table を使うかの ADR を提案する（TODO.md と architecture.md にない依存のため）。列はコレクションの定義から組み立て、並べ替えとページ送りは API に任せる（`manualSorting`・`manualPagination`）。表示する列の選択、行を選んでまとめて操作すること、見出しの行とタイトルの列の固定、長いタイトルの省略も検討する。表の見た目は `src/shared/ui/table.tsx` を使う
   > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
   > メモ: 保存の失敗（`version_conflict` など、利用者に操作を求めるもの）をトーストで出すときは、既定の約 4 秒で消えると読み終える前に消えるおそれがある。エラーのトーストは自動で消さずに閉じるボタンを付ける（`duration: Infinity` と `closeButton`）か、`Toaster` の `toastOptions` でエラーの表示時間を長くする
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
-  - [ ] テキスト（最大文字数）
-  - [ ] テキストエリア（最大文字数）
+  - [x] テキスト（最大文字数）
+  - [x] テキストエリア（最大文字数）
   - [ ] 数値（最小・最大、整数だけにするか）
   - [ ] 日付（`PlainDate`。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   - [ ] 日時（UTC で保存し、表示と入力は CMS のタイムゾーン）
