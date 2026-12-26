@@ -1,6 +1,6 @@
 import type { NewCollection } from "@kiji/core";
 import { testClient } from "hono/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestAdminApp, TEST_NOW, type TestAdminApp } from "../testing";
 
 const blogs: NewCollection = {
@@ -38,6 +38,16 @@ describe("/api/collections", () => {
   async function open(...args: Parameters<typeof createTestAdminApp>) {
     opened = await createTestAdminApp(...args);
     return { ...opened, client: testClient(opened.app) };
+  }
+
+  /** blogs を作り、1 秒進めてから更新できるようにしたアプリ */
+  async function openWithBlogs() {
+    let now = TEST_NOW;
+    const result = await open({ clock: { now: () => now } });
+    const res = await result.client.api.collections.$post({ json: blogs });
+    expect(res.status).toBe(201);
+    now = now.add({ seconds: 1 });
+    return { ...result, created: await res.json() };
   }
 
   describe("POST /api/collections", () => {
@@ -203,6 +213,205 @@ describe("/api/collections", () => {
           details: {},
         },
       });
+    });
+  });
+
+  describe("PATCH /api/collections/:collection", () => {
+    const blogsParam = { param: { collection: "blogs" } };
+
+    it("送った項目だけを変え、版を 1 つ進めて、更新した日時を入れる", async () => {
+      const { client, created } = await openWithBlogs();
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { version: 1, label: "日記" },
+      });
+
+      expect(res.status).toBe(200);
+      const updated = await res.json();
+      expect(updated).toEqual({
+        ...created,
+        label: "日記",
+        version: 2,
+        updatedAt: "2026-12-24T00:00:01.000Z",
+      });
+      const found =
+        await client.api.collections[":collection"].$get(blogsParam);
+      expect(await found.json()).toEqual(updated);
+    });
+
+    it("名前とフィールド定義を変えられ、古い名前では引けなくなる", async () => {
+      const { client } = await openWithBlogs();
+      const fields: NewCollection["fields"] = [
+        {
+          id: "day",
+          type: "date",
+          label: "日付",
+          required: false,
+          description: "",
+        },
+        ...blogs.fields,
+      ];
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { version: 1, name: "posts", fields },
+      });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        name: "posts",
+        label: "ブログ",
+        fields,
+      });
+      const old = await client.api.collections[":collection"].$get(blogsParam);
+      expect(old.status).toBe(404);
+    });
+
+    it("読んだ版が古ければ 409 の version_conflict にし、何も変えない", async () => {
+      const { adapters, client } = await openWithBlogs();
+      const patch = (label: string) =>
+        client.api.collections[":collection"].$patch({
+          ...blogsParam,
+          json: { version: 1, label },
+        });
+      await patch("1 人目");
+
+      const res = await patch("2 人目");
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        error: { code: "version_conflict" },
+      });
+      expect(
+        await adapters.repositories.collections.findByName("blogs"),
+      ).toMatchObject({ label: "1 人目", version: 2 });
+    });
+
+    it("サービスが読んだあとで先に更新されても、409 の version_conflict にする", async () => {
+      const { adapters, client } = await openWithBlogs();
+      const { collections } = adapters.repositories;
+      const stale = await collections.findByName("blogs");
+      await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { version: 1, label: "1 人目" },
+      });
+      vi.spyOn(collections, "findByName").mockResolvedValueOnce(stale);
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { version: 1, label: "2 人目" },
+      });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({
+        error: { code: "version_conflict" },
+      });
+      expect(await collections.findByName("blogs")).toMatchObject({
+        label: "1 人目",
+      });
+    });
+
+    it("ほかのコレクションの名前には変えられず、409 の name_taken にする", async () => {
+      const { client } = await openWithBlogs();
+      await client.api.collections.$post({ json: { ...blogs, name: "news" } });
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { version: 1, name: "news" },
+      });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: { code: "name_taken" } });
+    });
+
+    it("フィールドの種類は変えられず、入力の誤りと同じ形の 400 で場所を返す", async () => {
+      const { adapters, client } = await openWithBlogs();
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: {
+          version: 1,
+          fields: [
+            { id: "title", type: "number", label: "タイトル", required: true },
+          ],
+        },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "invalid_request",
+          message: "The request body is invalid.",
+          details: {
+            issues: [
+              {
+                path: ["fields", 0, "type"],
+                message: "The type of an existing field cannot be changed.",
+              },
+            ],
+          },
+        },
+      });
+      expect(
+        await adapters.repositories.collections.findByName("blogs"),
+      ).toMatchObject({ fields: blogs.fields, version: 1 });
+    });
+
+    it("形式を変えようとしたら 400 にする", async () => {
+      const { app } = await openWithBlogs();
+
+      const res = await app.request("/api/collections/blogs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: 1, kind: "object" }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: { code: "invalid_request" },
+      });
+    });
+
+    it("なければ 404 の not_found にする", async () => {
+      const { client } = await open();
+
+      const res = await client.api.collections[":collection"].$patch({
+        ...blogsParam,
+        json: { version: 1, label: "日記" },
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+    });
+  });
+
+  describe("DELETE /api/collections/:collection", () => {
+    it("消して、本文のない 204 を返す。ほかのコレクションは残る", async () => {
+      const { adapters, client } = await open();
+      await client.api.collections.$post({ json: blogs });
+      await client.api.collections.$post({ json: { ...blogs, name: "news" } });
+
+      const res = await client.api.collections[":collection"].$delete({
+        param: { collection: "blogs" },
+      });
+
+      expect(res.status).toBe(204);
+      expect(await res.text()).toBe("");
+      expect(await adapters.repositories.collections.list()).toMatchObject([
+        { name: "news" },
+      ]);
+    });
+
+    it("なければ 404 の not_found にする", async () => {
+      const { client } = await open();
+
+      const res = await client.api.collections[":collection"].$delete({
+        param: { collection: "missing" },
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
     });
   });
 });

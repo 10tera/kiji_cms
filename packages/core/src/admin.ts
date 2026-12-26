@@ -9,8 +9,10 @@ export type {
 } from "./domain/repositories";
 export {
   createCollection,
+  deleteCollection,
   getCollection,
   listCollections,
+  updateCollection,
 } from "./application/collections";
 export type { Me } from "./application/get-me";
 export { getMe } from "./application/get-me";

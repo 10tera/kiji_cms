@@ -44,3 +44,33 @@ export const newCollectionSchema = v.strictObject({
 
 /** コレクションを作るときの入力（検証を通ったもの） */
 export type NewCollection = v.InferOutput<typeof newCollectionSchema>;
+
+/**
+ * コレクションを更新するときの入力の検証（ADR 0015）。`version` は読んだときの版。ほかは変えるものだけを送り、
+ * 省いたものは変わらない。`fields` は一部だけを送れず、送ったもので全体を置き換える（並べ替えと削除もこれで表す）。
+ * 形式（`kind`）は作ったあと変えられないので、知らない項目として受け付けない（ADR 0011）
+ */
+export const collectionUpdateSchema = v.strictObject({
+  version: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  name: v.optional(collectionNameSchema),
+  label: v.optional(labelSchema),
+  fields: v.optional(fieldsSchema),
+});
+
+/** コレクションを更新するときの入力（検証を通ったもの） */
+export type CollectionUpdate = v.InferOutput<typeof collectionUpdateSchema>;
+
+/**
+ * 今と同じ ID なのに種類が違うフィールドの、`next` の中での位置を返す。種類は作ったあと変えられない（ADR 0011 の論点 2）。
+ * ID を変えることは「消して足す」のと見分けられず、フィールドを消すことも足すこともできるので、ここでは扱わない
+ */
+export function findFieldTypeChanges(
+  current: readonly Field[],
+  next: readonly Field[],
+): number[] {
+  const currentTypes = new Map(current.map(({ id, type }) => [id, type]));
+  return next.flatMap(({ id, type }, index) => {
+    const currentType = currentTypes.get(id);
+    return currentType !== undefined && currentType !== type ? [index] : [];
+  });
+}

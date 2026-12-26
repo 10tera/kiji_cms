@@ -1,6 +1,11 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { newCollectionSchema } from "./collection";
+import {
+  collectionUpdateSchema,
+  findFieldTypeChanges,
+  newCollectionSchema,
+} from "./collection";
+import type { Field } from "./field";
 
 const input = { name: "blogs", label: "ブログ", kind: "list", fields: [] };
 
@@ -37,5 +42,54 @@ describe("newCollectionSchema", () => {
     ["サーバーが決める項目", { ...input, version: 5 }],
   ])("%s は受け付けない", (_, invalid) => {
     expect(v.is(newCollectionSchema, invalid)).toBe(false);
+  });
+});
+
+describe("collectionUpdateSchema", () => {
+  it("版のほかは省ける（省いた項目に既定値を入れない）", () => {
+    expect(v.parse(collectionUpdateSchema, { version: 1 })).toEqual({
+      version: 1,
+    });
+  });
+
+  it.each([
+    ["版の省略", { label: "ブログ" }],
+    ["0 の版", { version: 0 }],
+    ["整数でない版", { version: 1.5 }],
+    ["形式の変更", { version: 1, kind: "object" }],
+    ["予約語の名前", { version: 1, name: "media" }],
+    ["空白だけの表示名", { version: 1, label: " " }],
+  ])("%s は受け付けない", (_, invalid) => {
+    expect(v.is(collectionUpdateSchema, invalid)).toBe(false);
+  });
+});
+
+const field = (id: string, type: "text" | "textarea" | "date"): Field => ({
+  id,
+  type,
+  label: id,
+  required: false,
+  description: "",
+});
+
+describe("findFieldTypeChanges", () => {
+  const current = [field("title", "text"), field("body", "textarea")];
+
+  it("同じ ID で種類が違うフィールドの、新しい並びでの位置を返す", () => {
+    expect(
+      findFieldTypeChanges(current, [
+        field("body", "text"),
+        field("title", "text"),
+      ]),
+    ).toEqual([0]);
+  });
+
+  it("並べ替え・追加・削除・種類のほかの設定の変更は数えない", () => {
+    expect(
+      findFieldTypeChanges(current, [
+        field("day", "date"),
+        { ...field("title", "text"), label: "題名", required: true },
+      ]),
+    ).toEqual([]);
   });
 });

@@ -21,6 +21,15 @@ const guardedRoutes: { route: string; path?: string; body?: object }[] = [
     route: "GET /api/collections/:collection",
     path: "/api/collections/missing",
   },
+  {
+    route: "PATCH /api/collections/:collection",
+    path: "/api/collections/missing",
+    body: { version: 1 },
+  },
+  {
+    route: "DELETE /api/collections/:collection",
+    path: "/api/collections/missing",
+  },
 ];
 
 /** 権限を確かめないルート。自分の情報を読むだけ */
