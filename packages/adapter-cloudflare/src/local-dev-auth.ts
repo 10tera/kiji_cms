@@ -1,7 +1,11 @@
-import type { Auth, Editor } from "@kiji/core";
+import type { Auth, AuthIdentity } from "@kiji/core";
 
-// ローカル開発（wrangler dev）では Access を通らないので、決まった編集者として扱う（ADR 0009）
-const LOCAL_DEV_EDITOR: Editor = { id: "local-dev", email: "dev@localhost" };
+// ローカル開発（wrangler dev）では Access を通らないので、決まった編集者として扱う（ADR 0009）。
+// 本番と同じく、管理 API のミドルウェアが初めてのリクエストで `editors` に登録する（ADR 0025）
+const LOCAL_DEV_IDENTITY: AuthIdentity = {
+  authId: "local-dev",
+  email: "dev@localhost",
+};
 
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1"]);
 
@@ -34,7 +38,7 @@ export function withLocalDevAuth(
   return {
     authenticate: async (request) =>
       isLocalDevAuthEnabled(request, devAuthFlag)
-        ? LOCAL_DEV_EDITOR
+        ? LOCAL_DEV_IDENTITY
         : fallback.authenticate(request),
   };
 }

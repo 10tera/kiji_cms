@@ -61,7 +61,7 @@ function normalizeTeamDomain(teamDomain: string): string {
 }
 
 /**
- * Cloudflare Access の JWT を検証して編集者を特定する `Auth`（ADR 0007・0009）。
+ * Cloudflare Access の JWT を検証して、認証の結果（`sub` と `email`）を返す `Auth`（ADR 0007・0009・0025）。
  *
  * `keySet` はテストで手元の鍵を渡すためのもの。省略すると、チームのドメインの certs から公開鍵を取る。
  */
@@ -94,7 +94,7 @@ export function createAccessAuth(
         if (typeof email !== "string" || email === "") {
           return null;
         }
-        return { id: sub, email };
+        return { authId: sub, email };
       } catch (error) {
         if (isInvalidTokenError(error)) {
           return null;

@@ -1,0 +1,692 @@
+{
+  "id": "e7b04cfd-14e6-4a52-b45f-a0ac00fd2a29",
+  "prevId": "4eac3153-560a-46f9-a299-3f91e47bc552",
+  "version": "6",
+  "dialect": "sqlite",
+  "tables": {
+    "api_keys": {
+      "name": "api_keys",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key_hash": {
+          "name": "key_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key_prefix": {
+          "name": "key_prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "api_keys_key_hash_unique": {
+          "name": "api_keys_key_hash_unique",
+          "columns": [
+            "key_hash"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "api_keys_name_check": {
+          "name": "api_keys_name_check",
+          "value": "\"api_keys\".\"name\" <> ''"
+        },
+        "api_keys_key_hash_check": {
+          "name": "api_keys_key_hash_check",
+          "value": "length(\"api_keys\".\"key_hash\") = 64 AND \"api_keys\".\"key_hash\" NOT GLOB '*[^0-9a-f]*'"
+        },
+        "api_keys_key_prefix_check": {
+          "name": "api_keys_key_prefix_check",
+          "value": "substr(\"api_keys\".\"key_prefix\", 1, 5) = 'kiji_' AND length(\"api_keys\".\"key_prefix\") BETWEEN 9 AND 13"
+        },
+        "api_keys_revoked_at_check": {
+          "name": "api_keys_revoked_at_check",
+          "value": "\"api_keys\".\"revoked_at\" IS NULL OR \"api_keys\".\"revoked_at\" >= \"api_keys\".\"created_at\""
+        }
+      }
+    },
+    "collections": {
+      "name": "collections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fields": {
+          "name": "fields",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "collections_name_unique": {
+          "name": "collections_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "collections_kind_check": {
+          "name": "collections_kind_check",
+          "value": "\"collections\".\"kind\" IN ('list', 'object')"
+        },
+        "collections_fields_check": {
+          "name": "collections_fields_check",
+          "value": "json_valid(\"collections\".\"fields\") AND json_type(\"collections\".\"fields\") = 'array'"
+        }
+      }
+    },
+    "content_locales": {
+      "name": "content_locales",
+      "columns": {
+        "content_id": {
+          "name": "content_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "locale": {
+          "name": "locale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "draft_data": {
+          "name": "draft_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "published_data": {
+          "name": "published_data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revised_at": {
+          "name": "revised_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "content_locales_content_id_contents_id_fk": {
+          "name": "content_locales_content_id_contents_id_fk",
+          "tableFrom": "content_locales",
+          "columnsFrom": [
+            "content_id"
+          ],
+          "tableTo": "contents",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "content_locales_updated_by_editors_id_fk": {
+          "name": "content_locales_updated_by_editors_id_fk",
+          "tableFrom": "content_locales",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "editors",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "content_locales_content_id_locale_pk": {
+          "columns": [
+            "content_id",
+            "locale"
+          ],
+          "name": "content_locales_content_id_locale_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "content_locales_locale_check": {
+          "name": "content_locales_locale_check",
+          "value": "\"content_locales\".\"locale\" <> ''"
+        },
+        "content_locales_data_presence_check": {
+          "name": "content_locales_data_presence_check",
+          "value": "\"content_locales\".\"draft_data\" IS NOT NULL OR \"content_locales\".\"published_data\" IS NOT NULL"
+        },
+        "content_locales_published_dates_check": {
+          "name": "content_locales_published_dates_check",
+          "value": "\"content_locales\".\"published_data\" IS NULL OR (\"content_locales\".\"published_at\" IS NOT NULL AND \"content_locales\".\"revised_at\" IS NOT NULL)"
+        },
+        "content_locales_draft_data_check": {
+          "name": "content_locales_draft_data_check",
+          "value": "\"content_locales\".\"draft_data\" IS NULL OR (json_valid(\"content_locales\".\"draft_data\") AND json_type(\"content_locales\".\"draft_data\") = 'object')"
+        },
+        "content_locales_published_data_check": {
+          "name": "content_locales_published_data_check",
+          "value": "\"content_locales\".\"published_data\" IS NULL OR (json_valid(\"content_locales\".\"published_data\") AND json_type(\"content_locales\".\"published_data\") = 'object')"
+        }
+      }
+    },
+    "contents": {
+      "name": "contents",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "collection_id": {
+          "name": "collection_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "contents_collection_slug_unique": {
+          "name": "contents_collection_slug_unique",
+          "columns": [
+            "collection_id",
+            "slug"
+          ],
+          "isUnique": true
+        },
+        "contents_collection_object_unique": {
+          "name": "contents_collection_object_unique",
+          "columns": [
+            "collection_id"
+          ],
+          "where": "\"contents\".\"slug\" IS NULL",
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "contents_collection_id_collections_id_fk": {
+          "name": "contents_collection_id_collections_id_fk",
+          "tableFrom": "contents",
+          "columnsFrom": [
+            "collection_id"
+          ],
+          "tableTo": "collections",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "contents_created_by_editors_id_fk": {
+          "name": "contents_created_by_editors_id_fk",
+          "tableFrom": "contents",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "editors",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "contents_slug_check": {
+          "name": "contents_slug_check",
+          "value": "\"contents\".\"slug\" IS NULL OR \"contents\".\"slug\" <> ''"
+        }
+      }
+    },
+    "editors": {
+      "name": "editors",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "auth_id": {
+          "name": "auth_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "editors_auth_id_unique": {
+          "name": "editors_auth_id_unique",
+          "columns": [
+            "auth_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "editors_auth_id_check": {
+          "name": "editors_auth_id_check",
+          "value": "\"editors\".\"auth_id\" <> ''"
+        },
+        "editors_email_check": {
+          "name": "editors_email_check",
+          "value": "\"editors\".\"email\" <> ''"
+        },
+        "editors_role_check": {
+          "name": "editors_role_check",
+          "value": "\"editors\".\"role\" IN ('admin', 'editor', 'viewer')"
+        }
+      }
+    },
+    "media": {
+      "name": "media",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "filename": {
+          "name": "filename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "width": {
+          "name": "width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "height": {
+          "name": "height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "media_key_unique": {
+          "name": "media_key_unique",
+          "columns": [
+            "key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "media_created_by_editors_id_fk": {
+          "name": "media_created_by_editors_id_fk",
+          "tableFrom": "media",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "editors",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "media_key_check": {
+          "name": "media_key_check",
+          "value": "\"media\".\"key\" <> ''"
+        },
+        "media_filename_check": {
+          "name": "media_filename_check",
+          "value": "\"media\".\"filename\" <> ''"
+        },
+        "media_content_type_check": {
+          "name": "media_content_type_check",
+          "value": "\"media\".\"content_type\" <> ''"
+        },
+        "media_size_check": {
+          "name": "media_size_check",
+          "value": "typeof(\"media\".\"size\") = 'integer' AND \"media\".\"size\" > 0"
+        },
+        "media_dimensions_check": {
+          "name": "media_dimensions_check",
+          "value": "typeof(\"media\".\"width\") = 'integer' AND \"media\".\"width\" > 0 AND typeof(\"media\".\"height\") = 'integer' AND \"media\".\"height\" > 0"
+        }
+      }
+    },
+    "media_usages": {
+      "name": "media_usages",
+      "columns": {
+        "content_id": {
+          "name": "content_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "media_id": {
+          "name": "media_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "media_usages_media_id_idx": {
+          "name": "media_usages_media_id_idx",
+          "columns": [
+            "media_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "media_usages_content_id_contents_id_fk": {
+          "name": "media_usages_content_id_contents_id_fk",
+          "tableFrom": "media_usages",
+          "columnsFrom": [
+            "content_id"
+          ],
+          "tableTo": "contents",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "media_usages_media_id_media_id_fk": {
+          "name": "media_usages_media_id_media_id_fk",
+          "tableFrom": "media_usages",
+          "columnsFrom": [
+            "media_id"
+          ],
+          "tableTo": "media",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {
+        "media_usages_content_id_media_id_pk": {
+          "columns": [
+            "content_id",
+            "media_id"
+          ],
+          "name": "media_usages_content_id_media_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "settings_key_check": {
+          "name": "settings_key_check",
+          "value": "\"settings\".\"key\" <> ''"
+        },
+        "settings_value_check": {
+          "name": "settings_value_check",
+          "value": "json_valid(\"settings\".\"value\") AND json_type(\"settings\".\"value\") <> 'null'"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

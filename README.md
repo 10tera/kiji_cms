@@ -49,11 +49,14 @@ pnpm install
 
 ### ローカルで動かす
 
-D1・R2 は、ローカルでは Miniflare の代替が使われます。Cloudflare のアカウントは要りません。
+D1・R2 は、ローカルでは Miniflare の代替が使われます。Cloudflare のアカウントは要りません。データはリポジトリのルートの `.wrangler/state` に置かれ、admin-worker と public-worker で共有します。
 
 ```bash
 # ローカル用の認証を有効にする（Cloudflare Access を通らずに管理 API を呼べる。localhost でだけ効く）
 cp apps/admin-worker/.dev.vars.example apps/admin-worker/.dev.vars
+
+# ローカルの D1 にマイグレーションを当てる（マイグレーションを足したときも実行する）
+pnpm db:migrate:local
 
 # 管理画面と admin-worker を一緒に動かす（http://localhost:5173）
 pnpm dev:admin
@@ -62,12 +65,15 @@ pnpm dev:admin
 pnpm dev:public
 ```
 
+wrangler の D1・R2 のコマンド（`wrangler d1 execute --local` など）を手で打つときは、`apps/<worker>` で実行し、`--persist-to ../../.wrangler/state` を付けてください。付けないと `apps/<worker>/.wrangler/state` の別の（空の）DB を見ます。
+
 ## スクリプト
 
 | コマンド | 内容 |
 |---|---|
 | `pnpm dev:admin` | 管理画面と admin-worker を一緒に動かす（`@cloudflare/vite-plugin`） |
 | `pnpm dev:public` | public-worker を `wrangler dev` で動かす |
+| `pnpm db:migrate:local` | ローカルの D1（`.wrangler/state`）にマイグレーションを当てる |
 | `pnpm build` | 管理画面をビルドする |
 | `pnpm storybook` | 管理画面の Storybook を動かす（http://localhost:6006） |
 | `pnpm test` | テストを流す（Node 上のテストと、Workers のランタイム上のテスト） |

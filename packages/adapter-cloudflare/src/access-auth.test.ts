@@ -60,10 +60,10 @@ function requestWith(token?: string) {
 const editor = { sub: "user-1", email: "editor@example.com" };
 
 describe("createAccessAuth", () => {
-  it("正しい JWT から編集者（sub と email）を返す", async () => {
+  it("正しい JWT から認証の結果（sub を authId に、email）を返す", async () => {
     const token = await sign(editor);
     expect(await auth.authenticate(requestWith(token))).toEqual({
-      id: "user-1",
+      authId: "user-1",
       email: "editor@example.com",
     });
   });

@@ -5,7 +5,7 @@ import { createD1Database } from "./database";
 
 // D1 の本物は workerd でしか動かないので、Drizzle が呼ぶメソッド（prepare・bind・batch など）だけを持つ偽物で確かめる。
 // 本物の D1（Miniflare のローカル版）での確認は database.workerd.test.ts で行う
-// テスト専用のテーブル。@kiji/db のスキーマはまだサンプルなので使わない
+// テスト専用のテーブル。kiji のスキーマやリポジトリに左右されずに、Drizzle の D1 版と D1 の batch の挙動だけを確かめるため
 const items = sqliteTable("items", {
   id: integer("id").primaryKey(),
   count: integer("count").notNull(),

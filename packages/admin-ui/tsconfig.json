@@ -2,16 +2,20 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     // ブラウザで動く SPA なので DOM の型を使う。
-    // Temporal の polyfill（ADR 0005）は TODO.md「管理画面の基盤」で入れる。それまでは Temporal を使うコードを書かない
-    // （型チェックは通るが、iOS Safari など Temporal のない環境では実行時に落ちる）
+    // Temporal は、ネイティブにないブラウザでは起動時に polyfill を読み込む（src/shared/infrastructure/temporal.ts。ADR 0005）
     "lib": ["ES2022", "esnext.temporal", "esnext.date", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // src の中は、ほかの層のファイルを `@/features/...` のように src からのパスで import する（ADR 0017）。
+    // Vite と Vitest は resolve.tsconfigPaths でこの設定を読む
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
     "vite.config.ts",
-    ".storybook/*.ts"
+    "vitest.config.ts",
+    ".storybook/*.ts",
+    "scripts/*.ts"
   ]
 }

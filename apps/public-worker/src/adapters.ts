@@ -1,11 +1,13 @@
-import { createD1Database, createR2Storage } from "@kiji/adapter-cloudflare";
 import {
-  type Adapters,
+  createD1PublicRepositories,
+  createR2Storage,
+} from "@kiji/adapter-cloudflare";
+import { noOpResponseCache, systemClock } from "@kiji/core";
+import {
   noEditorAuth,
-  noOpResponseCache,
+  type PublicAdapters,
   readOnlyStorage,
-  systemClock,
-} from "@kiji/core";
+} from "@kiji/core/public";
 
 /** wrangler.jsonc のバインディング */
 export interface Env {
@@ -14,9 +16,10 @@ export interface Env {
 }
 
 /** リクエストごとにアダプタを組み立てる（ADR 0007） */
-export function createAdapters(env: Env): Adapters {
+export function createAdapters(env: Env): PublicAdapters {
   return {
-    database: createD1Database(env.DB),
+    // 読み取りのメソッドだけを持つリポジトリの束（ADR 0013）
+    repositories: createD1PublicRepositories(env.DB),
     // 公開 API は読み取り専用（AGENTS.md の不変条件）。R2 のバインディングは書き込みもできるので、コードで塞ぐ
     storage: readOnlyStorage(createR2Storage(env.MEDIA)),
     // キャッシュの持ち方は後回しにした（TODO.md Phase 2「公開 API のスケール対策」）

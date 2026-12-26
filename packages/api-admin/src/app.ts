@@ -1,13 +1,8 @@
-import type { Adapters, Editor } from "@kiji/core";
+import { type Adapters, resolveEditor } from "@kiji/core/admin";
 import { Hono } from "hono";
-
-export interface AdminEnv {
-  Variables: {
-    adapters: Adapters;
-    /** 認証済みの編集者。認証のミドルウェアを通ったあとのルートでは必ず入っている */
-    editor: Editor;
-  };
-}
+import type { AdminEnv } from "./env";
+import { errorResponse } from "./error-response";
+import { meRoutes } from "./routes/me";
 
 /**
  * 管理 API の Hono アプリを作る。アダプタは Worker のエントリポイントでリクエストごとに組み立てて渡す（ADR 0007）。
@@ -17,19 +12,26 @@ export function createAdminApp(adapters: Adapters) {
   const app = new Hono<AdminEnv>().basePath("/api");
 
   // すべてのルートで編集者を特定する。Cloudflare Access の前段の保護とは別に、Worker 側でも検証する
-  // （docs/architecture.md「認証・セキュリティ」の多層防御）
+  // （docs/architecture.md「認証・セキュリティ」の多層防御）。認証できたら DB の編集者を引き、初めてなら登録する（ADR 0025）
   app.use(async (c, next) => {
-    const editor = await adapters.auth.authenticate(c.req.raw);
-    if (!editor) {
-      // エラーのレスポンスの形（本文の JSON）は、管理 API の設計と一緒に決める
-      return c.body(null, 401);
+    const identity = await adapters.auth.authenticate(c.req.raw);
+    if (!identity) {
+      // 管理画面は 401 を受けたらページを読み込み直し、Access のログインに戻す（ADR 0015 の論点 5）
+      return errorResponse(
+        c,
+        401,
+        "unauthenticated",
+        "Authentication required.",
+      );
     }
+    const editor = await resolveEditor(adapters, identity);
     c.set("adapters", adapters);
     c.set("editor", editor);
     return next();
   });
 
-  return app;
+  // ルートは .route() でつないだ戻り値を返す。管理画面の hc のクライアントは、この型（AdminApp）からルートの型を知る（ADR 0017）
+  return app.route("/me", meRoutes);
 }
 
 export type AdminApp = ReturnType<typeof createAdminApp>;

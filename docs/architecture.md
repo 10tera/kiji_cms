@@ -1,6 +1,6 @@
 # kiji_cms アーキテクチャ方針
 
-最終更新: 2026-12-24
+最終更新: 2026-12-25
 
 Cloudflare ファーストで、日本語を第一に考えた headless CMS を作る（管理画面とコンテンツは多言語にも対応する）。この文書は技術選定と構成の方針をまとめたもの。実装タスクは [TODO.md](../TODO.md) で管理する。
 
@@ -45,7 +45,7 @@ api.<domain>    ────────────────────→ 
 | API | Hono | Workers ネイティブ、軽量、ミドルウェアが揃っている |
 | バリデーション | Valibot（`@hono/standard-validator`）（[ADR 0001](decisions/0001-valibot.md)） | 管理 API・公開 API の入力検証と管理画面のフォームで同じスキーマを使う。使った分だけバンドルされる |
 | 管理画面 | **React の SPA**（Vite + TanStack Router。[ADR 0008](decisions/0008-admin-ui-build.md)） | 管理画面に SSR は不要。静的アセットとして配信する。Next.js + OpenNext をやめる（後述） |
-| 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
+| 管理画面の UI | Tailwind CSS v4 + shadcn/ui、React Compiler（[ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md)）。shadcn/ui の土台は Base UI、トーストは Sonner、アイコンは lucide-react（[ADR 0022](decisions/0022-shadcn-ui-setup.md)）。スタイルは Nova、フォントは OS のフォント（Web フォントを使わない）、テーマの CSS は `shadcn` の `tailwind.css` を読み込む（[ADR 0023](decisions/0023-shadcn-ui-style-and-font.md)）。`cn()` は `cn` パッケージ（[ADR 0024](decisions/0024-cn-package.md)） | AI が扱い慣れていて UI を作る速度が出る。メモ化を手で書かない |
 | 開発環境 | `@cloudflare/vite-plugin` | SPA と Worker を workerd 上で一緒に動かせる |
 | API とフロントの型共有 | Hono RPC（`hc`） | 公開 API の仕様は `hono-openapi`（Valibot から OpenAPI を出力）で外部に出す |
 | ルーティング / データ取得 / フォーム | TanStack Router / TanStack Query / TanStack Form | |
@@ -150,6 +150,7 @@ apps/
 
 - **Cloudflare Access で `admin.<domain>` 全体を保護する**。シークレットキー認証は採用しない
 - 認証は `Auth` アダプタ越しに行い、管理 API は「リクエストから編集者を特定する」インターフェースだけに依存する。Node 版では組み込み認証のアダプタに差し替える
+- `Auth` は認証の結果（`AuthIdentity { authId, email }`。`authId` は JWT の `sub`）を返す。管理 API の認証のミドルウェアが、リクエストのたびに `auth_id` で `editors` を引き、いなければ登録し（MVP の役割は管理者）、メールアドレスが変わっていれば更新する。ルートには DB の編集者（`Editor`。`id` は UUID v7 で、作成者・更新者の列が参照する）が渡る（[ADR 0025](decisions/0025-editor-registration.md)。ADR 0007 の `Auth` の形を置き換えた）
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
 - Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
@@ -221,6 +222,10 @@ apps/
 - バリデーションは Valibot を使う（[ADR 0001](decisions/0001-valibot.md)）
 - Cloudflare Workflows は使わない。開発ツールと管理画面の UI の構成は [ADR 0002](decisions/0002-tooling-and-admin-ui-stack.md) のとおり
 - CSS の lint はしない（Tailwind 前提で手書きの CSS が少ないため。`*.css` が 300 行を超えたら見直す。[ADR 0003](decisions/0003-css-linting.md)）
+- shadcn/ui の土台は Base UI、トーストは Sonner、アイコンは lucide-react。管理画面は今はライトだけ（ダークモード用の色の変数は残し、切り替えは後で入れる）。コンポーネントは `src/shared/ui` に置く（[ADR 0022](decisions/0022-shadcn-ui-setup.md)。2026-12-25 に人間が決定）
+- shadcn/ui のスタイルは Nova。管理画面は Web フォントを使わず、日本語のフォントを含む OS のフォントで表示する。shadcn/ui のテーマの CSS は、`shadcn` を devDependencies に入れて `@import "shadcn/tailwind.css"` で読み込む（[ADR 0023](decisions/0023-shadcn-ui-style-and-font.md)。2026-12-25 に人間が決定）
+- クラス名をまとめる `cn()` は `cn` パッケージを使う（`clsx` と `tailwind-merge` は使わない。[ADR 0024](decisions/0024-cn-package.md)。2026-12-25 に人間が決定）
+- `Auth` アダプタは認証の結果を `AuthIdentity { authId, email }` で返し、`Editor` は DB の編集者を指す。編集者の登録は管理 API の認証のミドルウェアで、リクエストのたびに行う（[ADR 0025](decisions/0025-editor-registration.md)。2026-12-26 に人間が決定）
 - oxlint は型情報を使うルールも有効にする（`oxlint-tsgolint` を使い、常に `--type-aware` で実行する。[ADR 0004](decisions/0004-oxlint-type-aware.md)）
 - コンテンツと管理画面の UI を多言語に対応させる。既定の言語は日本語（2026-12-22 に人間が決定）
 - 日付・時刻は Temporal で扱い、DB には UTC で保存する。タイムゾーンは CMS 全体で 1 つ設定する（既定は `Asia/Tokyo`。2026-12-22 に人間が決定）

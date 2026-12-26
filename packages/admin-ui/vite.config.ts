@@ -1,6 +1,8 @@
 import { resolve } from "node:path";
+import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import react from "@vitejs/plugin-react";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 // 管理画面は SSR のない SPA で、ビルドの出力は静的ファイルだけにする（ADR 0008）。
@@ -9,14 +11,23 @@ import { defineConfig } from "vite";
 // そのとき作業ディレクトリが apps/admin-worker になるので、パスはこのファイルからの絶対パスで書く
 export default defineConfig({
   root: import.meta.dirname,
+  // tsconfig.json の paths（`@/` → src）を使う
+  resolve: { tsconfigPaths: true },
   plugins: [
     // react() より前に置く必要がある（ルートのファイルを先に変換するため）
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
       routesDirectory: resolve(import.meta.dirname, "src/routes"),
-      generatedRouteTree: resolve(import.meta.dirname, "src/routeTree.gen.ts"),
+      generatedRouteTree: resolve(
+        import.meta.dirname,
+        "src/app/routeTree.gen.ts",
+      ),
     }),
     react(),
+    // React Compiler（ADR 0002）。メモ化をコンパイラに任せ、手作業の useMemo・useCallback は原則書かない
+    babel({ presets: [reactCompilerPreset()] }),
+    // Tailwind CSS v4（ADR 0002）。src/app/styles.css の `@import "tailwindcss"` から、使っているクラスの CSS だけを作る
+    tailwindcss(),
   ],
 });

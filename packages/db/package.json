@@ -4,16 +4,23 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/schema.ts"
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./testing": "./src/testing.ts",
+    "./testing/constraints": "./src/constraint-suite.ts",
+    "./testing/repositories": "./src/repository-suite.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "drizzle-orm": "catalog:"
+    "@kiji/core": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "valibot": "catalog:"
   },
   "devDependencies": {
+    "@libsql/client": "catalog:",
     "drizzle-kit": "catalog:"
   }
 }

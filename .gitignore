@@ -12,6 +12,11 @@ node_modules
 
 # testing
 /coverage
+# Playwright の結果と記録（apps/admin-worker の E2E）
+test-results/
+playwright-report/
+# Vitest のブラウザのモードが失敗時に残すスクリーンショット（packages/admin-ui の `pnpm test:ui`）
+__screenshots__/
 
 # Vite のビルド出力（packages/admin-ui など）
 dist/

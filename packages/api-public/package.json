@@ -9,5 +9,8 @@
   "dependencies": {
     "@kiji/core": "workspace:*",
     "hono": "catalog:"
+  },
+  "devDependencies": {
+    "@kiji/db": "workspace:*"
   }
 }

@@ -1,9 +1,9 @@
-import type { Adapters } from "@kiji/core";
+import type { PublicAdapters } from "@kiji/core/public";
 import { Hono } from "hono";
 
 export interface PublicEnv {
   Variables: {
-    adapters: Adapters;
+    adapters: PublicAdapters;
   };
 }
 
@@ -18,7 +18,7 @@ const ALLOW_HEADER = READ_METHODS.join(", ");
  *
  * API キーの検証は、API キーのテーブルと受け取り方を決めてから足す（Phase 1「公開 API」）。
  */
-export function createPublicApp(adapters: Adapters) {
+export function createPublicApp(adapters: PublicAdapters) {
   const app = new Hono<PublicEnv>().basePath("/v1");
 
   app.use(async (c, next) => {

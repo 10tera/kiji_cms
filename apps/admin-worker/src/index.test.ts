@@ -1,10 +1,45 @@
-import { describe, expect, it } from "vitest";
+import type { Editor } from "@kiji/core";
+import type { Repositories } from "@kiji/core/admin";
+import { describe, expect, it, vi } from "vitest";
 import type { Env } from "./adapters";
 import worker from "./index";
 
 // Worker の配線（アダプタの組み立てと、認証の判定の通し方）を Node 上で確かめる。
-// D1・R2 はこのテストでは呼ばれないので、中身のない偽物を渡す。
+// D1・R2 はこのテストでは呼ばれないので、中身のない偽物を渡す。認証を通ると管理 API が編集者を引く（ADR 0025）ので、
+// D1 のリポジトリの束だけはメモリ上の偽物に差し替える（D1 の実物での確認は index.workerd.test.ts で行う）。
 // workerd 上での確認（wrangler.jsonc の設定のままローカル用の Auth が効くか）は index.workerd.test.ts で行う
+// vi.mock はファイルの先頭に持ち上げられるので、モックの中で使う値は vi.hoisted で一緒に持ち上げる
+const { notCalled } = vi.hoisted(() => ({
+  notCalled: () => {
+    throw new Error("このテストでは使わない");
+  },
+}));
+
+vi.mock(import("@kiji/adapter-cloudflare"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  createD1Repositories: (): Repositories => {
+    const editors = new Map<string, Editor>();
+    return {
+      editors: {
+        findByAuthId: async (authId) => editors.get(authId) ?? null,
+        insertIfAbsent: async (editor) => {
+          if (!editors.has(editor.authId)) {
+            editors.set(editor.authId, editor);
+          }
+        },
+        updateEmail: async () => {},
+      },
+      // 認証の配線のテストでは呼ばれない
+      collections: {
+        list: notCalled,
+        findByName: notCalled,
+        insert: notCalled,
+        update: notCalled,
+        delete: notCalled,
+      },
+    };
+  },
+}));
 function createEnv(overrides: Partial<Env> = {}): Env {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- テストで呼ばれないバインディングの偽物
   const unused = {} as unknown as D1Database & R2Bucket;

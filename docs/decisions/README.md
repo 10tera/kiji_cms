@@ -37,7 +37,7 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0004](0004-oxlint-type-aware.md) | oxlint の type-aware linting のために oxlint-tsgolint を追加する | 承認 |
 | [0005](0005-temporal-polyfill.md) | Temporal を使える環境と polyfill | 承認 |
 | [0006](0006-node-26.md) | 開発と CI の Node を 26 LTS に上げる（0002 の Node 24 を置き換え） | 承認 |
-| [0007](0007-adapter-interfaces.md) | アダプタのインターフェースと、API パッケージへの渡し方（`Database` の部分は 0013 で置き換え） | 承認 |
+| [0007](0007-adapter-interfaces.md) | アダプタのインターフェースと、API パッケージへの渡し方（`Database` の部分は 0013、`Auth` の戻り値の形は 0025 で置き換え） | 承認 |
 | [0008](0008-admin-ui-build.md) | 管理画面を Vite + TanStack Router で作るか、TanStack Start の SPA モードで作るか | 承認 |
 | [0009](0009-access-jwt-verification.md) | Cloudflare Access の JWT の検証方法 | 承認 |
 | [0010](0010-overview.md) | 全体像（役割・MVP の流れ・画面と API の一覧） | 承認 |
@@ -52,5 +52,9 @@ AGENTS.md の「判断のルール」で「AI が提案し、人間が決める�
 | [0019](0019-testing-strategy.md) | テストの方針（層ごとの分担・サービスのテスト・管理画面・実行する場所） | 承認 |
 | [0020](0020-permissions.md) | 権限（役割の形・MVP での備え・役割の初期値） | 承認 |
 | [0021](0021-rich-text.md) | リッチテキスト（エディタ・保存形式・公開 API での返し方・使える要素） | 承認 |
+| [0022](0022-shadcn-ui-setup.md) | shadcn/ui の入れ方（土台のライブラリ・トースト・アイコン・ダークモード・入れる順番） | 承認 |
+| [0023](0023-shadcn-ui-style-and-font.md) | shadcn/ui のスタイルとフォント、テーマの CSS の持ち方 | 承認 |
+| [0024](0024-cn-package.md) | クラス名をまとめる関数（`cn` パッケージか、`clsx` と `tailwind-merge` か） | 承認 |
+| [0025](0025-editor-registration.md) | 編集者の登録と、認証の結果と編集者の型の分け方 | 承認 |
 
 ADR を作る前の初期の決定事項は [docs/architecture.md](../architecture.md) の「決定済み事項」にまとめてある。

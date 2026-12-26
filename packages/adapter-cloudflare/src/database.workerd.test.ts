@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createD1Database } from "./database";
 
 // Miniflare のローカルの D1 で、Drizzle の D1 版と D1 の batch が実際に動くかを確かめる（偽物での確認は database.test.ts）。
-// テスト専用のテーブル。@kiji/db のスキーマはまだサンプルなので使わない
+// テスト専用のテーブル。kiji のスキーマやリポジトリに左右されずに、Drizzle の D1 版と D1 の batch の挙動だけを確かめるため
 const items = sqliteTable("items", {
   id: integer("id").primaryKey(),
   count: integer("count").notNull(),

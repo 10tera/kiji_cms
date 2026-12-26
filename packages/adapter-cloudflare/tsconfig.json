@@ -3,7 +3,9 @@
   "compilerOptions": {
     // Workers のランタイムの型（D1Database・R2Bucket など）を使う。
     // WebWorker の lib は workers-types と宣言が重なるので入れない
-    "types": ["@cloudflare/workers-types"]
+    // @cloudflare/vitest-plugin/types は workerd 上のテストで使う `cloudflare:test`（applyD1Migrations など）の型。
+    // 本番のコードからも見えるが、本番のコードでは `cloudflare:test` を import しない
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["src/**/*.ts"]
 }

@@ -1,4 +1,4 @@
-import type { Adapters } from "@kiji/core";
+import type { PublicAdapters } from "@kiji/core/public";
 import { describe, expect, it } from "vitest";
 import { createPublicApp } from "./app";
 
@@ -7,15 +7,11 @@ const unused = (name: string) => () => {
   throw new Error(`${name} はこのテストでは使わない`);
 };
 
-function createAdapters(): Adapters {
+function createAdapters(): PublicAdapters {
   return {
     auth: { authenticate: unused("auth.authenticate") },
-    database: {
-      get db(): never {
-        return unused("database.db")();
-      },
-      batch: unused("database.batch"),
-    },
+    // まだリポジトリがないので空の束
+    repositories: {},
     storage: {
       put: unused("storage.put"),
       get: unused("storage.get"),

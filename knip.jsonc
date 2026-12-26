@@ -11,11 +11,14 @@
         "@typescript/native-preview",
       ],
     },
-    "packages/db": {
-      "ignoreDependencies": [
-        // テーブルの定義（drizzle-orm/sqlite-core を使う）を足すまで、schema.ts は空。テーブルを足したらこの項目を消す
-        "drizzle-orm",
-      ],
+    "packages/admin-ui": {
+      // TanStack Router が生成するルートの一覧。Knip の TanStack Router の設定が既定の場所（src/routeTree.gen.ts）しか見ないので、
+      // src/app/ に移したものを入口として書く（入口の export は「使われていない」と報告されない）。
+      // 既定の入口（package.json・index.html・設定ファイルから見つかるもの）も残すために、"!" を付けない書き方にしている
+      // src/shared/ui は shadcn/ui の CLI が写したコンポーネント（ADR 0022）。部品をまとめて export するので、まだ使っていない部品（SelectScrollUpButton など）もある。
+      // CLI の出力のまま保つために、入口として扱って未使用の export を報告させない。
+      // そのかわり、部品のファイルが丸ごと使われていなくても報告されない（使わないと決めた部品は git rm で消す）
+      "entry": ["src/app/routeTree.gen.ts", "src/shared/ui/*.tsx"],
     },
   },
 }

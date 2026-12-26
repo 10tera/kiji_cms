@@ -5,5 +5,8 @@
     "lib": ["ES2022", "esnext.temporal", "esnext.date", "WebWorker"],
     "types": []
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  // テストの土台（src/testing.ts。メモリ上の libSQL を使う）と、それを使うテストは tsconfig.node.json で確かめる。
+  // 本体に Node の型を入れないため（packages/db と同じ分け方）
+  "exclude": ["src/testing.ts", "src/**/*.test.ts"]
 }

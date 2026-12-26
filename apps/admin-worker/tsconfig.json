@@ -1,7 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["@cloudflare/workers-types"]
+    // @cloudflare/vitest-plugin/types は workerd 上のテストで使う `cloudflare:test`（applyD1Migrations）の型。
+    // 本番のコードからも見えるが、本番のコードでは `cloudflare:test` を import しない
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["src/**/*.ts"]
 }

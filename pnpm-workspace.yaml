@@ -8,6 +8,8 @@ catalog:
   hono: ^4.12.25
   drizzle-orm: ^0.45.2
   drizzle-kit: ^0.31.10
+  # テスト用のメモリ上の DB（@kiji/db/testing。ADR 0012・0019）。drizzle-orm の optional peer なので、入れたあと drizzle-orm が 2 つに分かれていないかを lockfile で確かめる
+  "@libsql/client": ^0.18.0
   # 認証（Cloudflare Access の JWT の検証。ADR 0009）
   jose: ^6.3.1
   # 管理画面
@@ -17,14 +19,42 @@ catalog:
   "@types/react-dom": ^19
   vite: ^8.0.16
   "@vitejs/plugin-react": ^6.4.0
+  # React Compiler（ADR 0002）。@vitejs/plugin-react v6 は Babel を持たないので、@rolldown/plugin-babel で Babel の
+  # プラグインとして動かす（plugin-react の Rust 版の compiler オプションは、まだ実験的なので使わない）
+  "@rolldown/plugin-babel": ^0.3.2
+  "@babel/core": ^8.1.9
+  babel-plugin-react-compiler: ^1.0.0
   "@tanstack/react-router": ^1.171.0
   "@tanstack/router-plugin": ^1.170.1
   "@tanstack/react-query": ^5.108.9
+  # フォーム（ADR 0002・0017）。Valibot のスキーマは Standard Schema として TanStack Form にそのまま渡す（ADR 0001）
+  "@tanstack/react-form": ^1.33.6
+  valibot: ^1.6.0
+  # 管理画面で、ネイティブの Temporal がないブラウザ（iOS Safari など）でだけ読み込む（ADR 0005）。
+  # iOS Safari が Temporal にネイティブ対応したら外す
+  temporal-polyfill: ^1.0.9
+  # スタイル（ADR 0002）。本体と Vite のプラグインは同じバージョンでそろえて上げる
+  tailwindcss: ^4.3.5
+  "@tailwindcss/vite": ^4.3.5
+  # shadcn/ui（ADR 0022・0023・0024）。shadcn は CLI と、コンポーネントが使うテーマの CSS（shadcn/tailwind.css）を持つ。
+  # 上げると CSS の中身が黙って変わるので、管理画面のストーリーで見た目を確かめる
+  shadcn: ^4.24.1
+  tw-animate-css: ^1.5.0
+  # shadcn/ui のコンポーネントが使うもの。土台は Base UI、トーストは Sonner、アイコンは lucide-react（ADR 0022）、cn() は cn（ADR 0024）。
+  # cn は 0.x なので、マイナーバージョンでも変更点を読んでから上げる
+  "@base-ui/react": ^1.10.0
+  class-variance-authority: ^0.7.1
+  lucide-react: ^1.96.0
+  cn: ^0.5.2
+  sonner: ^2.0.8
   # Storybook（管理画面のコンポーネント用）。本体とアドオン・フレームワークは同じバージョンでそろえて上げる
   storybook: ^11.1.0
   "@storybook/react-vite": ^11.1.0
   "@storybook/addon-a11y": ^11.1.0
   "@storybook/addon-docs": ^11.1.0
+  "@storybook/addon-vitest": ^11.1.0
+  # ストーリーをテストとして Vitest のブラウザ（Playwright）で流す（ADR 0019）。vitest と同じバージョンでそろえて上げる
+  "@vitest/browser-playwright": ^5.1.2
   # Cloudflare
   wrangler: ^4.176.2
   # v4 と v5 が混ざると、drizzle-orm が optional peer の違いで 2 つ入り、スキーマの型が合わなくなるので、v5 系にそろえる。
@@ -39,6 +69,10 @@ catalog:
   "@typescript/native-preview": 7.0.0-dev.20260707.2
   "@types/node": ^26.6.12
   vitest: ^5.1.2
+  # E2E（ADR 0002・0019）。上げたら手元のブラウザを入れ直す（pnpm --filter @kiji/admin-worker exec playwright install chromium）。CI は毎回入れる
+  "@playwright/test": ^1.66.1
+  # @vitest/browser-playwright が使う Playwright の本体。@playwright/test と同じバージョンでそろえて上げる（ブラウザを共用するため）
+  playwright: ^1.66.1
   # lint・整形・フック
   # oxlint と oxlint-tsgolint は組み合わせによって動かなくなることがあるので、バージョンを固定して必ず同時に上げる（ADR 0004）
   oxlint: 1.98.0

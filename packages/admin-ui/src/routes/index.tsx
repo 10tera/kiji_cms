@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useMessages } from "@/shared/lib/i18n";
+import { messages } from "./-messages";
 
 export const Route = createFileRoute("/")({
   component: Home,
 });
 
 function Home() {
-  return <h1>ダッシュボード</h1>;
+  const text = useMessages(messages);
+  return <h1 className="text-xl font-bold">{text.dashboard}</h1>;
 }

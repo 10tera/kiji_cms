@@ -1,11 +1,12 @@
-import type * as schema from "@kiji/db";
 import type { BatchItem, BatchResponse } from "drizzle-orm/batch";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
+import type * as schema from "./schema";
 
 type Schema = typeof schema;
 
 /**
  * DB（SQLite 系）へのアクセス。D1 と libSQL のどちらの Drizzle もこの形を満たす（ADR 0007）。
+ * リポジトリの実装（このパッケージ）だけが使う。サービス（core）には渡さず、リポジトリの束にしてから渡す（ADR 0013）。
  *
  * - 対話的トランザクション（`db.transaction()`）は使わない。D1 が対応していないため
  * - 複数の書き込みをまとめて確定させたいときは `batch` を使う（途中で失敗したらすべて取り消される）
