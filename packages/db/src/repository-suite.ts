@@ -4,6 +4,7 @@
 // - D1: packages/adapter-cloudflare/src/repositories.workerd.test.ts
 import type {
   Collection,
+  ContentChanges,
   ContentListQuery,
   Editor,
   Field,
@@ -24,6 +25,8 @@ export interface OpenedTestRepositories {
 const T1 = Temporal.Instant.from("2026-12-24T00:00:00Z");
 
 const T2 = Temporal.Instant.from("2026-12-25T00:00:00Z");
+
+const T3 = Temporal.Instant.from("2026-12-26T00:00:00Z");
 
 const titleField: Field = {
   id: "title",
@@ -89,6 +92,24 @@ function newContent(n = 1, overrides: Partial<NewContent> = {}): NewContent {
   };
 }
 
+/** `n` 番目のメディアを使う中身 */
+const cover = (n: number) => ({ cover: { mediaId: mediaId(n), alt: "" } });
+
+/** 下書きを保存するときの書き込み */
+function contentChanges(
+  overrides: Partial<ContentChanges> = {},
+): ContentChanges {
+  return {
+    draft: { title: "直した記事" },
+    published: null,
+    updatedAt: T2,
+    updatedBy: editor().id,
+    publishedAt: null,
+    revisedAt: null,
+    ...overrides,
+  };
+}
+
 /**
  * リポジトリのテストを定義する。`open` は、編集者などの行がない DB のリポジトリの束を返す
  */
@@ -124,11 +145,22 @@ export function describeRepositories(
     const countContents = () =>
       opened.query("SELECT id FROM contents").then((rows) => rows.length);
 
-    /** 保存・公開はまだリポジトリにないので、公開した状態は SQL で作る */
-    const publish = (n: number, at: string, keepsDraft = false) =>
-      opened.query(
-        `UPDATE content_locales SET published_data = draft_data, draft_data = ${keepsDraft ? "draft_data" : "NULL"}, version = version + 1, published_at = '${at}', revised_at = '${at}', updated_at = '${at}' WHERE content_id = '${newContent(n).id}'`,
+    /** `n` 番目の、下書きのままのコンテンツを公開した状態にする */
+    const publish = (n: number, at: Temporal.Instant, keepsDraft = false) => {
+      const { id, draft } = newContent(n);
+      return opened.repositories.contents.update(
+        id,
+        "ja",
+        contentChanges({
+          draft: keepsDraft ? draft : null,
+          published: draft,
+          updatedAt: at,
+          publishedAt: at,
+          revisedAt: at,
+        }),
+        1,
       );
+    };
 
     /** 一覧のスラッグの並びと総件数 */
     const listContents = async (overrides: Partial<ContentListQuery> = {}) => {
@@ -456,7 +488,7 @@ export function describeRepositories(
           ]);
         });
 
-        // D1 は 1 つの文のパラメータが 100 個までなので、フィールドの上限（100 個）まで画像があっても分けて書けることを確かめる
+        // D1 は 1 つの文のパラメータが 100 個までなので、フィールドの上限（100 個）まで画像があっても書けることを確かめる
         it("画像が 100 枚あっても作れる", async () => {
           const numbers = Array.from({ length: 100 }, (_, index) => index + 1);
           await addMedia(...numbers);
@@ -574,7 +606,7 @@ export function describeRepositories(
         it.each(["updatedAt", "publishedAt", "revisedAt"] as const)(
           "%s で並べ、同じ日時（公開していないものどうし）は ID の順にする",
           async (orderBy) => {
-            await publish(1, "2026-12-26T00:00:00.000Z");
+            await publish(1, T3);
             const slugs = (await listContents({ orderBy, direction: "desc" }))
               .slugs;
             expect(slugs).toEqual(["post-1", "post-3", "post-2"]);
@@ -582,8 +614,8 @@ export function describeRepositories(
         );
 
         it("状態で絞り込み、総件数も絞り込んだ数になる", async () => {
-          await publish(1, "2026-12-26T00:00:00.000Z");
-          await publish(2, "2026-12-26T00:00:00.000Z", true);
+          await publish(1, T3);
+          await publish(2, T3, true);
 
           expect(await listContents({ status: "published" })).toEqual({
             slugs: ["post-1"],
@@ -599,6 +631,212 @@ export function describeRepositories(
             slugs: ["post-3"],
             totalCount: 1,
           });
+        });
+      });
+
+      describe("保存・公開・非公開（update）", () => {
+        const { id, collectionId } = newContent();
+        const usedMedia = () =>
+          opened.query(
+            `SELECT media_id FROM media_usages WHERE content_id = '${id}' ORDER BY media_id`,
+          );
+
+        it("中身・日時・更新者を書き換え、版を 1 つ進める。ほかのコンテンツと、作成日時・作成者・スラッグは変わらない", async () => {
+          const { contents, editors } = opened.repositories;
+          const other = editor({
+            id: "0194a000-0000-7000-8000-000000000002",
+            authId: "auth-2",
+          });
+          await editors.insertIfAbsent(other);
+          await contents.insert(newContent(1));
+          await contents.insert(newContent(2));
+          const changes = contentChanges({
+            published: { title: "公開中" },
+            updatedBy: other.id,
+            publishedAt: T2,
+            revisedAt: T3,
+          });
+
+          expect(await contents.update(id, "ja", changes, 1)).toEqual({
+            ok: true,
+            value: undefined,
+          });
+
+          expect(await contents.findById(collectionId, id, "ja")).toEqual({
+            ...newContent(1),
+            ...changes,
+            version: 2,
+          });
+          expect(
+            await contents.findById(collectionId, newContent(2).id, "ja"),
+          ).toMatchObject({ draft: newContent(2).draft, version: 1 });
+        });
+
+        it("null にした中身は、なくなる", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent());
+          await publish(1, T2);
+          expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
+            { draft: null, published: newContent().draft },
+          );
+
+          await contents.update(id, "ja", contentChanges(), 2);
+          expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
+            { draft: { title: "直した記事" }, published: null },
+          );
+        });
+
+        it("下書きと公開中の両方の画像を使用箇所にし、使わなくなった画像は外す", async () => {
+          const { contents } = opened.repositories;
+          await addMedia(1, 2, 3);
+          await contents.insert(newContent(1, { draft: cover(1) }));
+          await contents.insert(newContent(2, { draft: cover(1) }));
+
+          await contents.update(
+            id,
+            "ja",
+            contentChanges({
+              draft: cover(2),
+              // 画像 2 は下書きと重なり、画像 3 は公開中の中身だけが使う
+              published: { ...cover(3), icon: cover(2).cover },
+              publishedAt: T2,
+              revisedAt: T2,
+            }),
+            1,
+          );
+
+          expect(await usedMedia()).toEqual([
+            { media_id: mediaId(2) },
+            { media_id: mediaId(3) },
+          ]);
+          // ほかのコンテンツの使用箇所は変わらない
+          expect(await usages()).toContainEqual({
+            content_id: newContent(2).id,
+            media_id: mediaId(1),
+          });
+        });
+
+        it("ほかのロケールが使っている画像は、使用箇所に残る", async () => {
+          const { contents } = opened.repositories;
+          await addMedia(1, 2);
+          await contents.insert(newContent(1, { draft: cover(1) }));
+          await opened.query(
+            `INSERT INTO content_locales (content_id, locale, draft_data, updated_at, updated_by) SELECT content_id, 'en', draft_data, updated_at, updated_by FROM content_locales WHERE content_id = '${id}'`,
+          );
+
+          await contents.update(
+            id,
+            "ja",
+            contentChanges({ draft: cover(2) }),
+            1,
+          );
+
+          expect(await usedMedia()).toEqual([
+            { media_id: mediaId(1) },
+            { media_id: mediaId(2) },
+          ]);
+          expect(await contents.findById(collectionId, id, "en")).toMatchObject(
+            { draft: cover(1), version: 1 },
+          );
+        });
+
+        it("読んだあとでほかの人が先に更新していれば version_conflict を返し、中身も使用箇所も変えない", async () => {
+          const { contents } = opened.repositories;
+          await addMedia(1, 2);
+          await contents.insert(newContent());
+          await contents.update(
+            id,
+            "ja",
+            contentChanges({ draft: cover(1) }),
+            1,
+          );
+
+          expect(
+            await contents.update(
+              id,
+              "ja",
+              contentChanges({ draft: cover(2) }),
+              1,
+            ),
+          ).toEqual({ ok: false, error: { code: "version_conflict" } });
+          expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
+            { draft: cover(1), version: 2 },
+          );
+          expect(await usedMedia()).toEqual([{ media_id: mediaId(1) }]);
+        });
+
+        it("メディア一覧にない画像があれば、その ID と media_not_found を返し、中身も使用箇所も変えない", async () => {
+          const { contents } = opened.repositories;
+          await addMedia(1);
+          await contents.insert(newContent(1, { draft: cover(1) }));
+
+          expect(
+            await contents.update(
+              id,
+              "ja",
+              contentChanges({
+                draft: cover(2),
+                published: cover(3),
+                publishedAt: T2,
+                revisedAt: T2,
+              }),
+              1,
+            ),
+          ).toEqual({
+            ok: false,
+            error: {
+              code: "media_not_found",
+              details: { mediaIds: [mediaId(2), mediaId(3)] },
+            },
+          });
+          expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
+            { draft: cover(1), version: 1 },
+          );
+          expect(await usedMedia()).toEqual([{ media_id: mediaId(1) }]);
+        });
+
+        // 下書きと公開中を合わせると 100 個を超えうるので、ない画像を調べる文も D1 のパラメータの上限で分ける
+        it("画像が 100 枚を超えていても、メディア一覧にない画像を見つける", async () => {
+          const { contents } = opened.repositories;
+          const numbers = Array.from({ length: 100 }, (_, index) => index + 1);
+          await addMedia(...numbers);
+          await contents.insert(newContent());
+
+          const result = await contents.update(
+            id,
+            "ja",
+            contentChanges({
+              draft: Object.fromEntries(
+                numbers.map((n) => [`f${n}`, cover(n).cover]),
+              ),
+              published: cover(101),
+              publishedAt: T2,
+              revisedAt: T2,
+            }),
+            1,
+          );
+
+          expect(result).toEqual({
+            ok: false,
+            error: {
+              code: "media_not_found",
+              details: { mediaIds: [mediaId(101)] },
+            },
+          });
+        });
+
+        it("消されたコンテンツや、中身のないロケールなら not_found を返す", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent());
+          const notFound = { ok: false, error: { code: "not_found" } };
+
+          expect(await contents.update(id, "en", contentChanges(), 1)).toEqual(
+            notFound,
+          );
+          await contents.delete(id);
+          expect(await contents.update(id, "ja", contentChanges(), 1)).toEqual(
+            notFound,
+          );
         });
       });
 

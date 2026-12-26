@@ -1,6 +1,7 @@
 import type { Collection, CollectionChanges } from "./collection";
 import type {
   Content,
+  ContentChanges,
   ContentListQuery,
   ContentPage,
   NewContent,
@@ -79,6 +80,24 @@ export interface ContentRepository {
       ServiceError<
         "slug_taken" | "content_exists" | "media_not_found" | "not_found"
       >
+    >
+  >;
+  /**
+   * 1 つのロケールの中身を書き換え、版を `readVersion` + 1 にする。`changes` は `saveDraft` などで作る。
+   * 同じ `batch` で `media_usages` を入れ直すので、失敗したらどちらも変わらない。
+   * - 読んだあとで、ほかの人が先に更新していれば `version_conflict`
+   * - 読んだあとで消されていれば `not_found`
+   * - 中身の画像がメディア一覧になければ `media_not_found`（`details.mediaIds` に、ないものの ID）
+   */
+  update(
+    id: string,
+    locale: string,
+    changes: ContentChanges,
+    readVersion: number,
+  ): Promise<
+    Result<
+      void,
+      ServiceError<"version_conflict" | "not_found" | "media_not_found">
     >
   >;
   /** すべてのロケールの中身ごと消す（ADR 0011）。使っていたメディアは「使われていない」扱いになる。なければ何もしない */

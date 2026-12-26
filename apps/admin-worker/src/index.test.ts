@@ -41,6 +41,7 @@ vi.mock(import("@kiji/adapter-cloudflare"), async (importOriginal) => ({
         list: notCalled,
         findById: notCalled,
         insert: notCalled,
+        update: notCalled,
         delete: notCalled,
       },
     };
