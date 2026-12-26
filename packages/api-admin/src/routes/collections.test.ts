@@ -18,6 +18,8 @@ const blogs: NewCollection = {
   ],
 };
 
+const MISSING_ID = "0194a000-0000-7000-8000-0000000000ff";
+
 /** 型の上では送れない本文を送る */
 function postRaw(app: TestAdminApp["app"], body: string) {
   return app.request("/api/collections", {
@@ -45,9 +47,23 @@ describe("/api/collections", () => {
     let now = TEST_NOW;
     const result = await open({ clock: { now: () => now } });
     const res = await result.client.api.collections.$post({ json: blogs });
-    expect(res.status).toBe(201);
+    if (res.status !== 201) throw new Error(`作れない: ${res.status}`);
     now = now.add({ seconds: 1 });
     return { ...result, created: await res.json() };
+  }
+
+  /** 画面を開いている間に、ほかの人が blogs の名前を変え、別のコレクションに blogs と付けたアプリ。版は同じ 1 になる */
+  async function openWithSwappedName() {
+    const result = await openWithBlogs();
+    const { client, created } = result;
+    await client.api.collections[":collection"].$patch({
+      param: { collection: "blogs" },
+      json: { id: created.id, version: 1, name: "old-blogs" },
+    });
+    await client.api.collections.$post({
+      json: { ...blogs, label: "別のブログ" },
+    });
+    return result;
   }
 
   describe("POST /api/collections", () => {
@@ -224,7 +240,7 @@ describe("/api/collections", () => {
 
       const res = await client.api.collections[":collection"].$patch({
         ...blogsParam,
-        json: { version: 1, label: "日記" },
+        json: { id: created.id, version: 1, label: "日記" },
       });
 
       expect(res.status).toBe(200);
@@ -241,7 +257,7 @@ describe("/api/collections", () => {
     });
 
     it("名前とフィールド定義を変えられ、古い名前では引けなくなる", async () => {
-      const { client } = await openWithBlogs();
+      const { client, created } = await openWithBlogs();
       const fields: NewCollection["fields"] = [
         {
           id: "day",
@@ -255,7 +271,7 @@ describe("/api/collections", () => {
 
       const res = await client.api.collections[":collection"].$patch({
         ...blogsParam,
-        json: { version: 1, name: "posts", fields },
+        json: { id: created.id, version: 1, name: "posts", fields },
       });
 
       expect(res.status).toBe(200);
@@ -269,11 +285,11 @@ describe("/api/collections", () => {
     });
 
     it("読んだ版が古ければ 409 の version_conflict にし、何も変えない", async () => {
-      const { adapters, client } = await openWithBlogs();
+      const { adapters, client, created } = await openWithBlogs();
       const patch = (label: string) =>
         client.api.collections[":collection"].$patch({
           ...blogsParam,
-          json: { version: 1, label },
+          json: { id: created.id, version: 1, label },
         });
       await patch("1 人目");
 
@@ -289,18 +305,18 @@ describe("/api/collections", () => {
     });
 
     it("サービスが読んだあとで先に更新されても、409 の version_conflict にする", async () => {
-      const { adapters, client } = await openWithBlogs();
+      const { adapters, client, created } = await openWithBlogs();
       const { collections } = adapters.repositories;
       const stale = await collections.findByName("blogs");
       await client.api.collections[":collection"].$patch({
         ...blogsParam,
-        json: { version: 1, label: "1 人目" },
+        json: { id: created.id, version: 1, label: "1 人目" },
       });
       vi.spyOn(collections, "findByName").mockResolvedValueOnce(stale);
 
       const res = await client.api.collections[":collection"].$patch({
         ...blogsParam,
-        json: { version: 1, label: "2 人目" },
+        json: { id: created.id, version: 1, label: "2 人目" },
       });
 
       expect(res.status).toBe(409);
@@ -313,12 +329,12 @@ describe("/api/collections", () => {
     });
 
     it("ほかのコレクションの名前には変えられず、409 の name_taken にする", async () => {
-      const { client } = await openWithBlogs();
+      const { client, created } = await openWithBlogs();
       await client.api.collections.$post({ json: { ...blogs, name: "news" } });
 
       const res = await client.api.collections[":collection"].$patch({
         ...blogsParam,
-        json: { version: 1, name: "news" },
+        json: { id: created.id, version: 1, name: "news" },
       });
 
       expect(res.status).toBe(409);
@@ -326,11 +342,12 @@ describe("/api/collections", () => {
     });
 
     it("フィールドの種類は変えられず、入力の誤りと同じ形の 400 で場所を返す", async () => {
-      const { adapters, client } = await openWithBlogs();
+      const { adapters, client, created } = await openWithBlogs();
 
       const res = await client.api.collections[":collection"].$patch({
         ...blogsParam,
         json: {
+          id: created.id,
           version: 1,
           fields: [
             { id: "title", type: "number", label: "タイトル", required: true },
@@ -359,12 +376,12 @@ describe("/api/collections", () => {
     });
 
     it("形式を変えようとしたら 400 にする", async () => {
-      const { app } = await openWithBlogs();
+      const { app, created } = await openWithBlogs();
 
       const res = await app.request("/api/collections/blogs", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: 1, kind: "object" }),
+        body: JSON.stringify({ id: created.id, version: 1, kind: "object" }),
       });
 
       expect(res.status).toBe(400);
@@ -378,7 +395,7 @@ describe("/api/collections", () => {
 
       const res = await client.api.collections[":collection"].$patch({
         ...blogsParam,
-        json: { version: 1, label: "日記" },
+        json: { id: MISSING_ID, version: 1, label: "日記" },
       });
 
       expect(res.status).toBe(404);
@@ -388,12 +405,12 @@ describe("/api/collections", () => {
 
   describe("DELETE /api/collections/:collection", () => {
     it("消して、本文のない 204 を返す。ほかのコレクションは残る", async () => {
-      const { adapters, client } = await open();
-      await client.api.collections.$post({ json: blogs });
+      const { adapters, client, created } = await openWithBlogs();
       await client.api.collections.$post({ json: { ...blogs, name: "news" } });
 
       const res = await client.api.collections[":collection"].$delete({
         param: { collection: "blogs" },
+        query: { id: created.id },
       });
 
       expect(res.status).toBe(204);
@@ -408,10 +425,61 @@ describe("/api/collections", () => {
 
       const res = await client.api.collections[":collection"].$delete({
         param: { collection: "missing" },
+        query: { id: MISSING_ID },
       });
 
       expect(res.status).toBe(404);
       expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+    });
+
+    it("見ていたコレクションの ID を送らなければ 400 の invalid_request にし、何も消さない", async () => {
+      const { adapters, app } = await openWithBlogs();
+
+      const res = await app.request("/api/collections/blogs", {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "invalid_request",
+          details: { issues: [{ path: ["id"] }] },
+        },
+      });
+      expect(await adapters.repositories.collections.list()).toHaveLength(1);
+    });
+  });
+
+  describe("名前が別のコレクションに付け替えられたとき", () => {
+    it("更新は 404 の not_found にし、別のコレクションを上書きしない", async () => {
+      const { adapters, client, created } = await openWithSwappedName();
+
+      const res = await client.api.collections[":collection"].$patch({
+        param: { collection: "blogs" },
+        json: { id: created.id, version: 1, label: "日記" },
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+      expect(
+        await adapters.repositories.collections.findByName("blogs"),
+      ).toMatchObject({ label: "別のブログ", version: 1 });
+    });
+
+    it("削除は 404 の not_found にし、どちらのコレクションも消さない", async () => {
+      const { adapters, client, created } = await openWithSwappedName();
+
+      const res = await client.api.collections[":collection"].$delete({
+        param: { collection: "blogs" },
+        query: { id: created.id },
+      });
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
+      expect(await adapters.repositories.collections.list()).toMatchObject([
+        { name: "old-blogs" },
+        { name: "blogs" },
+      ]);
     });
   });
 });

@@ -1,3 +1,4 @@
+import type { CollectionDeletion } from "@kiji/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   collectionQueryOptions,
@@ -6,22 +7,27 @@ import {
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { ApiError } from "@/shared/lib/api-error";
 
-/** コレクションを中身ごと削除し、一覧から外す。引数はコレクションの名前 */
+export interface DeleteCollectionInput extends CollectionDeletion {
+  name: string;
+}
+
+/** コレクションを中身ごと削除し、一覧から外す */
 export function useDeleteCollection() {
   const queryClient = useQueryClient();
   const { queryKey } = collectionsQueryOptions();
   return useMutation({
-    mutationFn: async (name: string) => {
+    mutationFn: async ({ id, name }: DeleteCollectionInput) => {
       await adminApi.api.collections[":collection"].$delete({
         param: { collection: name },
+        query: { id },
       });
     },
-    onSuccess: async (_, name) => {
+    onSuccess: async (_, { id, name }) => {
       // 取り直しを待つ間も、消したコレクションを操作できないように、先に一覧から外す。
       // 進んでいる取得は古い内容で上書きしうるので、止めておく
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, (collections) =>
-        collections?.filter((collection) => collection.name !== name),
+        collections?.filter((collection) => collection.id !== id),
       );
       // 同じ名前で作り直したときに、消したコレクションのフィールドを見せない
       queryClient.removeQueries({

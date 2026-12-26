@@ -1,6 +1,7 @@
 import type { Clock } from "../domain/adapters";
 import {
   type Collection,
+  type CollectionDeletion,
   type CollectionUpdate,
   findFieldTypeChanges,
   type NewCollection,
@@ -64,13 +65,14 @@ export async function createCollection(
 
 /**
  * 表示名・名前・フィールド定義を変える。入力は `collectionUpdateSchema` を通したものを渡す。
+ * 名前で引いたものが、`id` のコレクションでなければ（名前が付け替えられていれば）`not_found` を返す。
  * フィールドの種類を変えようとしたら、入力の誤りとして `invalid_request` を返す（ADR 0011 の論点 2）
  */
 export async function updateCollection(
   { repositories, clock }: { repositories: Repositories; clock: Clock },
   editor: Editor,
   name: string,
-  { version, ...changes }: CollectionUpdate,
+  { id, version, ...changes }: CollectionUpdate,
 ): Promise<
   Result<
     Collection,
@@ -87,7 +89,7 @@ export async function updateCollection(
     return err({ code: "forbidden" });
   }
   const current = await repositories.collections.findByName(name);
-  if (!current) {
+  if (current?.id !== id) {
     return err({ code: "not_found" });
   }
   // 省いた項目を今の値で埋め、種類も今の値と比べるので、編集者が見ていた版と違えば先に止める。
@@ -120,19 +122,23 @@ export async function updateCollection(
   );
 }
 
-/** 中身（コンテンツ）ごと消す（ADR 0011）。名前の入力による確認は画面で行う（ADR 0015） */
+/**
+ * 中身（コンテンツ）ごと消す（ADR 0011）。名前の入力による確認は画面で行う（ADR 0015）。
+ * 名前で引いたものが、`id` のコレクションでなければ（名前が付け替えられていれば）`not_found` を返す
+ */
 export async function deleteCollection(
   { repositories }: { repositories: Repositories },
   editor: Editor,
   name: string,
+  { id }: CollectionDeletion,
 ): Promise<Result<void, ServiceError<"forbidden" | "not_found">>> {
   if (!can(editor, "collection:delete")) {
     return err({ code: "forbidden" });
   }
   const collection = await repositories.collections.findByName(name);
-  if (!collection) {
+  if (collection?.id !== id) {
     return err({ code: "not_found" });
   }
-  await repositories.collections.delete(collection.id);
+  await repositories.collections.delete(id);
   return ok(undefined);
 }

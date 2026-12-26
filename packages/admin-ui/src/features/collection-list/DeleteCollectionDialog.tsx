@@ -16,14 +16,15 @@ import {
 import { FieldError } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import { messages } from "./messages";
+import type { DeleteCollectionInput } from "./use-delete-collection";
 
 interface DeleteCollectionDialogProps {
   /** 削除を始めたときのコレクション（使う側は、開くたびに key を変えて新しく始める） */
   collection: CollectionSummary;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 名前で指定したコレクションを削除する。失敗したら例外を投げる */
-  onDelete: (name: string) => Promise<unknown>;
+  /** 削除する。失敗したら例外を投げる */
+  onDelete: (input: DeleteCollectionInput) => Promise<unknown>;
   /** 開いたときのボタンが一覧から消えたときに、閉じたあとのフォーカスを移す先 */
   fallbackFocusRef: React.RefObject<HTMLElement | null>;
 }
@@ -46,7 +47,7 @@ export function DeleteCollectionDialog({
     onSubmit: async () => {
       setSubmitError(undefined);
       try {
-        await onDelete(collection.name);
+        await onDelete({ id: collection.id, name: collection.name });
       } catch (error) {
         const notFound =
           error instanceof ApiError && error.code === "not_found";

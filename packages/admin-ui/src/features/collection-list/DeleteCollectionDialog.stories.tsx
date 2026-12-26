@@ -93,7 +93,10 @@ export const Delete: Story = {
     await waitFor(() =>
       expect(args.onOpenChange).toHaveBeenCalledExactlyOnceWith(false),
     );
-    await expect(args.onDelete).toHaveBeenCalledExactlyOnceWith("blogs");
+    await expect(args.onDelete).toHaveBeenCalledExactlyOnceWith({
+      id: "0194a000-0000-7000-8000-0000000000c1",
+      name: "blogs",
+    });
     // 浮かび上がる途中は透明なので、見えるまで待つ
     await waitFor(() =>
       expect(screen.getByText("「ブログ」を削除しました")).toBeVisible(),

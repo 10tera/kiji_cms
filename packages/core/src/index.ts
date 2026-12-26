@@ -13,11 +13,13 @@ export { apiKeyPrefix, createApiKeyValue, hashApiKey } from "./domain/api-key";
 export type {
   Collection,
   CollectionChanges,
+  CollectionDeletion,
   CollectionKind,
   CollectionUpdate,
   NewCollection,
 } from "./domain/collection";
 export {
+  collectionDeletionSchema,
   collectionKinds,
   collectionUpdateSchema,
   newCollectionSchema,

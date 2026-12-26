@@ -45,13 +45,22 @@ describe("/api/collections/:collection/contents", () => {
       clock: { now: () => (now = now.add({ seconds: 1 })) },
     });
     const client = testClient(opened.app).api.collections;
-    await client.$post({ json: blogs });
+    const createdBlogs = await client.$post({ json: blogs });
+    if (createdBlogs.status !== 201) throw new Error("blogs を作れない");
+    const { id: blogsId } = await createdBlogs.json();
     await client.$post({ json: profile });
     const contents = client[":collection"].contents;
     return {
       ...opened,
-      collections: client,
       contents,
+      /** blogs のフィールド定義を置き換える（まだ更新していない blogs にだけ使う） */
+      replaceFields: async (fields: NewCollection["fields"]) => {
+        const res = await client[":collection"].$patch({
+          param: blogsParam,
+          json: { id: blogsId, version: 1, fields },
+        });
+        if (res.status !== 200) throw new Error(`変えられない: ${res.status}`);
+      },
       create: async (json: {
         slug?: string;
         data: Record<string, unknown>;
@@ -349,18 +358,12 @@ describe("/api/collections/:collection/contents", () => {
   });
 
   it("消したフィールドの値は返さず、あとから足したフィールドは null にする", async () => {
-    const { collections, contents, create } = await open();
+    const { contents, create, replaceFields } = await open();
     const { id } = await create({ data: { title: "題名", count: 1 } });
-    await collections[":collection"].$patch({
-      param: blogsParam,
-      json: {
-        version: 1,
-        fields: [
-          { ...field, id: "title", type: "text" },
-          { ...field, id: "body", type: "textarea" },
-        ],
-      },
-    });
+    await replaceFields([
+      { ...field, id: "title", type: "text" },
+      { ...field, id: "body", type: "textarea" },
+    ]);
     const draft = { title: "題名", body: null };
 
     const res = await contents[":id"].$get({ param: { ...blogsParam, id } });
@@ -528,16 +531,9 @@ describe("/api/collections/:collection/contents", () => {
     });
 
     it("消したフィールドの値が残った下書きも、その値を除いて公開できる", async () => {
-      const { adapters, collections, created, publish } = await openWithContent(
-        { count: 1 },
-      );
-      await collections[":collection"].$patch({
-        param: blogsParam,
-        json: {
-          version: 1,
-          fields: [{ ...field, id: "title", type: "text" }],
-        },
-      });
+      const { adapters, created, publish, replaceFields } =
+        await openWithContent({ count: 1 });
+      await replaceFields([{ ...field, id: "title", type: "text" }]);
 
       const res = await publish({ version: 1 });
 

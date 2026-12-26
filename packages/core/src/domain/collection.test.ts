@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
+  collectionDeletionSchema,
   collectionUpdateSchema,
   findFieldTypeChanges,
   newCollectionSchema,
@@ -45,22 +46,35 @@ describe("newCollectionSchema", () => {
   });
 });
 
+const collectionId = "0194a000-0000-7000-8000-0000000000c1";
+
 describe("collectionUpdateSchema", () => {
-  it("版のほかは省ける（省いた項目に既定値を入れない）", () => {
-    expect(v.parse(collectionUpdateSchema, { version: 1 })).toEqual({
-      version: 1,
-    });
+  it("ID と版のほかは省ける（省いた項目に既定値を入れない）", () => {
+    const target = { id: collectionId, version: 1 };
+    expect(v.parse(collectionUpdateSchema, target)).toEqual(target);
   });
 
   it.each([
-    ["版の省略", { label: "ブログ" }],
-    ["0 の版", { version: 0 }],
-    ["整数でない版", { version: 1.5 }],
-    ["形式の変更", { version: 1, kind: "object" }],
-    ["予約語の名前", { version: 1, name: "media" }],
-    ["空白だけの表示名", { version: 1, label: " " }],
+    ["ID の省略", { version: 1 }],
+    ["UUID でない ID", { id: "blogs", version: 1 }],
+    ["版の省略", { id: collectionId, label: "ブログ" }],
+    ["0 の版", { id: collectionId, version: 0 }],
+    ["整数でない版", { id: collectionId, version: 1.5 }],
+    ["形式の変更", { id: collectionId, version: 1, kind: "object" }],
+    ["予約語の名前", { id: collectionId, version: 1, name: "media" }],
+    ["空白だけの表示名", { id: collectionId, version: 1, label: " " }],
   ])("%s は受け付けない", (_, invalid) => {
     expect(v.is(collectionUpdateSchema, invalid)).toBe(false);
+  });
+});
+
+describe("collectionDeletionSchema", () => {
+  it.each([
+    ["ID", { id: collectionId }, true],
+    ["ID の省略", {}, false],
+    ["UUID でない ID", { id: "blogs" }, false],
+  ])("%s", (_, deletion, expected) => {
+    expect(v.is(collectionDeletionSchema, deletion)).toBe(expected);
   });
 });
 

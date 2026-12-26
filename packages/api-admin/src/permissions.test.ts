@@ -24,11 +24,11 @@ const guardedRoutes: { route: string; path?: string; body?: object }[] = [
   {
     route: "PATCH /api/collections/:collection",
     path: "/api/collections/missing",
-    body: { version: 1 },
+    body: { id: "0194a000-0000-7000-8000-0000000000c1", version: 1 },
   },
   {
     route: "DELETE /api/collections/:collection",
-    path: "/api/collections/missing",
+    path: "/api/collections/missing?id=0194a000-0000-7000-8000-0000000000c1",
   },
   {
     route: "GET /api/collections/:collection/contents",

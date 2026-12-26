@@ -124,7 +124,11 @@ export const Edit: Story = {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(args.onUpdate).toHaveBeenCalledExactlyOnceWith({
       name: "about",
-      changes: { version: 3, name: "about-us" },
+      changes: {
+        id: "0194a000-0000-7000-8000-0000000000c2",
+        version: 3,
+        name: "about-us",
+      },
     });
   },
 };
@@ -150,7 +154,10 @@ export const Delete: Story = {
     await userEvent.type(reopened.getByRole("textbox"), "about");
     await userEvent.click(reopened.getByRole("button", { name: "削除する" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    await expect(args.onDelete).toHaveBeenCalledExactlyOnceWith("about");
+    await expect(args.onDelete).toHaveBeenCalledExactlyOnceWith({
+      id: "0194a000-0000-7000-8000-0000000000c2",
+      name: "about",
+    });
     // 押したボタンは行ごと消えるので、見出しに移す
     await expect(
       canvas.getByRole("heading", { name: "コレクション" }),
