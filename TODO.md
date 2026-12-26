@@ -375,6 +375,14 @@
 ### コンテンツ管理
 
 - [ ] コンテンツ CRUD API（楽観ロック付き。`/api/collections/:collection/contents` の下に、一覧・作成・取得・下書きの保存（`PUT .../draft`）・公開（`POST .../publish`）・非公開（`POST .../unpublish`）・削除。一覧は `?page=&limit=`（上限 100）で総件数を返す。[ADR 0015](docs/decisions/0015-admin-api.md)）
+  > メモ: 1 コミットに収まらないので、下のサブタスクに分けた（2026-12-26）。このあとに並ぶタスクのうち、「保存して公開」・下書きの保存と公開と非公開・`media_usages` の書き換え・必須のチェックは 2 と 4 で、コンテンツの削除（確認のダイアログを除く）は 1 と 3 で実装し、終わったところで一緒にチェックを付ける。スラッグの変更（`PATCH .../slug`）は含めず、スラッグのタスクで行う
+  - [ ] 1. コンテンツのモデルとリポジトリ（作成・1 件の取得・一覧と総件数・削除）。中身はロケールごとに持つので、ロケールは引数で受け取る（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。作成は `contents`・`content_locales`・`media_usages` を 1 回の `batch` で書く（作るときの中身にも画像が入りうる）。中身から画像のメディアの ID を集める処理は `core/domain` に置く。スラッグの重なりは `slug_taken` を返し、オブジェクト形式の 2 件目も予想できる失敗として返す。libSQL と D1 の両方でテストする
+    > メモ: DB から読んだ中身は、値の形（文字列・数・真偽値・画像・`null` のどれか）だけを確かめる。今のフィールド定義では検証しない。フィールドを消したり条件を厳しくしたりしたあとの記事は定義に合わないことがあり、読めなくなると直せないため（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
+  - [ ] 2. リポジトリの下書きの保存・公開・非公開（`version` 付き）。`media_usages` の入れ直しを同じ `batch` に入れ、版の食い違いは `version_conflict` を返して何も変えない。公開日時は初回だけ、改訂日時は公開のたびに入れる。libSQL と D1 の両方でテストする
+  - [ ] 3. API の一覧・作成・取得・削除。コレクションの API の形（`can()`・エラーの表・`validateJson()`・`permissions.test.ts`）に合わせるので、その API（「スキーマ管理」の一覧・作成・取得）が `main` に入ってから始める。スラッグを指定しなければ自動で振り、真偽値の既定値を入れる。中身は `createContentDataSchema(fields, "draft")` で検証し、合わなければ 422 の `validation_failed` にする
+    > メモ: 既定のロケールは `settings` から読む（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）が、読む処理がまだない。このサブタスクで足すか、先に別のタスクにするかを始めるときに決める
+    > メモ: ない画像の ID を指定した保存と、オブジェクト形式の 2 件目の作成は、[ADR 0015](docs/decisions/0015-admin-api.md) の表に `code` がない。始めるときに人間に確認する
+  - [ ] 4. API の下書きの保存・公開（中身を含められる）・非公開。公開は `createContentDataSchema(fields, "publish")` で検証する。中身を省いた公開では、今の下書きを検証してから公開する
 - [ ] 公開のリクエストに中身を含められるようにし、「保存して公開」を 1 回の `batch` で行う。中身を省けば今の下書きを公開する（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [ ] 下書きの保存・公開・非公開。公開中のものを編集して保存すると下書きに入り、公開したときにサイトに出る。非公開にすると下書きに戻る（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 下書きの保存・公開・非公開のとき、その記事の全ロケールの `draft_data` と `published_data` から画像のメディアの ID を集め、`media_usages` のその記事の組を消して入れ直す処理を、`content_locales` の更新と同じ `batch` に入れる。楽観ロックで失敗したら `media_usages` も変わらないことをテストする（[ADR 0014](docs/decisions/0014-db-design.md)）
