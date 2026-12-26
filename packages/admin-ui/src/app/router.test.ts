@@ -21,6 +21,12 @@ describe("createAppRouter", () => {
     expect(ids).toEqual(["__root__", "/"]);
   });
 
+  it("/collections でコレクションの一覧のルートに一致する", async () => {
+    const router = await loadAt("/collections");
+    const ids = router.state.matches.map((m) => m.routeId);
+    expect(ids).toEqual(["__root__", "/collections/"]);
+  });
+
   it("存在しないパスではルートのレイアウトにだけ一致する", async () => {
     const router = await loadAt("/no-such-page");
     // 子のルートに一致しないので、ルートの notFoundComponent が表示される

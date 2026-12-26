@@ -5,5 +5,10 @@ export const messages = defineMessages({
   ja: {
     notFound: "ページが見つかりません",
     dashboard: "ダッシュボード",
+    nav: {
+      /** ヘッダーのリンクのまとまりの読み上げ用の名前 */
+      label: "メイン",
+      collections: "コレクション",
+    },
   },
 });

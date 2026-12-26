@@ -352,6 +352,7 @@
   > メモ: 「管理画面の基盤」から移した。今の `AdminApp` には認証のミドルウェアしかなくルートが 1 つもないので、`hc<AdminApp>` のクライアントの型が `unknown` になり、管理画面から何も呼べない（試して確かめた。型が `unknown` のままではテストも書けず、Knip にも未使用と報告される）。最初のルート（`GET /api/me`）を足すときに、`hono` と `@kiji/api-admin`（`import type` だけなので devDependencies）を admin-ui に足して作り、そのルートを呼ぶテストを書く
   > メモ: `GET /api/me` が `AdminApp` に載ったので、型が `unknown` になる問題はなくなり、このタスクを進められる
   > 対応: `hono` を admin-ui の dependencies に、`@kiji/api-admin`（`import type` だけ）を devDependencies に足した（どちらも catalog・workspace の指定）。`src/shared/infrastructure/admin-api.ts` の `createAdminApiClient()` が `hc<AdminApp>("/")` を作る（管理画面と管理 API は同じホストなのでパスだけで呼ぶ）。自前の `fetch` で、成功しなかった応答を `ApiError` にして投げ、届かなかったときは `NetworkError` に包む。これまでは API を呼ぶ関数（`data/`）ごとの約束にしていたが、確かめ忘れがないようにクライアントの 1 か所にまとめ、`api-error.ts`・`error-message.ts` のコメントも直した。TanStack Query が取り消したリクエストは通信の失敗ではないので包まない（`AbortError` のほか、`abort(reason)` の理由で失敗したときも、`signal` を見て包まない）。ブラウザの `fetch` は `this` が外れると落ちるので、関数で包んで呼ぶ。テストで、`GET /api/me` を `/api/me` に送って `AdminApp` から引いた型の本文を返すこと、401 の本文が `code` 付きの `ApiError`（`isUnauthenticated` が true）になること、`TypeError` が `NetworkError` になること、`AbortController` で取り消すと理由をそのまま投げること、`AbortError` もそのまま投げることを確かめた。クライアントを使う関数（`data/` の `queryOptions`）は、最初の画面を作るときに足す
+- [ ] オフラインのときに、取得が「読み込み中」のまま止まって見えないようにする。TanStack Query は既定（`networkMode: "online"`）だと、オフラインでは取得を始めずに待つので、`error` が出ない。`src/app/query-client.ts` で全画面の既定を変えるか（`"always"` にすると `NetworkError` になるが、回線が戻ったときの自動の取り直しは明示が要る）、待っている状態（`fetchStatus: "paused"`）を画面に出すかを決める
 
 ### スキーマ管理
 
@@ -368,6 +369,12 @@
   - [x] API の更新（`PATCH`。`version` を送る。表示名・名前・フィールド定義を変えられ、形式・フィールドの ID と種類は変えられない）と削除（`DELETE`。中身ごと）。公開中の記事と食い違う変更の拒否（下の論点 5 のタスク）は、コンテンツを作ってから足す
     > 対応: サービス（`updateCollection`・`deleteCollection`）とルートを、一覧・作成・取得と同じファイルに足した。更新の入力は `core/domain/collection.ts` の `collectionUpdateSchema`。`version` は必須で、ほかは変えるものだけを送る（`fields` は送ったもので全体を置き換える）。形式（`kind`）を送ると、知らない項目として 400 にする。応答は取得と同じ形。版の食い違いは 409 の `version_conflict`、名前の重なりは 409 の `name_taken`。今あるフィールドの種類を変えようとしたら、入力の誤りと同じ 400 の `invalid_request` にして、`details.issues` に場所を入れる（`findFieldTypeChanges`）。フィールドの ID を変えることは「消して足す」のと見分けられず、どちらも許される変更なので、そのまま消して足したものとして扱う（種類の変更を 400 にすることと、ID の変更を API で拒否しないことは、2026-12-26 に人間が確認した）。削除は本文のない 204 で、なければ 404
 - [ ] 管理画面: コレクション一覧・作成・編集・削除
+  > メモ: 1 コミットに収まらないので、下のサブタスクに分けた（2026-12-26）。画面は `/collections` の 1 つで、作成・編集・削除はそこから開くダイアログにする（ADR 0010 の画面の一覧には、表示名と名前を編集する画面のパスがない）。機能は `features/collection-list` にまとめる（[ADR 0017](docs/decisions/0017-frontend-structure.md)）。どのサブタスクも、コンポーネントのストーリーに操作のテストを書き、`pnpm test:ui` でも確かめる（[ADR 0019](docs/decisions/0019-testing-strategy.md)）
+  - [x] 1. 一覧。`data/` にコレクションの `queryOptions`（管理 API のクライアントを使う最初のもの）を置き、`/collections` に表示名・名前・形式の表を出す。読み込み中・0 件・取得の失敗の表示も作る。ヘッダーに `/collections` へのリンクを足す
+    > 対応: 取得は `src/data/collections.ts` の `collectionsQueryOptions()`。共有のクライアント `adminApi` を `shared/infrastructure/admin-api.ts` に置いた。応答の型は `hc` から引き、`hono/client` の `parseResponse` で成功した応答の型だけを取り出す（失敗はクライアントが先に例外にする）。画面は `features/collection-list` の `CollectionList` で、取得の状態を引数で受け取るだけにし、`useQuery` はルート（`routes/collections/index.tsx`）で呼ぶ。一度取れたあとの取り直しに失敗しても、一覧は消さない。並びは API の順（作った順）。日時は、タイムゾーンの設定の取得がまだないので出していない。行からコレクションを開くリンクは、開く先の画面（コンテンツの一覧・フィールドの定義）を作るときに足す。ヘッダーのリンクから一覧が出ることを E2E（`apps/admin-worker/e2e/collections.spec.ts`。管理 API の応答は差し替える）で確かめた
+  - [ ] 2. 作成。表示名・名前・形式を入力するダイアログ。フィールドは空で作る（足すのは下の「フィールドの追加・編集・削除・並べ替え」）。検証は `core` の `newCollectionSchema` と同じ規則を使い、欄に出す文言は日本語にする（`core` の文言は英語なので、変換の仕組みをここで作る）。形式を選ぶ欄の部品を `shared/ui/form.tsx` に足す。形式はあとから変えられないことを伝え、`name_taken` は名前の欄に出す
+  - [ ] 3. 編集。表示名と名前を変えるダイアログ（形式は表示だけ）。名前を変えると古い URL が 404 になることを警告する（下の「コレクションの URL に使う名前は変えられる」も、これで完了にする）。`version_conflict` は、入力を消さずに、読み込み直すよう伝える
+  - [ ] 4. 削除。中身ごと消えることを伝え、コレクションの名前を入力させてから消す（下の「コレクションの削除は中身ごと行い…」も、これで完了にする）
 - [ ] 管理画面: フィールドの追加・編集・削除・並べ替え
   > メモ: 既存のフィールドの ID と種類は編集できないようにする。API は種類の変更を拒否するが、ID の変更は「消して足す」と見分けられずに受け付けるので、画面で守る
 - [ ] コレクションの形式（リスト形式・オブジェクト形式）。オブジェクト形式は管理画面で一覧を挟まずに編集画面を開く（[ADR 0010](docs/decisions/0010-overview.md)）。形式は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）

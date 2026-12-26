@@ -1,4 +1,8 @@
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import {
+  createRootRouteWithContext,
+  Link,
+  Outlet,
+} from "@tanstack/react-router";
 import type { RouterContext } from "@/app/router";
 import { useMessages } from "@/shared/lib/i18n";
 import { Toaster } from "@/shared/ui/sonner";
@@ -10,11 +14,21 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootLayout() {
+  const text = useMessages(messages);
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border px-6 py-3">
+      <header className="flex items-center gap-6 border-b border-border px-6 py-3">
         {/* 製品名は翻訳しないので、文言の辞書に入れない */}
         <p className="font-bold">kiji</p>
+        <nav aria-label={text.nav.label}>
+          {/* 今いる画面のリンクには、Router が aria-current="page" を付ける */}
+          <Link
+            to="/collections"
+            className="rounded-sm text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:underline"
+          >
+            {text.nav.collections}
+          </Link>
+        </nav>
       </header>
       <main className="px-6 py-4">
         <Outlet />

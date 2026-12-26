@@ -43,3 +43,6 @@ export function createAdminApiClient(
     },
   });
 }
+
+/** 管理画面で共有する管理 API のクライアント。data/ の取得と、機能の書き込みで使う */
+export const adminApi = createAdminApiClient();
