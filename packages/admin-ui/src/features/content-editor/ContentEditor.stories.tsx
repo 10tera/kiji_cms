@@ -642,3 +642,140 @@ export const LoginExpired: Story = {
     await expect(args.onSave).toHaveBeenCalledTimes(2);
   },
 };
+
+const published: ContentDetail = {
+  ...content,
+  status: "published",
+  draft: null,
+  published: { title: "はじめまして", body: null, startsAt: null },
+  publishedAt: "2026-12-24T00:00:00.000Z",
+  revisedAt: "2026-12-24T00:00:00.000Z",
+};
+
+const actions = {
+  onUnpublish: fn(async () => ({
+    ...content,
+    draft: published.published,
+    version: 4,
+  })),
+  onDelete: fn(async () => {}),
+  onDeleted: fn(),
+};
+
+async function openAction(canvasElement: HTMLElement, name: string) {
+  await userEvent.click(within(canvasElement).getByRole("button", { name }));
+  const dialog = await screen.findByRole("alertdialog");
+  await waitFor(() => expect(dialog).toBeVisible());
+  return dialog;
+}
+
+// 非公開にしても入力は残り、続けて新しい版で保存できる
+export const Unpublish: Story = {
+  args: { content: published, actions },
+  play: async ({ canvasElement, args }) => {
+    const { canvas, body, saveDraft } = getForm(canvasElement);
+    await userEvent.type(body, "書きかけ");
+    const dialog = await openAction(canvasElement, "非公開にする");
+    await expect(dialog).toHaveAccessibleDescription(
+      /公開中の内容は下書きとして残る/,
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "非公開にする" }),
+    );
+    await waitFor(() =>
+      expect(args.actions?.onUnpublish).toHaveBeenCalledExactlyOnceWith({
+        collectionName: "blogs",
+        id: content.id,
+        version: 3,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(canvas.getByText("下書き")).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "非公開にする" }),
+    ).toBeNull();
+    await expect(body).toHaveValue("書きかけ");
+
+    await userEvent.click(saveDraft);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ content: { id: content.id, version: 4 } }),
+      ),
+    );
+  },
+};
+
+// 編集中の下書きがあると、公開中の中身は失われる
+export const UnpublishWithDraft: Story = {
+  args: {
+    content: {
+      ...published,
+      status: "published_with_draft",
+      draft: content.draft,
+    },
+    actions,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await openAction(canvasElement, "非公開にする"),
+    ).toHaveAccessibleDescription(/公開中の内容は失われ、元に戻せません。/);
+  },
+};
+
+export const UnpublishConflict: Story = {
+  args: { content: published, actions },
+  play: async ({ canvasElement }) => {
+    mocked(actions.onUnpublish).mockRejectedValueOnce(
+      new ApiError(409, "version_conflict", "x"),
+    );
+    const dialog = await openAction(canvasElement, "非公開にする");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "非公開にする" }),
+    );
+    await expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "開いたあとで更新されていたため、非公開にしませんでした。",
+    );
+  },
+};
+
+export const Delete: Story = {
+  args: { content: published, actions },
+  play: async ({ canvasElement, args }) => {
+    const dialog = await openAction(canvasElement, "削除");
+    await expect(dialog).toHaveAccessibleDescription(
+      /サイトからも消えます。元に戻せません。/,
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "削除する" }),
+    );
+    await waitFor(() => expect(args.actions?.onDeleted).toHaveBeenCalledOnce());
+    await expect(args.actions?.onDelete).toHaveBeenCalledExactlyOnceWith({
+      collectionName: "blogs",
+      id: content.id,
+    });
+  },
+};
+
+// 公開していなければ、非公開のボタンは出さない。開いたあとで公開されていた場合のことは伝える
+export const DeleteDraftNotFound: Story = {
+  args: { actions },
+  play: async ({ canvasElement, args }) => {
+    mocked(actions.onDelete).mockRejectedValueOnce(
+      new ApiError(404, "not_found", "x"),
+    );
+    await expect(
+      within(canvasElement).queryByRole("button", { name: "非公開にする" }),
+    ).toBeNull();
+    const dialog = await openAction(canvasElement, "削除");
+    await expect(dialog).toHaveAccessibleDescription(
+      /下書きを完全に削除します。元に戻せません。開いたあとで公開されていた場合は/,
+    );
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "削除する" }),
+    );
+    await expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "すでに削除されたか",
+    );
+    await expect(args.actions?.onDeleted).not.toHaveBeenCalled();
+  },
+};

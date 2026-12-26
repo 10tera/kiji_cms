@@ -6,11 +6,13 @@ import { contentQueryOptions } from "@/data/contents";
 import {
   ContentEditor,
   type ContentEditorHandle,
+  useDeleteContent,
   useSaveContent,
+  useUnpublishContent,
 } from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
-import { LeaveGuard } from "./-LeaveGuard";
+import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 import { requireCollectionName, requireContentId } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/$id")({
@@ -24,6 +26,7 @@ export const Route = createFileRoute("/collections/$collection/$id")({
 function EditContent() {
   const text = useMessages(messages);
   const { collection: name, id } = Route.useParams();
+  const navigate = Route.useNavigate();
   const collection = useQuery({
     ...collectionQueryOptions(name),
     refetchOnReconnect: false,
@@ -34,7 +37,10 @@ function EditContent() {
     refetchOnReconnect: false,
   });
   const saveContent = useSaveContent();
+  const unpublishContent = useUnpublishContent();
+  const deleteContent = useDeleteContent();
   const editorRef = useRef<ContentEditorHandle>(null);
+  const guardRef = useRef<LeaveGuardHandle>(null);
   // フォームは開いたときの中身と版で始めるので、前に取った古いもので始めると、保存で必ず競合する。取り直しの成功を待つ
   // （isFetchedAfterMount は失敗でも true になる）
   const ready =
@@ -51,7 +57,11 @@ function EditContent() {
       >
         {text.backToContents}
       </Link>
-      <LeaveGuard editorRef={editorRef} saveFailed={saveContent.isError} />
+      <LeaveGuard
+        ref={guardRef}
+        editorRef={editorRef}
+        saveFailed={saveContent.isError}
+      />
       <ContentEditor
         ref={editorRef}
         collection={ready ? collection.data : undefined}
@@ -62,6 +72,20 @@ function EditContent() {
           void content.refetch();
         }}
         onSave={saveContent.mutateAsync}
+        actions={{
+          onUnpublish: unpublishContent.mutateAsync,
+          onDelete: deleteContent.mutateAsync,
+          onDeleted: () =>
+            guardRef.current?.moveWhenSettled(
+              () =>
+                void navigate({
+                  to: "/collections/$collection",
+                  params: { collection: name },
+                  // 戻るボタンで、消したものの画面に戻らないようにする
+                  replace: true,
+                }),
+            ),
+        }}
       />
     </div>
   );
