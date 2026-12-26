@@ -4,6 +4,7 @@
 export type { Adapters } from "./domain/adapters";
 export type {
   CollectionRepository,
+  ContentRepository,
   EditorRepository,
   Repositories,
 } from "./domain/repositories";

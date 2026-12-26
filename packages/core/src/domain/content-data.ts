@@ -130,3 +130,39 @@ export function createContentDataSchema(
     ),
   );
 }
+
+const storedValueSchema = v.nullable(
+  v.union([
+    v.string(),
+    v.pipe(v.number(), v.finite()),
+    v.boolean(),
+    imageValueSchema,
+  ]),
+);
+
+/**
+ * DB に保存した中身の検証。値の形だけを確かめ、フィールド定義とは比べない。
+ * フィールドを消したり条件を厳しくしたりしたあとの下書きは今の定義に合わないことがあり、
+ * ここで弾くと、開いて直すこともできなくなる（ADR 0011 の論点 5）
+ */
+export const storedContentDataSchema: v.GenericSchema<unknown, ContentData> =
+  // v.record は `prototype` などのキーを黙って取り除く。フィールドの ID に使える名前なので、値が消えたことに気づけない
+  v.custom<ContentData>(
+    (data) =>
+      typeof data === "object" &&
+      data !== null &&
+      !Array.isArray(data) &&
+      Object.values(data).every((value) => v.is(storedValueSchema, value)),
+    "Stored content data is malformed.",
+  );
+
+/** 中身が使っている画像のメディアの ID を、重なりなく集める（`media_usages` に記録する。ADR 0014） */
+export function collectMediaIds(
+  ...contents: readonly (ContentData | null)[]
+): string[] {
+  const ids = contents
+    .flatMap((data) => Object.values(data ?? {}))
+    .filter((value) => typeof value === "object" && value !== null)
+    .map((image) => image.mediaId);
+  return [...new Set(ids)];
+}

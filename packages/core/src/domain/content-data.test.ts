@@ -1,6 +1,11 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { type ContentStage, createContentDataSchema } from "./content-data";
+import {
+  collectMediaIds,
+  type ContentStage,
+  createContentDataSchema,
+  storedContentDataSchema,
+} from "./content-data";
 import { type Field, fieldsSchema, fieldTypes } from "./field";
 
 /** 省略できる設定を補ったフィールド定義を作る（DB から読んだものと同じ形になる） */
@@ -220,4 +225,49 @@ describe("値の検証", () => {
       expect(parse(fields, { value }, "publish").success).toBe(false);
     },
   );
+});
+
+describe("storedContentDataSchema", () => {
+  it("8 種類の値と null を、そのまま返す", () => {
+    const data = { ...samples, empty: null };
+    expect(v.parse(storedContentDataSchema, data)).toEqual(data);
+  });
+
+  it("フィールドの ID に使える prototype の値を落とさない", () => {
+    const fields = defineFields({ id: "prototype", type: "text" });
+    const saved = v.parse(createContentDataSchema(fields, "draft"), {
+      prototype: "a",
+    });
+    expect(v.parse(storedContentDataSchema, saved)).toEqual({ prototype: "a" });
+  });
+
+  it.each<[string, unknown]>([
+    ["オブジェクトでない中身", "text"],
+    ["null の中身", null],
+    ["配列の中身", ["a"]],
+    ["配列の値", { value: ["a"] }],
+    ["画像の形でないオブジェクト", { value: { mediaId } }],
+  ])("%sは受け付けない", (_label, data) => {
+    expect(v.safeParse(storedContentDataSchema, data).success).toBe(false);
+  });
+});
+
+const image = (id: string) => ({ mediaId: id, alt: "" });
+
+describe("collectMediaIds", () => {
+  const otherId = "0193f2a4-0000-7000-8000-000000000002";
+
+  it("画像の値からだけ、複数の中身にわたって重なりなく集める", () => {
+    expect(
+      collectMediaIds(
+        { title: mediaId, cover: image(mediaId), icon: image(mediaId) },
+        null,
+        { cover: image(otherId), body: null, count: 1, pinned: true },
+      ),
+    ).toEqual([mediaId, otherId]);
+  });
+
+  it("画像がなければ空", () => {
+    expect(collectMediaIds({ title: "a" }, null)).toEqual([]);
+  });
 });

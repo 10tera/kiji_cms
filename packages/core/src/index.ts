@@ -21,12 +21,25 @@ export {
   reservedCollectionNames,
 } from "./domain/collection-name";
 export type {
+  Content,
+  ContentListQuery,
+  ContentOrderKey,
+  ContentPage,
+  ContentStatus,
+  NewContent,
+} from "./domain/content";
+export { contentStatuses } from "./domain/content";
+export type {
   ContentData,
   ContentStage,
   ContentValue,
   ImageValue,
 } from "./domain/content-data";
-export { createContentDataSchema } from "./domain/content-data";
+export {
+  collectMediaIds,
+  createContentDataSchema,
+  storedContentDataSchema,
+} from "./domain/content-data";
 export type { Editor } from "./domain/editor";
 export type { Field, FieldType } from "./domain/field";
 export {
