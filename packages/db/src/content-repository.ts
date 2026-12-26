@@ -5,7 +5,6 @@ import {
   type ContentStatus,
   err,
   formatInstant,
-  type NewContent,
   ok,
   parseInstant,
   storedContentDataSchema,
@@ -21,6 +20,7 @@ import {
   isNotNull,
   isNull,
   type SQL,
+  sql,
 } from "drizzle-orm";
 import * as v from "valibot";
 import type { Database } from "./database";
@@ -33,13 +33,14 @@ import {
   mediaUsages,
 } from "./schema";
 import { isUniqueViolation } from "./unique-violation";
+import { isVersionConflictError } from "./version-conflict";
 
 const SLUG_COLUMNS = "contents.collection_id, contents.slug";
 // スラッグのない行をコレクションごとに 1 つに限る部分インデックス（contents_collection_object_unique）の列
 const OBJECT_COLUMN = "contents.collection_id";
 
-// D1 は 1 つの文に渡せるパラメータが 100 個まで。使用箇所は 1 行に 2 つ使うので、50 行ずつに分ける
-const MEDIA_IDS_PER_STATEMENT = 50;
+// D1 は 1 つの文に渡せるパラメータが 100 個まで
+const MEDIA_IDS_PER_STATEMENT = 100;
 
 const columns = {
   id: contents.id,
@@ -115,7 +116,6 @@ export function createContentRepository(database: Database): ContentRepository {
     },
 
     async insert(content) {
-      const mediaIds = collectMediaIds(content.draft);
       const createdAt = formatInstant(content.createdAt);
       try {
         await database.batch([
@@ -135,13 +135,7 @@ export function createContentRepository(database: Database): ContentRepository {
             updatedAt: createdAt,
             updatedBy: content.createdBy,
           }),
-          ...chunk(mediaIds).map((ids) =>
-            db
-              .insert(mediaUsages)
-              .values(
-                ids.map((mediaId) => ({ contentId: content.id, mediaId })),
-              ),
-          ),
+          insertMediaUsages(content.id),
         ]);
         return ok(undefined);
       } catch (error) {
@@ -152,7 +146,53 @@ export function createContentRepository(database: Database): ContentRepository {
           return err({ code: "content_exists" });
         }
         if (isForeignKeyViolation(error)) {
-          const missing = await findMissingReference(content, mediaIds);
+          if (!(await collectionExists(content.collectionId))) {
+            return err({ code: "not_found" });
+          }
+          const missing = await findMissingMedia(content.draft);
+          if (missing) return err(missing);
+        }
+        throw error;
+      }
+    },
+
+    async update(id, locale, changes, readVersion) {
+      try {
+        const [updated] = await database.batch([
+          // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
+          // 後ろの使用箇所の書き換えが確定してしまう。食い違いはトリガーが弾き、batch 全体を取り消す（ADR 0014）
+          db
+            .update(contentLocales)
+            .set({
+              draftData: changes.draft,
+              publishedData: changes.published,
+              version: readVersion + 1,
+              updatedAt: formatInstant(changes.updatedAt),
+              updatedBy: changes.updatedBy,
+              publishedAt:
+                changes.publishedAt && formatInstant(changes.publishedAt),
+              revisedAt: changes.revisedAt && formatInstant(changes.revisedAt),
+            })
+            .where(
+              and(
+                eq(contentLocales.contentId, id),
+                eq(contentLocales.locale, locale),
+              ),
+            )
+            .returning({ version: contentLocales.version }),
+          db.delete(mediaUsages).where(eq(mediaUsages.contentId, id)),
+          insertMediaUsages(id),
+        ]);
+        return updated.length > 0 ? ok(undefined) : err({ code: "not_found" });
+      } catch (error) {
+        if (isVersionConflictError(error)) {
+          return err({ code: "version_conflict" });
+        }
+        if (isForeignKeyViolation(error)) {
+          const missing = await findMissingMedia(
+            changes.draft,
+            changes.published,
+          );
           if (missing) return err(missing);
         }
         throw error;
@@ -166,20 +206,35 @@ export function createContentRepository(database: Database): ContentRepository {
   };
 
   /**
-   * 外部キーの違反の原因を調べる。SQLite はどの外部キーかを教えないので、参照先があるかを引き直す。
-   * 編集者がいないのは予想できない障害なので、見つからなければ null を返して例外のまま投げさせる
+   * コンテンツが使っている画像を記録する文。同じ `batch` の中で、全ロケールの下書きと公開中の中身から集める。
+   * アプリで先に読んで集めると、読んだあとにほかのロケールが保存されたとき、古い中身で書いてしまう
+   * （版はロケールごとなので、楽観ロックでは防げない）。画像の見分け方は core の `collectMediaIds` とそろえる
    */
-  async function findMissingReference(
-    content: NewContent,
-    mediaIds: readonly string[],
-  ) {
-    const collection = await db
+  function insertMediaUsages(contentId: string) {
+    const { draftData, publishedData, contentId: owner } = contentLocales;
+    const mediaIdsIn = (data: typeof draftData | typeof publishedData) =>
+      sql`SELECT ${owner}, json_extract(field.value, '$.mediaId') FROM ${contentLocales}, json_each(${data}) AS field WHERE ${owner} = ${contentId} AND field.type = 'object'`;
+    // UNION は重なりを取り除くので、下書きと公開中や、複数のロケールで同じ画像を使っていても 1 組になる
+    return db
+      .insert(mediaUsages)
+      .select(sql`${mediaIdsIn(draftData)} UNION ${mediaIdsIn(publishedData)}`);
+  }
+
+  // SQLite はどの外部キーの違反かを教えないので、失敗したあとに参照先があるかを引き直して原因を調べる。
+  // 編集者がいないのは予想できない障害なので、下の 2 つに当たらなければ例外のまま投げる
+
+  async function collectionExists(id: string): Promise<boolean> {
+    const row = await db
       .select({ id: collections.id })
       .from(collections)
-      .where(eq(collections.id, content.collectionId))
+      .where(eq(collections.id, id))
       .get();
-    if (!collection) return { code: "not_found" } as const;
+    return row !== undefined;
+  }
 
+  /** 中身の画像のうち、メディア一覧にないものがあれば、その失敗を返す */
+  async function findMissingMedia(...data: (ContentData | null)[]) {
+    const mediaIds = collectMediaIds(...data);
     const found = await Promise.all(
       chunk(mediaIds).map((ids) =>
         db.select({ id: media.id }).from(media).where(inArray(media.id, ids)),

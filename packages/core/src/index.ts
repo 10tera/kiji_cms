@@ -27,13 +27,19 @@ export {
 } from "./domain/collection-name";
 export type {
   Content,
+  ContentChanges,
   ContentListQuery,
   ContentOrderKey,
   ContentPage,
   ContentStatus,
   NewContent,
 } from "./domain/content";
-export { contentStatuses } from "./domain/content";
+export {
+  contentStatuses,
+  publishContent,
+  saveDraft,
+  unpublishContent,
+} from "./domain/content";
 export type {
   ContentData,
   ContentStage,
