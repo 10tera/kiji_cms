@@ -475,6 +475,7 @@
     > メモ: 編集中にログインが切れて保存が 401 になると、共通の処理がページを読み込み直すので（ADR 0015 の論点 5）、入力が消える。保存の 401 では読み込み直さずに案内するかを、人間に確認する
   - [ ] 編集中の下書きがある記事を非公開にするとき、公開中の中身が失われて戻せないことを、確認のダイアログで警告する
   - [ ] 一覧の表に TanStack Table を使うかの ADR を提案する（TODO.md と architecture.md にない依存のため）。列はコレクションの定義から組み立て、並べ替えとページ送りは API に任せる（`manualSorting`・`manualPagination`）。表示する列の選択、行を選んでまとめて操作すること、見出しの行とタイトルの列の固定、長いタイトルの省略も検討する。表の見た目は `src/shared/ui/table.tsx` を使う
+    > BLOCKED: 人間の判断待ち: docs/decisions/0029-content-list-table.md
   > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
   > メモ: 保存の失敗（`version_conflict` など、利用者に操作を求めるもの）をトーストで出すときは、既定の約 4 秒で消えると読み終える前に消えるおそれがある。エラーのトーストは自動で消さずに閉じるボタンを付ける（`duration: Infinity` と `closeButton`）か、`Toaster` の `toastOptions` でエラーの表示時間を長くする
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
