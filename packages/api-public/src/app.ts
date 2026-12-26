@@ -1,12 +1,8 @@
 import { type PublicAdapters, verifyApiKey } from "@kiji/core/public";
 import { Hono } from "hono";
+import type { PublicEnv } from "./env";
 import { errorResponse } from "./error-response";
-
-export interface PublicEnv {
-  Variables: {
-    adapters: PublicAdapters;
-  };
-}
+import { contentRoutes } from "./routes/contents";
 
 // 公開 API は読み取り専用（AGENTS.md の不変条件）。書き込みのルートを誤って足しても外から呼べないように、
 // アプリの入口でメソッドを絞る。OPTIONS は CORS のプリフライトのために通す
@@ -46,7 +42,12 @@ export function createPublicApp(adapters: PublicAdapters) {
     return next();
   });
 
-  return app;
+  // ルートのないパスも、ほかのエラーと同じ形にする（ADR 0016 の論点 6）
+  app.notFound((c) =>
+    errorResponse(c, 404, "not_found", "The endpoint was not found."),
+  );
+
+  return app.route("/", contentRoutes);
 }
 
 export type PublicApp = ReturnType<typeof createPublicApp>;

@@ -6,7 +6,7 @@ import type { PublicRepositories } from "../domain/repositories";
  * キーがない・違う・失効したの区別は、呼ぶ側に返さない（どれも同じ 401 にし、キーが実在したかを教えないため）
  */
 export async function verifyApiKey(
-  { repositories }: { repositories: PublicRepositories },
+  { repositories }: { repositories: Pick<PublicRepositories, "apiKeys"> },
   value: string,
 ): Promise<boolean> {
   // 明らかにキーでないもの（別のサービスのトークンなど）では DB を引かない

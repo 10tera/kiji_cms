@@ -45,6 +45,27 @@ export interface Content {
   readonly revisedAt: Temporal.Instant | null;
 }
 
+/** 公開中の画像のうち、公開 API が返すのに要るもの */
+interface PublishedImage {
+  /** 公開 API の URL（`/v1/media/:key`）に使う名前 */
+  readonly key: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 公開中のコンテンツ 1 件の、ある 1 つのロケールの姿。公開 API に渡すので、下書き・版・編集者は持たない */
+export interface PublishedContent extends Pick<
+  Content,
+  "id" | "slug" | "createdAt" | "updatedAt"
+> {
+  readonly publishedAt: Temporal.Instant;
+  readonly revisedAt: Temporal.Instant;
+  /** 公開中の中身 */
+  readonly data: ContentData;
+  /** 中身の画像を、メディアの ID で引くためのもの。中身で使っていない画像が入っていることもある */
+  readonly images: ReadonlyMap<string, PublishedImage>;
+}
+
 /** コンテンツの状態を決める */
 export function contentStatus({
   draft,
