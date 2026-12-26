@@ -12,7 +12,12 @@ function createAdapters(): PublicAdapters {
   return {
     auth: { authenticate: unused("auth.authenticate") },
     // どのキーも有効とみなす（照合そのものは下の「API キーの認証」で、本物の DB を使って確かめる）
-    repositories: { apiKeys: { isActive: async () => true } },
+    repositories: {
+      apiKeys: { isActive: async () => true },
+      collections: { findByName: unused("collections.findByName") },
+      contents: { findPublished: unused("contents.findPublished") },
+      settings: { getDefaultLocale: unused("settings.getDefaultLocale") },
+    },
     storage: {
       put: unused("storage.put"),
       get: unused("storage.get"),
@@ -27,14 +32,15 @@ function createAdapters(): PublicAdapters {
   };
 }
 
+// テスト用のルートは、記事の URL（`/:collection/:slug`）に当たらない深さに置く
 const headers = { Authorization: "Bearer kiji_test" };
 
 describe("createPublicApp", () => {
   it("GET は後ろのルートに進む", async () => {
     const app = createPublicApp(createAdapters());
-    app.get("/ping", (c) => c.text("pong"));
+    app.get("/test/a/ping", (c) => c.text("pong"));
 
-    const res = await app.request("/v1/ping", { headers });
+    const res = await app.request("/v1/test/a/ping", { headers });
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("pong");
@@ -55,9 +61,12 @@ describe("createPublicApp", () => {
 
   it("HEAD は GET のルートに進み、本文を返さない", async () => {
     const app = createPublicApp(createAdapters());
-    app.get("/ping", (c) => c.text("pong"));
+    app.get("/test/a/ping", (c) => c.text("pong"));
 
-    const res = await app.request("/v1/ping", { method: "HEAD", headers });
+    const res = await app.request("/v1/test/a/ping", {
+      method: "HEAD",
+      headers,
+    });
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("");
@@ -65,9 +74,12 @@ describe("createPublicApp", () => {
 
   it("OPTIONS は 405 にせず後ろに進む（CORS のプリフライトのため）", async () => {
     const app = createPublicApp(createAdapters());
-    app.options("/ping", (c) => c.body(null, 204));
+    app.options("/test/a/ping", (c) => c.body(null, 204));
 
-    const res = await app.request("/v1/ping", { method: "OPTIONS", headers });
+    const res = await app.request("/v1/test/a/ping", {
+      method: "OPTIONS",
+      headers,
+    });
 
     expect(res.status).toBe(204);
   });
@@ -75,7 +87,7 @@ describe("createPublicApp", () => {
   it("/v1 の外のパスはアプリの対象外", async () => {
     const app = createPublicApp(createAdapters());
 
-    const res = await app.request("/ping");
+    const res = await app.request("/other");
 
     expect(res.status).toBe(404);
   });
@@ -86,14 +98,14 @@ describe("API キーの認証", () => {
 
   beforeEach(async () => {
     opened = await createTestPublicApp();
-    opened.app.get("/ping", (c) => c.text("pong"));
+    opened.app.get("/test/a/ping", (c) => c.text("pong"));
   });
 
   afterEach(() => {
     opened.close();
   });
 
-  const request = (authorization?: string, path = "/v1/ping") =>
+  const request = (authorization?: string, path = "/v1/test/a/ping") =>
     opened.app.request(path, {
       headers: authorization === undefined ? {} : { authorization },
     });
@@ -139,13 +151,21 @@ describe("API キーの認証", () => {
   it("クエリに書いたキーは受け付けない（URL はログに残るため）", async () => {
     const key = await opened.insertApiKey();
 
-    expect((await request(undefined, `/v1/ping?api_key=${key}`)).status).toBe(
-      401,
-    );
+    expect(
+      (await request(undefined, `/v1/test/a/ping?api_key=${key}`)).status,
+    ).toBe(401);
   });
 
   it("ルートがないパスは、キーがなければ 401、あれば 404 にする", async () => {
     expect((await request(undefined, "/v1/missing")).status).toBe(401);
-    expect((await opened.get("/v1/missing")).status).toBe(404);
+    const res = await opened.get("/v1/test/a/missing");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "not_found",
+        message: "The endpoint was not found.",
+        details: {},
+      },
+    });
   });
 });

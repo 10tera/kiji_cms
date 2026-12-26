@@ -7,7 +7,6 @@ import {
   formatInstant,
   ok,
   parseInstant,
-  storedContentDataSchema,
 } from "@kiji/core";
 import type { ContentRepository } from "@kiji/core/admin";
 import {
@@ -22,7 +21,6 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
-import * as v from "valibot";
 import type { Database } from "./database";
 import { isForeignKeyViolation } from "./foreign-key-violation";
 import {
@@ -32,6 +30,7 @@ import {
   media,
   mediaUsages,
 } from "./schema";
+import { parseStoredContentData } from "./stored-content-data";
 import { isUniqueViolation } from "./unique-violation";
 import { isVersionConflictError } from "./version-conflict";
 
@@ -278,18 +277,8 @@ type Row = Pick<
   Omit<typeof contentLocales.$inferSelect, "contentId">;
 
 function toContent(row: Row): Content {
-  const parseData = (data: unknown): ContentData | null => {
-    if (data === null) return null;
-    // DB の中身が壊れていても、検証していない値をサービスに渡さない（ADR 0013）。壊れているのは予想できない障害なので例外にする
-    const parsed = v.safeParse(storedContentDataSchema, data);
-    if (!parsed.success) {
-      throw new Error(
-        `コンテンツの中身が壊れています: ${row.id}（${row.locale}）`,
-        { cause: v.flatten(parsed.issues) },
-      );
-    }
-    return parsed.output;
-  };
+  const parseData = (data: unknown) =>
+    data === null ? null : parseStoredContentData(data, row);
   return {
     id: row.id,
     collectionId: row.collectionId,

@@ -6,6 +6,7 @@ import { createContentRepository } from "./content-repository";
 import type { Database } from "./database";
 import { createEditorRepository } from "./editor-repository";
 import { createPublicApiKeyRepository } from "./public-api-key-repository";
+import { createPublicContentRepository } from "./public-content-repository";
 import { createSettingsRepository } from "./settings-repository";
 
 /**
@@ -30,5 +31,13 @@ export function createRepositories(database: Database): Repositories {
 export function createPublicRepositories(
   database: Database,
 ): PublicRepositories {
-  return { apiKeys: createPublicApiKeyRepository(database) };
+  const collections = createCollectionRepository(database);
+  const settings = createSettingsRepository(database);
+  return {
+    apiKeys: createPublicApiKeyRepository(database),
+    // 管理用と同じ読み取りは、そのメソッドだけを包んで渡す
+    collections: { findByName: (name) => collections.findByName(name) },
+    contents: createPublicContentRepository(database),
+    settings: { getDefaultLocale: () => settings.getDefaultLocale() },
+  };
 }

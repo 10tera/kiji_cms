@@ -409,6 +409,7 @@
 - [x] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
   > 対応: 種類の変更は、更新の API で拒否する（上の「API の更新」のサブタスク）。ID を変えると元のフィールドを消して足したことになり、記事の値は引き継がれないので、画面で既存のフィールドの ID と種類を編集できないようにする（「管理画面: フィールドの追加・編集・削除・並べ替え」で行う）
 - [ ] 公開中の記事と食い違うスキーマの変更を、保存するときに拒否する。必須のフィールドを足すときは既定値を求める。既存のフィールドを必須にする・条件を厳しくするときは、満たさない公開中の記事の一覧を返す（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
+  > メモ: 必須のフィールドの既定値の持ち方が決まったら、公開 API が返す値を作る `core/domain/content-data.ts` の `toPublicData` で、すべての種類の既定値を返す（今は真偽値だけで、ほかの種類は値がなければ `null` になる）
   > メモ: コンテンツの公開は、読んだときのフィールド定義で検証してから書く。検証と書き込みの間にスキーマが厳しくなると、今のスキーマに合わない中身が公開される（楽観ロックの版はコンテンツだけのもの）。このタスクで、公開の側の競合も防ぐ（たとえば、公開の `batch` の中でコレクションの版も確かめる）
   > メモ: フィールドを消しても記事の JSON に値が残る（ADR 0011）。残った値が同じ ID の足し直しで復活しないように、消した ID は再利用を禁止する（上の「消したフィールドの ID をコレクションに記録し…」）。フィールドを消すときに既存の記事を一括では書き換えない（件数が多いと時間がかかるため。人間が決定済み: 2026-12-26）
 - [x] コレクションの削除は中身ごと行い、確認のときにコレクションの名前を入力させる（[ADR 0011](docs/decisions/0011-domain-model.md)）
@@ -503,9 +504,16 @@
   - [ ] 管理画面（`/settings/api-keys`。[ADR 0010](docs/decisions/0010-overview.md)）: 一覧・発行（値を一度だけ表示する）・失効（確認のダイアログ）
 - [ ] コレクション単位の一覧・詳細取得エンドポイント（`/v1/:collection`, `/v1/:collection/:slug`。オブジェクト形式は `/v1/:collection` がその 1 件を返す。レスポンスには `id`（UUID）と `slug` の両方を含める。[ADR 0010](docs/decisions/0010-overview.md)）
   > メモ: 既定のロケールは `settings` から読む（`ja` を直接書かない）。今は管理用の束にしかないので、公開用の束（`PublicRepositories`）にも読み取りのメソッドを足す（管理用の実装は `packages/db/src/settings-repository.ts`）
+  - [x] 1 件の取得（`/v1/:collection/:slug` と、オブジェクト形式の `/v1/:collection`）
+    > 決定（人間が決定済み: 2026-12-26。ADR にない挙動）: コレクションがない・記事がない・公開していない・形式と URL が合わないときは、どれも同じ 404 の `not_found` にし、理由を区別しない。`?locale=` で既定のロケールのほかを指定されたら、対応する（Phase 2）までは、無視せずに 400 の `invalid_request` にする（黙って日本語が混ざらないように。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。既定のロケールの指定は通す。必須の真偽値に値がない記事は、今のフィールド定義の既定値を返す（既定値を変えると、公開済みの記事の応答も再公開なしで変わる）。一覧でも同じにする
+  - [ ] リスト形式の一覧（それまで、リスト形式の `/v1/:collection` は 404）
+    > メモ: 値がないときの既定値の当てはめは `core/domain/content-data.ts` の `toPublicData` の 1 か所にまとめてある。一覧でも同じ関数を使う（人間の指示）
 - [ ] `published` のコンテンツだけを返す（公開中の中身だけ。下書きの中身は返さない）
-- [ ] 1 件はフィールドを一番上の階層に並べて返す（microCMS と同じ。[ADR 0016](docs/decisions/0016-public-api.md)）。今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
-- [ ] 画像のフィールドは `{ url, alt, width, height }` の形で返す。`url` はリクエストを受けたホストをもとにした絶対 URL。`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` も UTC の ISO 8601 で返す（[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0016](docs/decisions/0016-public-api.md)）
+  > 対応: 公開用の束の `contents.findPublished` が、公開中の中身だけを読む（下書きの列は SELECT もしない）。一覧も同じ束に足す
+- [x] 1 件はフィールドを一番上の階層に並べて返す（microCMS と同じ。[ADR 0016](docs/decisions/0016-public-api.md)）。今のスキーマにあるフィールドだけを返す。値のない必須のフィールドは既定値、任意のフィールドは `null` で返す（[ADR 0011](docs/decisions/0011-domain-model.md)）
+  > 対応: `core/application/published-contents.ts` の `getPublishedContent` と、`api-public/src/routes/contents.ts`。値のない必須のフィールドで既定値を返すのは、今の定義で既定値を持つ真偽値だけ（`content-data.ts` の `toPublicData`）。ほかの種類は、必須のフィールドを足すときの既定値の持ち方が決まったら足す（「スキーマ管理」の、食い違うスキーマの変更を拒否するタスク）。それまでは `null` になる
+- [x] 画像のフィールドは `{ url, alt, width, height }` の形で返す。`url` はリクエストを受けたホストをもとにした絶対 URL。`createdAt`・`updatedAt`・`publishedAt`・`revisedAt` も UTC の ISO 8601 で返す（[ADR 0011](docs/decisions/0011-domain-model.md)、[ADR 0016](docs/decisions/0016-public-api.md)）
+  > 対応: 記事と画像の情報を 1 回の `batch` で読む（間に画像の差し替えと削除が入っても食い違わないように）。`/v1/media/:key` そのものは「メディア」のタスク
 - [ ] 一覧は `{ contents, totalCount, offset, limit }` の形で返す。`?offset=&limit=`（既定 10、上限 100）と、日時だけの並べ替え `?orders=-publishedAt` に対応する（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] エラーは管理 API と同じ `{ error: { code, message, details } }` で返す（401・404・400。[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] CORS は許可しない（サイトのサーバー側からだけ呼ぶ。[ADR 0016](docs/decisions/0016-public-api.md)）
@@ -544,6 +552,7 @@
   > メモ: 保存できるロケールの形（今の `localeSchema` は BCP 47 の正規の形に限る）と、`defaultLocale` が `locales` に含まれることをどこで守るかを、このタスクで人間に確認して決める
   > メモ: 「中身のあるロケールは外せない」は読んでから書く順のチェックになるので、ロケールを外す操作と、そのロケールでの記事の保存が同時に起きるとすり抜けうる。着手するときに、この扱いを ADR で提案するかを検討する
 - [ ] 公開 API でロケールを指定して取得できるようにする（`?locale=`。指定がなければ既定のロケール。翻訳がなければフォールバックせず、1 件は 404、一覧には含めない。レスポンスに `locale` を含める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
+  > メモ: 今は既定のロケールのほかの指定を 400 で断っている（`core/application/published-contents.ts`）。対応するときに、使えるロケールの指定を通すように変える
 - [ ] 管理画面: ロケールを切り替えて入稿する UI（新しいロケールの中身は、既定のロケールの中身をコピーして始める。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 管理画面の UI 文言を i18n 化する（ライブラリは使わず、機能ごとの `messages.ts` に `{ ja, en }` を書き、英語のキーがそろっているかを型でチェックする自作の仕組み。既定は日本語で、まず英語を足す。UI の言語は編集者ごとに選べ、localStorage に保存する。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   > メモ: 仕組みは `src/shared/lib/i18n.ts` にある。ロケールを切り替えられるようにするとき、`errorMessage()`（`shared/lib/error-message.ts`）が中で今のロケールを読むままでよいか（`useMessages` で描く文言とずれないか）を見直す。辞書かロケールを引数で受けるか、`messageKey` だけを返して画面側で引く形に分ける
@@ -560,6 +569,7 @@
 - [ ] WAF / Rate Limiting を設定する
 - [ ] 公開 API の CORS: 管理画面で許可するオリジンを設定でき、そこからだけ許可する（MVP では許可しない。設定は `settings` に置く。[ADR 0016](docs/decisions/0016-public-api.md)、[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 返すフィールドを選ぶ機能（`fields`）（[ADR 0016](docs/decisions/0016-public-api.md)）
+- [ ] 絞り込み・並べ替えを作る前に、値がないときの既定値の持ち方を見直す。今は、記事を書き換えずに公開 API が読むときに合成する（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）。そのままだと、クエリや生成カラムの側にも同じ「なければ既定値」を書くことになる。合成を続けるか、記事に書き込む方式に変えるかを人間が決める（本番のデータがない間なら、移行の手間なく変えられる）
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）。フィールドは管理画面で自由に作るので、生成カラムを足すには実行中にテーブルの定義を変えることになる。その扱いを ADR で決める（MVP の並べ替えは日時だけ。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### 入力 UI の拡充

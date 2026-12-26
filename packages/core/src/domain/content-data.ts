@@ -159,6 +159,22 @@ export function pickFields(
   );
 }
 
+/**
+ * 公開中の中身を、公開 API で返す値にする。今のフィールド定義にあるものだけを返し、値がなければ null にする。
+ * 必須のフィールドは、既定値があればそれを返す（ADR 0011 の論点 5）。今の定義で既定値を持つのは真偽値だけ
+ */
+export function toPublicData(
+  fields: readonly Field[],
+  data: ContentData,
+): ContentData {
+  const picked = pickFields(fields, data);
+  const defaults = fields
+    .filter((field) => field.type === "boolean")
+    .filter((field) => field.required && picked[field.id] === null)
+    .map((field) => [field.id, field.default] as const);
+  return { ...picked, ...Object.fromEntries(defaults) };
+}
+
 const storedValueSchema = v.nullable(
   v.union([
     v.string(),

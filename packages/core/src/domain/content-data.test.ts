@@ -7,6 +7,7 @@ import {
   fillInitialValues,
   pickFields,
   storedContentDataSchema,
+  toPublicData,
 } from "./content-data";
 import { type Field, fieldsSchema, fieldTypes } from "./field";
 
@@ -305,5 +306,34 @@ describe("pickFields", () => {
       title: "a",
       added: null,
     });
+  });
+});
+
+const flag = (required: boolean): Field => ({
+  id: "flag",
+  label: "旗",
+  required,
+  description: "",
+  type: "boolean",
+  default: true,
+});
+
+describe("toPublicData", () => {
+  it.each([
+    ["必須で値がなければ既定値", true, {}, true],
+    ["必須で null なら既定値", true, { flag: null }, true],
+    [
+      "必須でも、保存した false は既定値で上書きしない",
+      true,
+      { flag: false },
+      false,
+    ],
+    ["任意なら、値がなければ null", false, {}, null],
+  ])("真偽値: %s", (_label, required, data, expected) => {
+    expect(toPublicData([flag(required)], data)).toEqual({ flag: expected });
+  });
+
+  it("定義にない項目は返さない", () => {
+    expect(toPublicData([], { removed: "a" })).toEqual({});
   });
 });

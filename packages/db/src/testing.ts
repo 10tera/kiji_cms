@@ -8,9 +8,11 @@ import {
   formatInstant,
   hashApiKey,
 } from "@kiji/core";
+import type { Repositories } from "@kiji/core/admin";
 import { createClient } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
+import { createRepositories } from "./repositories";
 import * as schema from "./schema";
 
 const MIGRATIONS_FOLDER = fileURLToPath(
@@ -53,4 +55,27 @@ export async function insertTestApiKey(
     revokedAt: revokedAt && formatInstant(revokedAt),
   });
   return value;
+}
+
+/** 公開 API のテストで記事などを用意するための、管理用のリポジトリの束。公開 API のアプリには渡さない */
+export function createTestAdminRepositories(db: TestDatabase): Repositories {
+  return createRepositories({ db, batch: (queries) => db.batch(queries) });
+}
+
+/** 幅 1200・高さ 630 の画像をメディア一覧に入れる（メディアのリポジトリがまだないので、行を直接入れる） */
+export async function insertTestMedia(
+  db: TestDatabase,
+  { id, key, createdBy }: { id: string; key: string; createdBy: string },
+): Promise<void> {
+  await db.insert(schema.media).values({
+    id,
+    key,
+    filename: "test.webp",
+    contentType: "image/webp",
+    size: 1,
+    width: 1200,
+    height: 630,
+    createdAt: "2026-12-24T00:00:00.000Z",
+    createdBy,
+  });
 }
