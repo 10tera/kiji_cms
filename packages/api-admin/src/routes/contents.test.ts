@@ -48,11 +48,15 @@ describe("/api/collections/:collection/contents", () => {
     const createdBlogs = await client.$post({ json: blogs });
     if (createdBlogs.status !== 201) throw new Error("blogs を作れない");
     const { id: blogsId } = await createdBlogs.json();
-    await client.$post({ json: profile });
+    const createdProfile = await client.$post({ json: profile });
+    if (createdProfile.status !== 201) throw new Error("profile を作れない");
+    const { id: profileId } = await createdProfile.json();
     const contents = client[":collection"].contents;
     return {
       ...opened,
       contents,
+      blogsId,
+      profileId,
       /** blogs のフィールド定義を置き換える（まだ更新していない blogs にだけ使う） */
       replaceFields: async (fields: NewCollection["fields"]) => {
         const res = await client[":collection"].$patch({
@@ -65,7 +69,10 @@ describe("/api/collections/:collection/contents", () => {
         slug?: string;
         data: Record<string, unknown>;
       }) => {
-        const res = await contents.$post({ param: blogsParam, json });
+        const res = await contents.$post({
+          param: blogsParam,
+          json: { collectionId: blogsId, ...json },
+        });
         if (res.status !== 201) throw new Error(`作れない: ${res.status}`);
         return res.json();
       },
@@ -74,11 +81,15 @@ describe("/api/collections/:collection/contents", () => {
 
   describe("POST", () => {
     it("下書きとして作り、201 で返す。同じものを ID で取れる", async () => {
-      const { contents, adapters } = await open();
+      const { contents, adapters, blogsId } = await open();
 
       const res = await contents.$post({
         param: blogsParam,
-        json: { slug: "first", data: { title: "最初", count: 1 } },
+        json: {
+          collectionId: blogsId,
+          slug: "first",
+          data: { title: "最初", count: 1 },
+        },
       });
 
       expect(res.status).toBe(201);
@@ -127,12 +138,12 @@ describe("/api/collections/:collection/contents", () => {
     });
 
     it("同じスラッグがあれば 409 の slug_taken にする", async () => {
-      const { contents, create } = await open();
+      const { contents, create, blogsId } = await open();
       await create({ slug: "first", data: {} });
 
       const res = await contents.$post({
         param: blogsParam,
-        json: { slug: "first", data: {} },
+        json: { collectionId: blogsId, slug: "first", data: {} },
       });
 
       expect(res.status).toBe(409);
@@ -140,11 +151,14 @@ describe("/api/collections/:collection/contents", () => {
     });
 
     it("中身がフィールドの型に合わなければ 422 の validation_failed にし、フィールドごとの理由を返して、何も作らない", async () => {
-      const { contents } = await open();
+      const { contents, blogsId } = await open();
 
       const res = await contents.$post({
         param: blogsParam,
-        json: { data: { title: 1, cover: { mediaId: "x", alt: "" } } },
+        json: {
+          collectionId: blogsId,
+          data: { title: 1, cover: { mediaId: "x", alt: "" } },
+        },
       });
 
       expect(res.status).toBe(422);
@@ -165,11 +179,11 @@ describe("/api/collections/:collection/contents", () => {
     });
 
     it("フィールド定義にない項目があれば、黙って捨てずに 422 の validation_failed にする", async () => {
-      const { contents } = await open();
+      const { contents, blogsId } = await open();
 
       const res = await contents.$post({
         param: blogsParam,
-        json: { data: { titel: "題名" } },
+        json: { collectionId: blogsId, data: { titel: "題名" } },
       });
 
       expect(res.status).toBe(422);
@@ -188,12 +202,28 @@ describe("/api/collections/:collection/contents", () => {
       });
     });
 
-    it("メディア一覧にない画像があれば 422 の media_not_found にし、その ID を返す", async () => {
-      const { contents } = await open();
+    it("開いている間に名前が別のコレクションに付け替えられていたら、作らずに 404 にする", async () => {
+      const { contents, profileId } = await open();
 
       const res = await contents.$post({
         param: blogsParam,
-        json: { data: { cover: { mediaId: MISSING_ID, alt: "" } } },
+        json: { collectionId: profileId, data: {} },
+      });
+
+      expect(res.status).toBe(404);
+      const list = await contents.$get({ param: blogsParam, query: {} });
+      expect(await list.json()).toMatchObject({ totalCount: 0 });
+    });
+
+    it("メディア一覧にない画像があれば 422 の media_not_found にし、その ID を返す", async () => {
+      const { contents, blogsId } = await open();
+
+      const res = await contents.$post({
+        param: blogsParam,
+        json: {
+          collectionId: blogsId,
+          data: { cover: { mediaId: MISSING_ID, alt: "" } },
+        },
       });
 
       expect(res.status).toBe(422);
@@ -213,12 +243,12 @@ describe("/api/collections/:collection/contents", () => {
     ])(
       "リクエストの形が正しくなければ（%j）400 の invalid_request にする",
       async (body) => {
-        const { app } = await open();
+        const { app, blogsId } = await open();
 
         const res = await app.request("/api/collections/blogs/contents", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ collectionId: blogsId, ...body }),
         });
 
         expect(res.status).toBe(400);
@@ -232,16 +262,19 @@ describe("/api/collections/:collection/contents", () => {
       const param = { collection: "profile" };
 
       it("スラッグなしで 1 件だけ作れ、2 件目は 409 の content_exists にする", async () => {
-        const { contents } = await open();
+        const { contents, profileId } = await open();
 
         const first = await contents.$post({
           param,
-          json: { data: { name: "kiji" } },
+          json: { collectionId: profileId, data: { name: "kiji" } },
         });
         expect(first.status).toBe(201);
         expect(await first.json()).toMatchObject({ slug: null });
 
-        const second = await contents.$post({ param, json: { data: {} } });
+        const second = await contents.$post({
+          param,
+          json: { collectionId: profileId, data: {} },
+        });
         expect(second.status).toBe(409);
         expect(await second.json()).toMatchObject({
           error: { code: "content_exists" },
@@ -249,11 +282,11 @@ describe("/api/collections/:collection/contents", () => {
       });
 
       it("スラッグを指定すると 400 の invalid_request にする", async () => {
-        const { contents } = await open();
+        const { contents, profileId } = await open();
 
         const res = await contents.$post({
           param,
-          json: { slug: "me", data: {} },
+          json: { collectionId: profileId, slug: "me", data: {} },
         });
 
         expect(res.status).toBe(400);
@@ -267,8 +300,63 @@ describe("/api/collections/:collection/contents", () => {
     });
   });
 
+  describe("中身の大きさ", () => {
+    /** 上限（900,000 バイト）ちょうどの中身。日本語は 1 文字 3 バイトなので、文字数では測れない */
+    const largest = { body: `${"あ".repeat(299_996)}a` };
+    const tooLarge = { body: `${largest.body}a` };
+    const bodyField = { ...field, id: "body", type: "textarea" } as const;
+
+    it("上限ちょうどの中身は、下書きと公開中の両方に入れられる", async () => {
+      const { contents, create, replaceFields } = await open();
+      // 省いた項目は null で保存される。その分で上限を超えた扱いになると、公開できない
+      await replaceFields([bodyField, { ...field, id: "lead", type: "text" }]);
+      const { id } = await create({ data: largest });
+      const param = { ...blogsParam, id };
+
+      const published = await contents[":id"].publish.$post({
+        param,
+        json: { version: 1 },
+      });
+      expect(published.status).toBe(200);
+      const saved = await contents[":id"].draft.$put({
+        param,
+        json: { version: 2, data: largest },
+      });
+      expect(saved.status).toBe(200);
+    });
+
+    it("上限を超えたら、作成・保存・公開のどれも 413 の content_too_large にして、何も変えない", async () => {
+      const { contents, blogsId, create, replaceFields } = await open();
+      await replaceFields([bodyField]);
+      const created = await create({ data: {} });
+      const param = { ...blogsParam, id: created.id };
+      const json = { version: 1, data: tooLarge };
+
+      const responses = [
+        await contents.$post({
+          param: blogsParam,
+          json: { collectionId: blogsId, data: tooLarge },
+        }),
+        await contents[":id"].draft.$put({ param, json }),
+        await contents[":id"].publish.$post({ param, json }),
+      ];
+
+      for (const res of responses) {
+        expect(res.status).toBe(413);
+        expect(await res.json()).toMatchObject({
+          error: {
+            code: "content_too_large",
+            details: { maxBytes: 900_000 },
+          },
+        });
+      }
+      const found = await contents[":id"].$get({ param });
+      expect(await found.json()).toEqual(created);
+    });
+  });
+
   describe("GET（一覧）", () => {
-    it("更新が新しい順に、1 件の取得と同じ形で返す", async () => {
+    it("更新が新しい順に、テキストエリアの値を除いて 1 件の取得と同じ形で返す", async () => {
       const { contents, create } = await open();
       const first = await create({ slug: "a", data: {} });
       const second = await create({ slug: "b", data: {} });
@@ -282,6 +370,26 @@ describe("/api/collections/:collection/contents", () => {
         page: 1,
         limit: 20,
       });
+    });
+
+    it("テキストエリアの値は、下書きも公開中のものも、項目ごと省く", async () => {
+      const { contents, create, replaceFields } = await open();
+      await replaceFields([
+        { ...field, id: "title", type: "text" },
+        { ...field, id: "body", type: "textarea" },
+      ]);
+      const data = { title: "題名", body: "長い本文" };
+      const { id } = await create({ data });
+      const param = { ...blogsParam, id };
+      await contents[":id"].publish.$post({ param, json: { version: 1 } });
+      await contents[":id"].draft.$put({ param, json: { version: 2, data } });
+
+      const res = await contents.$get({ param: blogsParam, query: {} });
+
+      const body = await res.json();
+      const listed = "contents" in body ? body.contents[0] : undefined;
+      expect(listed?.draft).toEqual({ title: "題名" });
+      expect(listed?.published).toEqual({ title: "題名" });
     });
 
     it("ページ分け・並べ替え・状態の絞り込みができる", async () => {
@@ -362,9 +470,9 @@ describe("/api/collections/:collection/contents", () => {
     const { id } = await create({ data: { title: "題名", count: 1 } });
     await replaceFields([
       { ...field, id: "title", type: "text" },
-      { ...field, id: "body", type: "textarea" },
+      { ...field, id: "lead", type: "text" },
     ]);
-    const draft = { title: "題名", body: null };
+    const draft = { title: "題名", lead: null };
 
     const res = await contents[":id"].$get({ param: { ...blogsParam, id } });
     expect(await res.json()).toMatchObject({ draft });
@@ -681,11 +789,14 @@ describe("/api/collections/:collection/contents", () => {
   });
 
   it("コレクションやコンテンツがなければ 404 の not_found にする", async () => {
-    const { contents } = await open();
+    const { contents, blogsId } = await open();
     const missing = { collection: "missing" };
     const responses = [
       await contents.$get({ param: missing, query: {} }),
-      await contents.$post({ param: missing, json: { data: {} } }),
+      await contents.$post({
+        param: missing,
+        json: { collectionId: blogsId, data: {} },
+      }),
       await contents[":id"].$get({ param: { ...blogsParam, id: MISSING_ID } }),
       await contents[":id"].$delete({ param: { ...missing, id: MISSING_ID } }),
       await contents[":id"].draft.$put({

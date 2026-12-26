@@ -31,6 +31,13 @@ const notFoundError: ErrorMapping<"not_found"> = {
   },
 };
 
+const contentTooLargeError: ErrorMapping<"content_too_large"> = {
+  content_too_large: {
+    status: 413,
+    message: "The content is too large.",
+  },
+};
+
 const validationFailedError: ErrorMapping<"validation_failed"> = {
   validation_failed: {
     status: 422,
@@ -100,6 +107,7 @@ export const contentRoutes = new Hono<AdminEnv>()
           status: 400,
           message: "The request body is invalid.",
         },
+        ...contentTooLargeError,
         ...validationFailedError,
         slug_taken: { status: 409, message: "The slug is already taken." },
         content_exists: {
@@ -142,6 +150,7 @@ export const contentRoutes = new Hono<AdminEnv>()
           ...forbiddenError,
           ...notFoundError,
           ...versionConflictError,
+          ...contentTooLargeError,
           ...validationFailedError,
           ...mediaNotFoundError,
         });
@@ -165,6 +174,7 @@ export const contentRoutes = new Hono<AdminEnv>()
           ...forbiddenError,
           ...notFoundError,
           ...versionConflictError,
+          ...contentTooLargeError,
           ...validationFailedError,
           ...mediaNotFoundError,
           no_draft: {

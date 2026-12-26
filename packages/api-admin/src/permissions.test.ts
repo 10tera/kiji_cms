@@ -40,7 +40,7 @@ const guardedRoutes: { route: string; path?: string; body?: object }[] = [
   {
     route: "POST /api/collections/:collection/contents",
     path: "/api/collections/missing/contents",
-    body: { data: {} },
+    body: { collectionId: "0194a000-0000-7000-8000-0000000000c1", data: {} },
   },
   {
     route: "GET /api/collections/:collection/contents/:id",

@@ -69,6 +69,7 @@ export type {
 export {
   collectMediaIds,
   createContentDataSchema,
+  maxContentDataBytes,
   storedContentDataSchema,
 } from "./domain/content-data";
 export type { Editor } from "./domain/editor";

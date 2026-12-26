@@ -2,14 +2,15 @@
 // リポジトリの束を開く関数を受け取る形にしてある（DB の制約のテストの constraint-suite.ts と同じ考え方）。呼ぶ側は次の 2 つ。
 // - libSQL: packages/db/src/repositories.test.ts
 // - D1: packages/adapter-cloudflare/src/repositories.workerd.test.ts
-import type {
-  ApiKey,
-  Collection,
-  ContentChanges,
-  ContentListQuery,
-  Editor,
-  Field,
-  NewContent,
+import {
+  type ApiKey,
+  type Collection,
+  type ContentChanges,
+  type ContentListQuery,
+  type Editor,
+  type Field,
+  maxContentDataBytes,
+  type NewContent,
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
 import type { PublicRepositories } from "@kiji/core/public";
@@ -692,6 +693,29 @@ export function describeRepositories(
           opened.query(
             `SELECT media_id FROM media_usages WHERE content_id = '${id}' ORDER BY media_id`,
           );
+
+        it("大きさの上限の中身を、下書きと公開中の両方に入れられる", async () => {
+          const { contents } = opened.repositories;
+          const wrapperBytes = JSON.stringify({ title: "" }).length;
+          const largest = {
+            title: "a".repeat(maxContentDataBytes - wrapperBytes),
+          };
+          await contents.insert(newContent(1, { draft: largest }));
+
+          const changes = contentChanges({
+            draft: largest,
+            published: largest,
+            publishedAt: T2,
+            revisedAt: T2,
+          });
+          expect(await contents.update(id, "ja", changes, 1)).toMatchObject({
+            ok: true,
+          });
+
+          const found = await contents.findById(collectionId, id, "ja");
+          expect(found?.draft?.title).toHaveLength(largest.title.length);
+          expect(found?.published?.title).toHaveLength(largest.title.length);
+        });
 
         it("中身・日時・更新者を書き換え、版を 1 つ進める。ほかのコンテンツと、作成日時・作成者・スラッグは変わらない", async () => {
           const { contents, editors } = opened.repositories;
