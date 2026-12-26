@@ -6,6 +6,7 @@ import type {
   ContentListQuery,
   ContentPage,
   NewContent,
+  PublishedContent,
 } from "./content";
 import type { Editor } from "./editor";
 import type { Result, ServiceError } from "./result";
@@ -141,7 +142,7 @@ export interface SettingsRepository {
 
 /**
  * 公開 API 用のリポジトリの束（ADR 0013）。**読み取りのメソッドだけを持つ**（公開 API は読み取り専用。AGENTS.md の不変条件）。
- * 管理用の束を型の上で絞ったものではなく、実装も別に作る（`packages/db` の `createPublicRepositories`）。
+ * 管理用の束をそのまま渡さず、別に組み立てる（`packages/db` の `createPublicRepositories`）。管理用と同じ読み取りは、そのメソッドだけを包む。
  * public-worker に渡す束には、実行時にも書き込みのメソッドがない（R2 を `readOnlyStorage` で包むのと同じ考え方）。
  * 公開 API は `published`（と公開時刻を過ぎた `scheduled`）だけを返すので、その絞り込みもこの束のメソッドの中で行う。
  */
@@ -149,6 +150,22 @@ export interface SettingsRepository {
 // （adapters/index.test.ts）
 export interface PublicRepositories {
   apiKeys: PublicApiKeyRepository;
+  collections: Pick<CollectionRepository, "findByName">;
+  contents: PublicContentRepository;
+  settings: Pick<SettingsRepository, "getDefaultLocale">;
+}
+
+/** 公開中のコンテンツだけを読むリポジトリ（ADR 0011・0013） */
+export interface PublicContentRepository {
+  /**
+   * コレクションの中からスラッグで引く。オブジェクト形式の 1 件は、スラッグに null を渡す。
+   * ないもの・公開していないもの・そのロケールの中身がないものは null
+   */
+  findPublished(
+    collectionId: string,
+    slug: string | null,
+    locale: string,
+  ): Promise<PublishedContent | null>;
 }
 
 /** 公開 API が照合に使う API キーのリポジトリ（ADR 0016） */

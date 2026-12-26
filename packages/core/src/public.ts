@@ -4,11 +4,16 @@
 // api-public は `@kiji/core` を直接 import しない（ADR 0013）。api-public が使うドメインのもの（Result の型、
 // 公開済みとみなす条件、日時の変換など）は、必要になったものだけをここから re-export する。
 export type { PublicAdapters } from "./domain/adapters";
+export { getPublishedContent } from "./application/published-contents";
 export { verifyApiKey } from "./application/verify-api-key";
 export type {
   PublicApiKeyRepository,
+  PublicContentRepository,
   PublicRepositories,
 } from "./domain/repositories";
+export type { PublishedContent } from "./domain/content";
+export type { ContentValue } from "./domain/content-data";
+export { formatInstant } from "./domain/instant";
 export type { Result, ServiceError } from "./domain/result";
 export { err, ok } from "./domain/result";
 // public-worker が PublicAdapters を組み立てるときにだけ使う部品。どの環境でも同じ実装だが、管理側では使わないのでここに置く

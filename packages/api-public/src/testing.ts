@@ -4,19 +4,26 @@
 // テスト用のコードなので、@kiji/core/public のほかのパッケージ（@kiji/core・@kiji/db）も import してよい。
 // Drizzle は db パッケージの中でだけ使う（ADR 0013）ので、DB そのものは返さない。公開 API には書き込みの経路がないので、
 // 行を入れる補助は @kiji/db/testing に置き、ここから呼ぶ
+
 import {
   createMemoryStorage,
   fixedClock,
   noOpResponseCache,
   type Storage,
 } from "@kiji/core";
+import type { Repositories } from "@kiji/core/admin";
 import {
   noEditorAuth,
   type PublicAdapters,
   readOnlyStorage,
 } from "@kiji/core/public";
 import { createPublicRepositories } from "@kiji/db";
-import { createTestDatabase, insertTestApiKey } from "@kiji/db/testing";
+import {
+  createTestAdminRepositories,
+  createTestDatabase,
+  insertTestApiKey,
+  insertTestMedia,
+} from "@kiji/db/testing";
 import { createPublicApp, type PublicApp } from "./app";
 
 /** 既定の現在時刻（公開予約の記事が公開済みかどうかの判定に使う） */
@@ -35,6 +42,10 @@ export interface TestPublicApp {
   get: (path: string) => Promise<Response>;
   /** API キーを足して値を返す。`revokedAt` を渡すと、失効したキーにする */
   insertApiKey: (revokedAt?: Temporal.Instant) => Promise<string>;
+  /** 記事などを用意するための管理用のリポジトリの束。アプリには渡していない */
+  adminRepositories: Repositories;
+  /** 画像をメディア一覧に入れる */
+  insertMedia: (media: Parameters<typeof insertTestMedia>[1]) => Promise<void>;
   /** DB を閉じる。テストの終わり（afterEach）で呼ぶ */
   close: () => void;
 }
@@ -70,6 +81,8 @@ export async function createTestPublicApp(
     storage,
     get: async (path) => app.request(path, { headers }),
     insertApiKey,
+    adminRepositories: createTestAdminRepositories(db),
+    insertMedia: (media) => insertTestMedia(db, media),
     close,
   };
 }

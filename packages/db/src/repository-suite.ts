@@ -198,6 +198,18 @@ export function describeRepositories(
       };
     };
 
+    /** 公開用の束で、公開中のコンテンツを引く */
+    const findPublished = (
+      slug: string | null = "post-1",
+      locale = "ja",
+      collectionId = collection().id,
+    ) =>
+      opened.publicRepositories.contents.findPublished(
+        collectionId,
+        slug,
+        locale,
+      );
+
     /** 既定のロケールの設定を書く。`value` は JSON の文字列。マイグレーションで入った行があれば置き換える */
     const setDefaultLocale = (value: string) =>
       opened.query(
@@ -950,6 +962,69 @@ export function describeRepositories(
         expect(
           await opened.repositories.apiKeys.revoke(apiKey(1).id, T2),
         ).toEqual({ ok: false, error: { code: "not_found" } });
+      });
+    });
+
+    describe("公開用の contents", () => {
+      beforeEach(async () => {
+        const { editors, collections, contents } = opened.repositories;
+        await editors.insertIfAbsent(editor());
+        await collections.insert(collection());
+        await collections.insert(otherCollection());
+        await addMedia(1, 2, 3);
+        await contents.insert(newContent(1, { draft: cover(1) }));
+      });
+
+      it("公開中の中身と日時を、画像の情報と一緒に返す。下書きは含めない", async () => {
+        await opened.repositories.contents.update(
+          newContent(1).id,
+          "ja",
+          contentChanges({
+            draft: { title: "書きかけ" },
+            published: cover(2),
+            updatedAt: T3,
+            publishedAt: T1,
+            revisedAt: T2,
+          }),
+          1,
+        );
+
+        expect(await findPublished()).toEqual({
+          id: newContent(1).id,
+          slug: "post-1",
+          createdAt: newContent(1).createdAt,
+          updatedAt: T3,
+          publishedAt: T1,
+          revisedAt: T2,
+          data: cover(2),
+          images: new Map([
+            [mediaId(2), { key: "k2.webp", width: 1, height: 1 }],
+          ]),
+        });
+      });
+
+      it("公開していないもの・ほかのコレクション・中身のないロケール・ないスラッグは null", async () => {
+        expect(await findPublished()).toBeNull();
+
+        await publish(1, T2);
+
+        expect(await findPublished()).not.toBeNull();
+        expect(await findPublished("post-1", "en")).toBeNull();
+        expect(
+          await findPublished("post-1", "ja", otherCollection().id),
+        ).toBeNull();
+        expect(await findPublished("post-2")).toBeNull();
+        expect(await findPublished(null)).toBeNull();
+      });
+
+      it("スラッグに null を渡すと、オブジェクト形式の 1 件を返す", async () => {
+        const about = { collectionId: otherCollection().id, slug: null };
+        await opened.repositories.contents.insert(newContent(2, about));
+        await publish(2, T2);
+
+        const found = await findPublished(null, "ja", about.collectionId);
+
+        expect(found).toMatchObject({ id: newContent(2).id, slug: null });
       });
     });
 
