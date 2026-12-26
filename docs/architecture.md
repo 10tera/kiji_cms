@@ -173,7 +173,7 @@ apps/
 - リッチテキストは Tiptap の JSON で保存し、決まった要素だけでできているかを保存のときに検証する。公開 API は、その JSON から決まった要素だけで HTML を組み立てて返す（`?richText=json` で JSON も返せる）。生の HTML は受け付けない（[ADR 0021](decisions/0021-rich-text.md)）
 - アップロードはサイズとファイル種別を Worker で検証する。SVG はスクリプトを埋め込めるので拒否または無害化する
 - 管理 API の CORS は自オリジンのみ許可する
-- 管理 API は REST と JSON。エラーは `{ error: { code, message, details } }` の形で返し、管理画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直して Access のログインに戻す（[ADR 0015](decisions/0015-admin-api.md)）
+- 管理 API は REST と JSON。エラーは `{ error: { code, message, details } }` の形で返し、管理画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直して Access のログインに戻す（[ADR 0015](decisions/0015-admin-api.md)）。ただし、記事の作成・保存・公開・非公開・削除では読み込み直さず、入力を残して、ログインし直すよう案内する（[ADR 0030](decisions/0030-unauthenticated-on-save.md)）
 - 画像のアップロードは、1 枚につき 1 回、管理 API を通して送る（Worker が検証して R2 のバインディングで保存する）。署名付き URL は MVP では使わない（[ADR 0015](decisions/0015-admin-api.md)）
 - シークレットは Worker の環境変数に置き、管理画面の JS には含めない
 
