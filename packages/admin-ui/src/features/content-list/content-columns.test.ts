@@ -94,6 +94,16 @@ describe("fieldCellText", () => {
     ]);
     expect(show({ ...flag, required: true, default: true }, null)).toBe("オン");
   });
+
+  it("真偽値のほかも、値がなければ既定値にし、0 も既定値にできる", () => {
+    const required = { ...common, id: "a", label: "A", required: true };
+    expect(show({ ...required, type: "text", default: "編集部" }, null)).toBe(
+      "編集部",
+    );
+    expect(
+      show({ ...required, type: "number", integer: true, default: 0 }, null),
+    ).toBe("0");
+  });
 });
 
 describe("emptyMessage", () => {

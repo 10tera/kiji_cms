@@ -95,6 +95,21 @@ describe("toFormValues", () => {
       expected,
     );
   });
+
+  it("真偽値のほかも、値がなければ既定値にする", () => {
+    const required = { ...common, required: true, label: "欄" };
+    const withDefaults: CollectionDetail["fields"] = [
+      { ...required, id: "author", type: "text", default: "編集部" },
+      { ...required, id: "order", type: "number", integer: true, default: 0 },
+    ];
+    const defaults = { author: "編集部", order: "0" };
+    expect(toFormValues(withDefaults, undefined)).toEqual(defaults);
+    expect(toFormValues(withDefaults, { author: null })).toEqual(defaults);
+    expect(toFormValues(withDefaults, { author: "山田", order: 2 })).toEqual({
+      author: "山田",
+      order: "2",
+    });
+  });
 });
 
 describe("toContentData", () => {
@@ -125,6 +140,32 @@ describe("toContentData", () => {
       toContentData(fields, { title: "前", startsAt }, { title: "後" }),
     ).toMatchObject({ title: "後", startsAt });
   });
+
+  it.each([1e21, 1e-7])(
+    "触っていない既定値の %s は、欄の文字列に直しても元の数のまま送る",
+    (value) => {
+      const withDefault: CollectionDetail["fields"] = [
+        {
+          ...common,
+          id: "price",
+          label: "価格",
+          type: "number",
+          integer: false,
+          required: true,
+          default: value,
+        },
+      ];
+      for (const original of [undefined, { price: null }]) {
+        expect(
+          toContentData(
+            withDefault,
+            original,
+            toFormValues(withDefault, original),
+          ),
+        ).toEqual({ price: value });
+      }
+    },
+  );
 
   it.each([1e21, 1e-7])(
     "欄では打てない数（%d）も、触らなければ元のまま残す",

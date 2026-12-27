@@ -1,6 +1,7 @@
 import {
   type ContentStage,
   createContentDataSchema,
+  fieldDefault,
   type ImageValue,
 } from "@kiji/core";
 import * as v from "valibot";
@@ -65,8 +66,8 @@ const toChoice = (value: unknown): string =>
   typeof value === "boolean" ? String(value) : "";
 
 /**
- * 入力欄の初期値。値がなければ空文字。必須の真偽値は、値がなければ既定値にする。前からある記事に値がなくても、
- * 公開 API がもともと返している値と同じになる（ADR 0027）
+ * 入力欄の初期値。値がなければ既定値にし、既定値もなければ空文字にする。前からある記事に値がなくても、
+ * 公開 API がもともと返している値と同じになる（ADR 0027・0033）
  */
 export function toFormValues(
   fields: readonly Field[],
@@ -74,16 +75,9 @@ export function toFormValues(
 ): FormValues {
   return Object.fromEntries(
     fields.filter(isEditable).map((field) => {
-      const value = data?.[field.id];
+      const value = data?.[field.id] ?? fieldDefault(field);
       if (field.type === "boolean") {
-        return [
-          field.id,
-          field.required
-            ? typeof value === "boolean"
-              ? value
-              : field.default
-            : toChoice(value),
-        ];
+        return [field.id, field.required ? value === true : toChoice(value)];
       }
       if (field.type === "image") {
         return [field.id, toImage(value)];
@@ -109,15 +103,16 @@ export function toContentData(
 ): Record<string, unknown> {
   const numbers = fields
     .filter(({ type }) => type === "number")
-    .map(({ id }) => {
+    .map((field) => {
+      const { id } = field;
       const value = values[id];
       const text = typeof value === "string" ? value : "";
-      const saved = original?.[id];
-      // 触っていない値は読み直さない。API から入れた大きな数や `1e-7` は、欄の文字列からは同じ値に戻せない
+      const initial = original?.[id] ?? fieldDefault(field);
+      // 触っていない値は読み直さない。API から入れた値や既定値の、大きな数や `1e-7` は、欄の文字列からは同じ値に戻せない
       return [
         id,
-        typeof saved === "number" && String(saved) === text
-          ? saved
+        typeof initial === "number" && String(initial) === text
+          ? initial
           : (parseNumber(text) ?? null),
       ] as const;
     });

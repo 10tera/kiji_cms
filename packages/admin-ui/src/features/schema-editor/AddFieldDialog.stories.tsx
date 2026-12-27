@@ -160,7 +160,7 @@ export const SelectType: Story = {
   },
 };
 
-// 既定値は必須の真偽値だけが持つ（ADR 0027）。ここで足すのは任意のフィールドなので、設定の欄を出さない
+// 既定値は必須のフィールドだけが持つ（ADR 0033）。ここで足すのは任意のフィールドなので、設定の欄を出さない
 export const BooleanType: Story = {
   play: async ({ args }) => {
     const dialog = await findDialog();

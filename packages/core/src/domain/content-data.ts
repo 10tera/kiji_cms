@@ -99,6 +99,28 @@ function createValueSchema(field: Field, stage: ContentStage): ValueSchema {
   }
 }
 
+/** 値があり、公開するときの条件（文字数・範囲・選択肢など）を満たすか。空白だけの文字列は、値がないものとみなす */
+export function isPublishableValue(field: Field, value: unknown): boolean {
+  const result = v.safeParse(createValueSchema(field, "publish"), value);
+  return result.success && result.output !== null;
+}
+
+/** フィールドの既定値。なければ null。持てるのは、画像のほかの必須のフィールドだけ（ADR 0033） */
+export function fieldDefault(
+  field: Field,
+): Exclude<ContentValue, ImageValue> | null {
+  return field.required && field.type !== "image"
+    ? (field.default ?? null)
+    : null;
+}
+
+/** 既定値のあるフィールドと、その既定値の組 */
+const defaultEntries = (fields: readonly Field[]) =>
+  fields.flatMap((field) => {
+    const value = fieldDefault(field);
+    return value === null ? [] : [[field.id, value] as const];
+  });
+
 function createEntrySchema(field: Field, stage: ContentStage): EntrySchema {
   const value = v.nullish(createValueSchema(field, stage), null);
   // 値がないエラーの種類を、項目がないときも null のときも `non_nullable` にそろえる（フォームで「必須」の文言に変えられるように）
@@ -132,17 +154,17 @@ export function createContentDataSchema(
 }
 
 /**
- * 新しく作るコンテンツの、送られてこなかった必須の真偽値を、フィールド定義の既定値で埋める。任意の真偽値は値がないまま始める（ADR 0027）。
+ * 新しく作るコンテンツの、送られてこなかった必須のフィールドを、フィールド定義の既定値で埋める。既定値がなければ、値がないまま始める
+ * （ADR 0027・0033）。
  * 既定値は作るときの値なので、保存のときには使わない（`null` を送ったものは、値なしとして残す）
  */
 export function fillInitialValues(
   fields: readonly Field[],
   data: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
-  const initialValues = fields
-    .filter((field) => field.type === "boolean" && field.required)
-    .filter((field) => !Object.hasOwn(data, field.id))
-    .map((field) => [field.id, field.default] as const);
+  const initialValues = defaultEntries(fields).filter(
+    ([id]) => !Object.hasOwn(data, id),
+  );
   return { ...data, ...Object.fromEntries(initialValues) };
 }
 
@@ -161,17 +183,14 @@ export function pickFields(
 
 /**
  * 公開中の中身を、公開 API で返す値にする。今のフィールド定義にあるものだけを返し、値がなければ null にする。
- * 必須のフィールドは、既定値があればそれを返す（ADR 0011 の論点 5）。今の定義で既定値を持つのは、必須の真偽値だけ（ADR 0027）
+ * 必須のフィールドは、既定値があればそれを返す（ADR 0033 の論点 1）
  */
 export function toPublicData(
   fields: readonly Field[],
   data: ContentData,
 ): ContentData {
   const picked = pickFields(fields, data);
-  const defaults = fields
-    .filter((field) => field.type === "boolean" && field.required)
-    .filter((field) => picked[field.id] === null)
-    .map((field) => [field.id, field.default] as const);
+  const defaults = defaultEntries(fields).filter(([id]) => picked[id] === null);
   return { ...picked, ...Object.fromEntries(defaults) };
 }
 

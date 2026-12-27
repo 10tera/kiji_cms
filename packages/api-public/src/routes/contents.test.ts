@@ -237,6 +237,14 @@ describe("公開中のコンテンツの取得", () => {
             required: true,
             default: true,
           },
+          {
+            ...common,
+            id: "author",
+            label: "著者",
+            type: "text",
+            required: true,
+            default: "編集部",
+          },
         ],
       }),
     );
@@ -249,6 +257,7 @@ describe("公開中のコンテンツの取得", () => {
       body: null,
       optionalFlag: null,
       requiredFlag: true,
+      author: "編集部",
     });
   });
 
