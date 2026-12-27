@@ -39,10 +39,10 @@ type Story = StoryObj<typeof meta>;
 export const Unused: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("img", { name: "海.jpg" })).toHaveAttribute(
-      "src",
-      `/api/media/${media.id}/file`,
-    );
+    const image = canvas.getByRole<HTMLImageElement>("img", { name: "海.jpg" });
+    await expect(image).toHaveAttribute("src", `/api/media/${media.id}/file`);
+    // 画像は .storybook/public に置いたもの
+    await waitFor(() => expect(image.naturalWidth).toBe(40));
     await expect(
       canvas.getByText("どのコンテンツでも使われていません。"),
     ).toBeVisible();

@@ -22,6 +22,10 @@ const toJson = ({ file, usages: _, ...media }: Media) => ({
 
 async function serveMedia(page: Page) {
   const server = { media: [] as Media[] };
+  // 移った先のコレクションの一覧。差し替えないと 401 になり、ログインのための読み込み直しで送信が中断される
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections: [] } }),
+  );
   await page.route("**/api/media?**", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
