@@ -13,5 +13,11 @@ export const messages = defineMessages({
       /** トーストを閉じるボタンの読み上げ用の名前 */
       close: "通知を閉じる",
     },
+    pages: {
+      label: "ページ送り",
+      previous: "前へ",
+      next: "次へ",
+      position: "{page} / {pageCount} ページ（全 {totalCount} 件）",
+    },
   },
 });

@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './../routes/__root'
 import { Route as IndexRouteImport } from './../routes/index'
 import { Route as CollectionsIndexRouteImport } from './../routes/collections/index'
+import { Route as MediaIndexRouteImport } from './../routes/media/index'
+import { Route as MediaIdRouteImport } from './../routes/media/$id'
 import { Route as CollectionsCollectionIndexRouteImport } from './../routes/collections/$collection/index'
 import { Route as CollectionsCollectionIdRouteImport } from './../routes/collections/$collection/$id'
 import { Route as CollectionsCollectionNewRouteImport } from './../routes/collections/$collection/new'
@@ -24,6 +26,16 @@ const IndexRoute = IndexRouteImport.update({
 const CollectionsIndexRoute = CollectionsIndexRouteImport.update({
   id: '/collections/',
   path: '/collections/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MediaIndexRoute = MediaIndexRouteImport.update({
+  id: '/media/',
+  path: '/media/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MediaIdRoute = MediaIdRouteImport.update({
+  id: '/media/$id',
+  path: '/media/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionsCollectionIndexRoute =
@@ -52,7 +64,9 @@ const CollectionsCollectionSchemaRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/media/$id': typeof MediaIdRoute
   '/collections/': typeof CollectionsIndexRoute
+  '/media/': typeof MediaIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
   '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
@@ -60,7 +74,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/media/$id': typeof MediaIdRoute
   '/collections': typeof CollectionsIndexRoute
+  '/media': typeof MediaIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
   '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
@@ -69,7 +85,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/media/$id': typeof MediaIdRoute
   '/collections/': typeof CollectionsIndexRoute
+  '/media/': typeof MediaIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
   '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
@@ -79,7 +97,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/media/$id'
     | '/collections/'
+    | '/media/'
     | '/collections/$collection/$id'
     | '/collections/$collection/new'
     | '/collections/$collection/schema'
@@ -87,7 +107,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/media/$id'
     | '/collections'
+    | '/media'
     | '/collections/$collection/$id'
     | '/collections/$collection/new'
     | '/collections/$collection/schema'
@@ -95,7 +117,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/media/$id'
     | '/collections/'
+    | '/media/'
     | '/collections/$collection/$id'
     | '/collections/$collection/new'
     | '/collections/$collection/schema'
@@ -104,7 +128,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  MediaIdRoute: typeof MediaIdRoute
   CollectionsIndexRoute: typeof CollectionsIndexRoute
+  MediaIndexRoute: typeof MediaIndexRoute
   CollectionsCollectionIdRoute: typeof CollectionsCollectionIdRoute
   CollectionsCollectionNewRoute: typeof CollectionsCollectionNewRoute
   CollectionsCollectionSchemaRoute: typeof CollectionsCollectionSchemaRoute
@@ -125,6 +151,20 @@ declare module '@tanstack/react-router' {
       path: '/collections'
       fullPath: '/collections/'
       preLoaderRoute: typeof CollectionsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/media/': {
+      id: '/media/'
+      path: '/media'
+      fullPath: '/media/'
+      preLoaderRoute: typeof MediaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/media/$id': {
+      id: '/media/$id'
+      path: '/media/$id'
+      fullPath: '/media/$id'
+      preLoaderRoute: typeof MediaIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/collections/$collection/': {
@@ -160,7 +200,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  MediaIdRoute: MediaIdRoute,
   CollectionsIndexRoute: CollectionsIndexRoute,
+  MediaIndexRoute: MediaIndexRoute,
   CollectionsCollectionIdRoute: CollectionsCollectionIdRoute,
   CollectionsCollectionNewRoute: CollectionsCollectionNewRoute,
   CollectionsCollectionSchemaRoute: CollectionsCollectionSchemaRoute,

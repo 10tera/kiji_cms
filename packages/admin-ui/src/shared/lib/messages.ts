@@ -14,6 +14,14 @@ export const messages = defineMessages({
     mediaInUse: "このファイルはコンテンツで使われているため、削除できません。",
     mediaNotFound:
       "選んだ画像が見つかりませんでした。削除された可能性があります。画像を選び直してください。",
+    fileTooLarge:
+      "ファイルが大きすぎます。画像を小さくしてから、選び直してください。",
+    unsupportedMediaType:
+      "この種類のファイルはアップロードできません。JPEG・PNG・WebP・GIF・AVIF の画像（拡張子が .jpg・.jpeg・.png・.webp・.gif・.avif）を選んでください。",
+    unreadableImage:
+      "画像を読み取れなかったため、送りませんでした。ファイルが壊れていないか確かめてください。",
+    lengthRequired:
+      "ファイルの大きさが伝わらず、アップロードできませんでした。解決しない場合は管理者に連絡してください。",
     contentExists:
       "このコレクションのコンテンツはすでに作られています。読み込み直してください。",
     noDraft: "公開する下書きがありません。",

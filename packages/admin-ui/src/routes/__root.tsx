@@ -20,13 +20,19 @@ function RootLayout() {
       <header className="flex items-center gap-6 border-b border-border px-6 py-3">
         {/* 製品名は翻訳しないので、文言の辞書に入れない */}
         <p className="font-bold">kiji</p>
-        <nav aria-label={text.nav.label}>
+        <nav aria-label={text.nav.label} className="flex gap-4">
           {/* 今いる画面のリンクには、Router が aria-current="page" を付ける */}
           <Link
             to="/collections"
             className="rounded-sm text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:underline"
           >
             {text.nav.collections}
+          </Link>
+          <Link
+            to="/media"
+            className="rounded-sm text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:underline"
+          >
+            {text.nav.media}
           </Link>
         </nav>
       </header>

@@ -1,0 +1,297 @@
+import { expect, type Page, type Route, test } from "@playwright/test";
+
+// メディアの一覧・アップロード・削除の画面。管理 API の応答は差し替える（理由は collections.spec.ts）
+
+interface Media {
+  id: string;
+  filename: string;
+  contentType: string;
+  width: number;
+  height: number;
+  file: Buffer;
+  usages?: object[];
+}
+
+const toJson = ({ file, usages: _, ...media }: Media) => ({
+  ...media,
+  key: "key",
+  size: file.length,
+  createdAt: "2026-12-24T00:00:00.000Z",
+  createdBy: "0194a000-0000-7000-8000-0000000000e1",
+});
+
+async function serveMedia(page: Page) {
+  const server = { media: [] as Media[] };
+  await page.route("**/api/media?**", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const query = new URL(request.url()).searchParams;
+      const created = {
+        id: `0194a000-0000-7000-8000-0000000000f${server.media.length + 1}`,
+        filename: query.get("filename") ?? "",
+        contentType: request.headers()["content-type"] ?? "",
+        width: Number(query.get("width")),
+        height: Number(query.get("height")),
+        file: request.postDataBuffer() ?? Buffer.alloc(0),
+      };
+      server.media.unshift(created);
+      await route.fulfill({ status: 201, json: toJson(created) });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        media: server.media.map(toJson),
+        totalCount: server.media.length,
+        page: 1,
+        limit: 20,
+      },
+    });
+  });
+  await page.route("**/api/media/**", async (route) => {
+    const request = route.request();
+    const [, id, file] = /media\/([^/]+)(\/file)?$/.exec(request.url()) ?? [];
+    const media = server.media.find((item) => item.id === id);
+    if (!media) {
+      await route.fulfill({
+        status: 404,
+        json: { error: { code: "not_found", message: "x" } },
+      });
+    } else if (file) {
+      await route.fulfill({ contentType: media.contentType, body: media.file });
+    } else if (request.method() === "DELETE" && media.usages) {
+      await route.fulfill({
+        status: 409,
+        json: { error: { code: "media_in_use", message: "x" } },
+      });
+    } else if (request.method() === "DELETE") {
+      server.media = server.media.filter((item) => item !== media);
+      await route.fulfill({ status: 204 });
+    } else {
+      await route.fulfill({
+        json: {
+          ...toJson(media),
+          usages: media.usages ?? [],
+          usageCount: media.usages?.length ?? 0,
+        },
+      });
+    }
+  });
+  return server;
+}
+
+/** 横 200・縦 100 で、右に 90 度回して見せる向き（6）を EXIF に持つ JPEG */
+async function createPhoto(page: Page) {
+  const jpeg = await page.screenshot({
+    type: "jpeg",
+    clip: { x: 0, y: 0, width: 200, height: 100 },
+  });
+  const exif = Buffer.concat([
+    Buffer.from([0xff, 0xe1, 0, 34]),
+    Buffer.from("Exif\0\0MM"),
+    Buffer.from("002a000000080001", "hex"),
+    Buffer.from("011200030000000100060000", "hex"),
+    Buffer.from("00000000", "hex"),
+  ]);
+  return Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
+}
+
+test("画像を選ぶと、そのまま 1 枚ずつ送り、一覧から開いて削除できる", async ({
+  page,
+}) => {
+  const server = await serveMedia(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "メディア" }).click();
+  await expect(page.getByText("画像はまだありません")).toBeVisible();
+
+  const photo = await createPhoto(page);
+  await page.getByLabel("画像をアップロード").setInputFiles([
+    { name: "海.jpg", mimeType: "image/jpeg", buffer: photo },
+    { name: "メモ.png", mimeType: "image/png", buffer: Buffer.from("hello") },
+  ]);
+  await expect(page.getByRole("status")).toHaveText(
+    "2 枚中 1 枚を送りました・1 枚は送れませんでした",
+  );
+  await expect(
+    page.getByText("この種類のファイルはアップロードできません。"),
+  ).toBeVisible();
+  // 幅と高さは、向きを直したあとの、見えるとおりの値を送る
+  expect(server.media).toMatchObject([
+    { filename: "海.jpg", contentType: "image/jpeg", width: 100, height: 200 },
+  ]);
+  expect(server.media[0]?.file.equals(photo)).toBe(true);
+
+  await page.getByRole("link", { name: "海.jpg" }).click();
+  await expect(page.getByRole("img", { name: "海.jpg" })).toBeVisible();
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("「海.jpg」を削除しました")).toBeVisible();
+  await expect(page).toHaveURL(/\/media$/);
+  await expect(page.getByText("画像はまだありません")).toBeVisible();
+});
+
+test("同時に送るのは 3 枚までで、送っている途中でほかの画面に移るときは確認する", async ({
+  page,
+}) => {
+  const server = await serveMedia(page);
+  let sending = 0;
+  let released = false;
+  await page.route("**/api/media?**", async (route) => {
+    if (route.request().method() === "POST") {
+      sending += 1;
+      await expect.poll(() => released).toBe(true);
+    }
+    await route.fallback();
+  });
+  await page.goto("/media");
+  const buffer = await createPhoto(page);
+  await page.getByLabel("画像をアップロード").setInputFiles(
+    ["1", "2", "3", "4"].map((name) => ({
+      name: `${name}.jpg`,
+      mimeType: "image/jpeg",
+      buffer,
+    })),
+  );
+  await expect.poll(() => sending).toBe(3);
+  await expect(page.getByText("待っています")).toHaveCount(1);
+
+  const messages: string[] = [];
+  page.once("dialog", async (dialog) => {
+    messages.push(dialog.message());
+    await dialog.dismiss();
+  });
+  await page.getByRole("link", { name: "コレクション" }).click();
+  await expect.poll(() => messages).toHaveLength(1);
+  await expect(page).toHaveURL(/\/media$/);
+
+  // 移ることを選んでも、送り終えるまでは、タブを閉じるときに確認する
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("link", { name: "コレクション" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  const types: string[] = [];
+  page.once("dialog", async (dialog) => {
+    types.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => types).toEqual(["beforeunload"]);
+
+  released = true;
+  await expect.poll(() => server.media.length).toBe(4);
+});
+
+const disconnect = (route: Route) => route.abort("internetdisconnected");
+
+test("通信に失敗した画像は、理由を出し、やり直せる", async ({ page }) => {
+  const server = await serveMedia(page);
+  await page.goto("/media");
+  await expect(page.getByText("画像はまだありません")).toBeVisible();
+  // オフラインでも差し替えた応答は返るので、通信も失敗させる
+  await page.context().setOffline(true);
+  await page.route("**/api/media?**", disconnect);
+  await page.getByLabel("画像をアップロード").setInputFiles({
+    name: "海.jpg",
+    mimeType: "image/jpeg",
+    buffer: await createPhoto(page),
+  });
+  await expect(page.getByText("通信できませんでした。")).toBeVisible();
+
+  await page.unroute("**/api/media?**", disconnect);
+  await page.context().setOffline(false);
+  await page.getByRole("button", { name: "「海.jpg」をやり直す" }).click();
+  await expect(page.getByRole("link", { name: "海.jpg" })).toBeVisible();
+  await expect(page.getByText("1 枚中 1 枚を送りました")).toBeVisible();
+  expect(server.media).toHaveLength(1);
+});
+
+/** 登録済みの画像を 1 枚置いて、その画面の削除の確認を開く */
+async function openDeleteDialog(page: Page) {
+  const server = await serveMedia(page);
+  const media: Media = {
+    id: "0194a000-0000-7000-8000-0000000000f1",
+    filename: "海.jpg",
+    contentType: "image/jpeg",
+    width: 100,
+    height: 200,
+    file: await createPhoto(page),
+  };
+  server.media = [media];
+  await page.goto("/media");
+  await page.getByRole("link", { name: "海.jpg" }).click();
+  await page.getByRole("button", { name: "削除" }).click();
+  return { server, media };
+}
+
+test("ほかの人が先に消していたら、古い内容を見せない", async ({ page }) => {
+  const { server } = await openDeleteDialog(page);
+  server.media = [];
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByRole("alert")).toContainText("見つかりませんでした。");
+  await expect(page.getByRole("img", { name: "海.jpg" })).toHaveCount(0);
+});
+
+test("開いている間に使われたら、消さずに、使っているコンテンツを見せる", async ({
+  page,
+}) => {
+  const { media } = await openDeleteDialog(page);
+  media.usages = [
+    {
+      contentId: "0194a000-0000-7000-8000-0000000000d1",
+      slug: "hello",
+      collection: { name: "blogs", label: "ブログ" },
+    },
+  ];
+  const submit = page.getByRole("button", { name: "削除する" });
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "コンテンツで使われているため、削除できません。",
+  );
+  await expect(submit).toBeDisabled();
+  await page.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByRole("link", { name: "ブログ：hello" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "削除" })).toHaveCount(0);
+});
+
+/** 削除の応答を待たせたまま別の画面に移り、移ったあとで応答を返す */
+async function leaveWhileDeleting(page: Page) {
+  let released = false;
+  await page.route("**/api/media/**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      await expect.poll(() => released).toBe(true);
+    }
+    await route.fallback();
+  });
+  await page.getByRole("button", { name: "削除する" }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/media$/);
+  await page.getByRole("link", { name: "コレクション" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  released = true;
+}
+
+test("削除を待つ間に別の画面に移ったら、終わっても引き戻さない", async ({
+  page,
+}) => {
+  const { server } = await openDeleteDialog(page);
+  await leaveWhileDeleting(page);
+  await expect(page.getByText("「海.jpg」を削除しました")).toBeVisible();
+  expect(server.media).toEqual([]);
+  await expect(page).toHaveURL(/\/collections$/);
+});
+
+test("別の画面に移ったあとで削除に失敗したら、移った先で伝える", async ({
+  page,
+}) => {
+  const { media } = await openDeleteDialog(page);
+  media.usages = [];
+  await leaveWhileDeleting(page);
+  await expect(
+    page.getByText("「海.jpg」を削除できなかった可能性があります。"),
+  ).toBeVisible();
+});
+
+test("URL の ID がメディアの ID の形でなければ、「見つからない」と出す", async ({
+  page,
+}) => {
+  await page.goto("/media/unknown");
+  await expect(page.getByText("ページが見つかりません")).toBeVisible();
+});
