@@ -50,7 +50,10 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
         insert: unused("media.insert"),
         delete: unused("media.delete"),
       },
-      settings: { getDefaultLocale: unused("settings.getDefaultLocale") },
+      settings: {
+        getDefaultLocale: unused("settings.getDefaultLocale"),
+        getTimeZone: unused("settings.getTimeZone"),
+      },
     },
     storage: {
       put: unused("storage.put"),

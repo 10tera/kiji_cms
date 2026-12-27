@@ -97,6 +97,7 @@ export {
 } from "./domain/image-type";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export { localeSchema } from "./domain/locale";
+export { timeZoneSchema } from "./domain/time-zone";
 export type {
   Media,
   MediaListParams,

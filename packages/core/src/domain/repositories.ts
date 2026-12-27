@@ -174,6 +174,8 @@ export interface EditorRepository {
 export interface SettingsRepository {
   /** 既定のロケール。MVP のコンテンツは、このロケールの中身だけを使う */
   getDefaultLocale(): Promise<string>;
+  /** CMS のタイムゾーン（IANA の名前）。日時の表示と入力に使う（ADR 0032） */
+  getTimeZone(): Promise<string>;
 }
 
 /**

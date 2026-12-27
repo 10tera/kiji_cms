@@ -7,6 +7,7 @@ import { collectionRoutes } from "./routes/collections";
 import { contentRoutes } from "./routes/contents";
 import { meRoutes } from "./routes/me";
 import { mediaRoutes } from "./routes/media";
+import { settingsRoutes } from "./routes/settings";
 
 /**
  * 管理 API の Hono アプリを作る。アダプタは Worker のエントリポイントでリクエストごとに組み立てて渡す（ADR 0007）。
@@ -41,7 +42,8 @@ export function createAdminApp(adapters: Adapters) {
     .route("/api-keys", apiKeyRoutes)
     .route("/collections", collectionRoutes)
     .route("/collections", contentRoutes)
-    .route("/media", mediaRoutes);
+    .route("/media", mediaRoutes)
+    .route("/settings", settingsRoutes);
 }
 
 export type AdminApp = ReturnType<typeof createAdminApp>;
