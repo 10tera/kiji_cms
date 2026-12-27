@@ -10,9 +10,10 @@ import {
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
-import { requireCollectionName } from "./-params";
+import { contentListSearchSchema, requireCollectionName } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/new")({
+  validateSearch: contentListSearchSchema,
   beforeLoad: ({ params }) => requireCollectionName(params.collection),
   component: NewContent,
 });
@@ -20,6 +21,7 @@ export const Route = createFileRoute("/collections/$collection/new")({
 function NewContent() {
   const text = useMessages(messages);
   const { collection: name } = Route.useParams();
+  const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const collection = useQuery({
     ...collectionQueryOptions(name),
@@ -34,6 +36,7 @@ function NewContent() {
       <Link
         to="/collections/$collection"
         params={{ collection: name }}
+        search={search}
         className="justify-self-start rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {text.backToContents}
@@ -61,6 +64,7 @@ function NewContent() {
               void navigate({
                 to: "/collections/$collection/$id",
                 params: { collection: name, id },
+                search,
                 // 戻るボタンで、作り終えた作成の画面に戻らないようにする
                 replace: true,
               }),

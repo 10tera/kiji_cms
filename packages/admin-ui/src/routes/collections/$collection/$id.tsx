@@ -13,9 +13,14 @@ import {
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
-import { requireCollectionName, requireContentId } from "./-params";
+import {
+  contentListSearchSchema,
+  requireCollectionName,
+  requireContentId,
+} from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/$id")({
+  validateSearch: contentListSearchSchema,
   beforeLoad: ({ params }) => {
     requireCollectionName(params.collection);
     requireContentId(params.id);
@@ -26,6 +31,7 @@ export const Route = createFileRoute("/collections/$collection/$id")({
 function EditContent() {
   const text = useMessages(messages);
   const { collection: name, id } = Route.useParams();
+  const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const collection = useQuery({
     ...collectionQueryOptions(name),
@@ -53,6 +59,7 @@ function EditContent() {
       <Link
         to="/collections/$collection"
         params={{ collection: name }}
+        search={search}
         className="justify-self-start rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {text.backToContents}
@@ -81,6 +88,7 @@ function EditContent() {
                 void navigate({
                   to: "/collections/$collection",
                   params: { collection: name },
+                  search,
                   // 戻るボタンで、消したものの画面に戻らないようにする
                   replace: true,
                 }),
