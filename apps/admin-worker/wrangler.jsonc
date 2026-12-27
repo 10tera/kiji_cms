@@ -36,7 +36,7 @@
   // Access の設定（ADR 0009）。どちらも秘密の値ではないので vars に置く。
   // 実際の値は、Access アプリを作ってから置き換える（TODO.md Phase 1「管理系の認証」）。
   // 置き換えるまでは、管理 API は 401 か 500（仮のドメインの公開鍵を取れないとき）になる。認証を素通りはしない。
-  // KIJI_DEV_AUTH はここに書かない。ローカルの .dev.vars にだけ置く
+  // KIJI_DEV_AUTH はここに書かない。ローカルの .dev.vars と、E2E の開発サーバーの設定（vite.config.ts）にだけ置く
   "vars": {
     "ACCESS_TEAM_DOMAIN": "https://example.cloudflareaccess.com",
     "ACCESS_AUD": "placeholder",
