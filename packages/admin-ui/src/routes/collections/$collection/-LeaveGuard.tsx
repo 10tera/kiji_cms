@@ -1,5 +1,5 @@
-import { useBlocker } from "@tanstack/react-router";
-import { useImperativeHandle, useRef, useState } from "react";
+import { useBlocker, useRouter } from "@tanstack/react-router";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   type ContentEditorHandle,
   LeaveDialog,
@@ -9,11 +9,21 @@ import type { ImagePickerHandle } from "./-ImagePicker";
 
 export interface LeaveGuardHandle {
   /**
-   * 確認の答えを待っていれば、画面に残ると決まってから `move` を呼ぶ（離れると決まったら呼ばない）。待っていなければすぐに呼ぶ。
-   * ブラウザの「戻る」では、確認している間の URL は先に移動先に変わっている。その間に移動すると、移動先の履歴を
-   * 上書きしてしまう
+   * 確認の答えを待っているか、移動先を読み込んでいる途中なら、画面に残ると決まってから `move` を呼ぶ（離れたら呼ばない）。
+   * どちらでもなければすぐに呼ぶ。ブラウザの「戻る」では、確認している間の URL は先に移動先に変わっている。その間に移動すると、
+   * 移動先の履歴を上書きしてしまう
    */
   moveWhenSettled: (move: () => void) => void;
+}
+
+/** 答えを待っている確認 */
+interface Question {
+  /** ルーターに、移動を止めるかを答える */
+  answer: (block: boolean) => void;
+  /** 「戻る」「進む」で履歴をいくつ動いたか。リンクなどでの移動なら undefined */
+  delta: number | undefined;
+  /** 確認が出ている間に、ブラウザの「進む」などで、この画面の履歴に自分で戻ってきたか */
+  returned: boolean;
 }
 
 /**
@@ -32,68 +42,133 @@ export function LeaveGuard({
   saveFailed: boolean;
   ref?: React.Ref<LeaveGuardHandle>;
 }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [sending, setSending] = useState<SendingKind | "upload">();
-  const confirmingRef = useRef(false);
+  const questionRef = useRef<Question>(undefined);
+  /** 離れると決まって、移動先を読み込んでいる途中か。その間もこの画面は残っている */
+  const leavingRef = useRef(false);
   const pendingMoveRef = useRef<() => void>(undefined);
   // 打つたびに描き直さなくて済むように、変更があるかは離れるときに調べる
   const hasUnsavedChanges = () =>
     editorRef.current?.hasUnsavedChanges() ?? false;
-  const blocker = useBlocker({
-    shouldBlockFn: () => {
-      const unsaved = hasUnsavedChanges();
-      if (!unsaved && !pickerRef.current?.isUploading()) {
+
+  // ルーターの withResolver は使わない。確認が出ている間に「進む」でこの画面に戻ると、ルーターは移動量 0 の移動として
+  // もう一度聞いてくる。それを止めると history.go(0) を呼び、ページを読み込み直してしまう
+  useBlocker({
+    shouldBlockFn: ({ action }) => {
+      const delta =
+        action === "PUSH" || action === "REPLACE"
+          ? undefined
+          : historyIndex(window.history.state) -
+            historyIndex(router.history.location.state);
+      if (delta === 0) {
+        if (questionRef.current) {
+          questionRef.current.returned = true;
+        }
         return false;
       }
-      confirmingRef.current = true;
+      const unsaved = hasUnsavedChanges();
+      if (!unsaved && !pickerRef.current?.isUploading()) {
+        // 前の確認が出たままなら、もう答えても意味がないので捨てる
+        questionRef.current = undefined;
+        setOpen(false);
+        leavingRef.current = true;
+        return false;
+      }
       // 両方あっても聞くのは 1 回にし、入力が消えるほうを伝える
       setSending(unsaved ? editorRef.current?.sending() : "upload");
-      return true;
+      setOpen(true);
+      return new Promise<boolean>((answer) => {
+        // 確認が出ている間にさらに「戻る」を押したら、新しいほうに答える。古いほうに答えると、履歴を二重に動かしてしまう
+        questionRef.current = { answer, delta, returned: false };
+      });
     },
     enableBeforeUnload: hasUnsavedChanges,
-    withResolver: true,
   });
 
-  useImperativeHandle(ref, () => ({
-    moveWhenSettled: (move) => {
-      if (confirmingRef.current) {
-        pendingMoveRef.current = move;
-      } else {
-        move();
-      }
-    },
-  }));
-
   const settle = () => {
-    confirmingRef.current = false;
+    if (questionRef.current || leavingRef.current) {
+      return;
+    }
     const move = pendingMoveRef.current;
     pendingMoveRef.current = undefined;
     move?.();
   };
 
+  useImperativeHandle(ref, () => ({
+    moveWhenSettled: (move) => {
+      pendingMoveRef.current = move;
+      settle();
+    },
+  }));
+
+  // 移動先の読み込みが終わったとき。パスが変わらなければ、戻ってきたなどで、同じ画面がそのまま残っている
+  useEffect(() =>
+    router.subscribe("onResolved", ({ pathChanged }) => {
+      if (!leavingRef.current) {
+        return;
+      }
+      leavingRef.current = false;
+      if (pathChanged) {
+        pendingMoveRef.current = undefined;
+      }
+      settle();
+    }),
+  );
+
   const stay = () => {
-    if (blocker.status !== "blocked") {
+    const question = questionRef.current;
+    if (!question) {
       return;
     }
-    if (blocker.action === "PUSH" || blocker.action === "REPLACE") {
-      blocker.reset();
+    setOpen(false);
+    const close = () => {
+      questionRef.current = undefined;
+      // 移動先を読み込んでいる間に出た確認でも、最後に選んだ「残る」に合わせる
+      leavingRef.current = false;
       settle();
+    };
+    if (question.returned) {
+      close();
+      return;
+    }
+    if (question.delta === undefined) {
+      question.answer(true);
+      close();
     } else {
       // 「戻る」「進む」では、ルーターが URL を元に戻し終えるのを待つ
-      window.addEventListener("popstate", settle, { once: true });
-      blocker.reset();
+      window.addEventListener("popstate", close, { once: true });
+      question.answer(true);
     }
   };
 
   return (
     <LeaveDialog
-      open={blocker.status === "blocked"}
+      open={open}
       sending={sending === "save" && saveFailed ? undefined : sending}
       onStay={stay}
       onLeave={() => {
-        confirmingRef.current = false;
-        pendingMoveRef.current = undefined;
-        blocker.proceed?.();
+        const question = questionRef.current;
+        if (!question) {
+          return;
+        }
+        setOpen(false);
+        questionRef.current = undefined;
+        leavingRef.current = true;
+        if (question.returned && question.delta !== undefined) {
+          // もうこの画面の履歴に戻っているので、改めて同じだけ動く
+          router.history.go(question.delta, { ignoreBlocker: true });
+        } else {
+          question.answer(false);
+        }
       }}
     />
   );
+}
+
+/** ルーターが履歴に付けた番号。なければ、ルーターと同じく 0 とみなす */
+function historyIndex(state: { __TSR_index?: number } | null): number {
+  // oxlint-disable-next-line no-underscore-dangle -- ルーターが決めた名前で、ほかに読む方法がない
+  return state?.__TSR_index ?? 0;
 }
