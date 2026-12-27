@@ -1,5 +1,6 @@
+import { hashApiKey } from "@kiji/core";
 import type { PublicAdapters } from "@kiji/core/public";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPublicApp } from "./app";
 import { createTestPublicApp, TEST_NOW, type TestPublicApp } from "./testing";
 
@@ -203,5 +204,37 @@ describe("API キーの認証", () => {
         details: {},
       },
     });
+  });
+});
+
+describe("予想できない障害", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("DB の障害は internal_error の 500 にし、キーとそのハッシュをログに残さない", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { app, insertApiKey, close } = await createTestPublicApp();
+    const key = await insertApiKey();
+    close();
+
+    const res = await app.request("/v1/blogs", {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "internal_error",
+        message: "An unexpected error occurred.",
+        details: {},
+      },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).toContain('"path":"/v1/blogs"');
+    expect(logged).toMatch(/Failed query: select .*api_keys/);
+    expect(logged).not.toContain(key);
+    expect(logged).not.toContain(await hashApiKey(key));
   });
 });

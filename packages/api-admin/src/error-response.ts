@@ -1,5 +1,6 @@
-import type { ServiceError } from "@kiji/core";
-import type { Context } from "hono";
+import { type ServiceError, toErrorLog } from "@kiji/core";
+import type { Context, ErrorHandler } from "hono";
+import { HTTPException } from "hono/http-exception";
 import type { ClientErrorStatusCode } from "hono/utils/http-status";
 
 // 管理 API と公開 API で同じ形にする（ADR 0015 の論点 5、ADR 0016 の論点 6）。共有のパッケージを作るほどの量ではないので、
@@ -18,7 +19,7 @@ interface ErrorBody {
 /** エラーの応答を作る。`details` は省くと空のオブジェクトになる（クライアントが毎回あるものとして読めるように） */
 export function errorResponse(
   c: Context,
-  status: ClientErrorStatusCode,
+  status: ClientErrorStatusCode | 500,
   code: string,
   message: string,
   details: object = {},
@@ -55,3 +56,27 @@ export function serviceErrorResponse<C extends string>(
   const { status, message } = mapping[error.code];
   return errorResponse(c, status, error.code, message, error.details);
 }
+
+/**
+ * 予想できない障害（例外）を 500 の応答にし、原因を調べるための情報をログに残す（ADR 0031）。アプリの `onError` に渡す。
+ * 例外の内容は応答に入れない。ログには、値が入りうるもの（ヘッダー・クエリ文字列・本文・SQL に渡した値）を残さない
+ */
+export const handleUnexpectedError: ErrorHandler = (error, c) => {
+  // Hono が、応答を決めて投げる例外（リクエストの形の誤りなど）。障害ではないので、Hono の既定と同じくその応答を返す
+  if (error instanceof HTTPException) {
+    const response = error.getResponse();
+    return c.newResponse(response.body, response);
+  }
+  console.error({
+    message: "Unexpected error",
+    method: c.req.method,
+    path: c.req.path,
+    errors: toErrorLog(error),
+  });
+  return errorResponse(
+    c,
+    500,
+    "internal_error",
+    "An unexpected error occurred.",
+  );
+};

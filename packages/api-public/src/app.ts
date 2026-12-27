@@ -1,7 +1,7 @@
 import { type PublicAdapters, verifyApiKey } from "@kiji/core/public";
 import { Hono } from "hono";
 import type { PublicEnv } from "./env";
-import { errorResponse } from "./error-response";
+import { errorResponse, handleUnexpectedError } from "./error-response";
 import { contentRoutes } from "./routes/contents";
 import { mediaRoutes } from "./routes/media";
 
@@ -19,6 +19,7 @@ const ALLOW_HEADER = READ_METHODS.join(", ");
  */
 export function createPublicApp(adapters: PublicAdapters) {
   const app = new Hono<PublicEnv>().basePath("/v1");
+  app.onError(handleUnexpectedError);
 
   app.use(async (c, next) => {
     if (!READ_METHODS.includes(c.req.method)) {

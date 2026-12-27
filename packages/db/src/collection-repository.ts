@@ -12,6 +12,7 @@ import * as v from "valibot";
 import { selectCurrentFieldIds } from "./current-field-ids";
 import type { Database } from "./database";
 import { collections, contents, mediaUsages } from "./schema";
+import { storedValueError } from "./stored-value-error";
 import { isUniqueViolation } from "./unique-violation";
 import { isVersionConflictError } from "./version-conflict";
 
@@ -132,18 +133,19 @@ function toCollection(row: typeof collections.$inferSelect): Collection {
   // DB の中身が壊れていても、検証していない値をサービスに渡さない（ADR 0013）。壊れているのは予想できない障害なので例外にする
   const fields = v.safeParse(storedFieldsSchema, row.fields);
   if (!fields.success) {
-    throw new Error(`コレクションのフィールド定義が壊れています: ${row.name}`, {
-      cause: v.flatten(fields.issues),
-    });
+    throw storedValueError(
+      `コレクションのフィールド定義が壊れています: ${row.name}`,
+      fields.issues,
+    );
   }
   const retiredFieldIds = v.safeParse(
     retiredFieldIdsSchema,
     row.retiredFieldIds,
   );
   if (!retiredFieldIds.success) {
-    throw new Error(
+    throw storedValueError(
       `コレクションの消したフィールドの ID が壊れています: ${row.name}`,
-      { cause: v.flatten(retiredFieldIds.issues) },
+      retiredFieldIds.issues,
     );
   }
   return {

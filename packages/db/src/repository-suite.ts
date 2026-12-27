@@ -12,6 +12,7 @@ import {
   maxContentDataBytes,
   type Media,
   type NewContent,
+  toErrorLog,
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
 import type { PublicRepositories } from "@kiji/core/public";
@@ -316,6 +317,23 @@ export function describeRepositories(
         expect(
           await rejection(editors.insertIfAbsent(editor({ authId: "auth-2" }))),
         ).toMatch(/UNIQUE constraint failed: editors\.id/);
+      });
+
+      // Drizzle がエラーの形を変えて、値がログに漏れるようになったら、ここと下のコンテンツの保存で気づく（ADR 0031）
+      it("登録の失敗をログに残す形にすると、SQL と原因は残り、渡した値は残らない", async () => {
+        const { editors } = opened.repositories;
+        await editors.insertIfAbsent(editor());
+        const error: unknown = await editors
+          .insertIfAbsent(
+            editor({ authId: "secret-auth", email: "secret@example.com" }),
+          )
+          .catch((failure: unknown) => failure);
+
+        const log = JSON.stringify(toErrorLog(error));
+
+        expect(log).toMatch(/insert into .*editors/);
+        expect(log).toMatch(/UNIQUE constraint failed: editors\.id/);
+        expect(log).not.toContain("secret");
       });
 
       it("メールアドレスを変えられる。ほかの編集者は変わらない", async () => {
@@ -1040,6 +1058,27 @@ export function describeRepositories(
           expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
             { draft: newContent().draft, version: 1 },
           );
+        });
+
+        it("保存の失敗をログに残す形にすると、原因は残り、下書きの中身は残らない", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent());
+          const error: unknown = await contents
+            .update(
+              id,
+              "ja",
+              contentChanges({
+                draft: { title: "secret-title" },
+                updatedBy: "nobody",
+              }),
+              1,
+            )
+            .catch((failure: unknown) => failure);
+
+          const log = JSON.stringify(toErrorLog(error));
+
+          expect(log).toMatch(/FOREIGN KEY constraint failed/);
+          expect(log).not.toContain("secret");
         });
 
         it("消されたコンテンツや、中身のないロケールなら not_found を返す", async () => {
