@@ -197,19 +197,6 @@ export function fitsContentDataLimit(
   );
 }
 
-/** 一覧に出す中身。1 件ごとに全文を返すと応答が大きくなりすぎるので、長い文章の種類は項目ごと省く */
-export function omitLongText(
-  fields: readonly Field[],
-  data: ContentData,
-): ContentData {
-  const longTextIds = new Set(
-    fields.filter(({ type }) => type === "textarea").map(({ id }) => id),
-  );
-  return Object.fromEntries(
-    Object.entries(data).filter(([id]) => !longTextIds.has(id)),
-  );
-}
-
 const storedValueSchema = v.nullable(
   v.union([
     v.string(),

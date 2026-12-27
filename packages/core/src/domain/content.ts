@@ -144,6 +144,8 @@ export interface ContentListQuery {
    * （2026-12-26 に人間が決定）。ほかの 2 つは、その状態のものだけを返す
    */
   readonly status?: ContentStatus;
+  /** 中身から項目ごと省くフィールドの ID。長い文章を何件分も読んで、メモリの上限を超えないように、DB からも読まない */
+  readonly omitFieldIds: readonly string[];
   readonly orderBy: ContentOrderKey;
   readonly direction: "asc" | "desc";
   readonly limit: number;

@@ -21,7 +21,6 @@ import {
   fillInitialValues,
   fitsContentDataLimit,
   maxContentDataBytes,
-  omitLongText,
   pickFields,
 } from "../domain/content-data";
 import type { Editor } from "../domain/editor";
@@ -49,23 +48,28 @@ export async function listContents(
   if (!collection) {
     return err({ code: "not_found" });
   }
+  // 省いた項目を null で補うと、値がないものと見分けられないので、返すときのフィールド定義からも外す
+  const listedFields = collection.fields.filter(
+    ({ type }) => type !== "textarea",
+  );
+  const longTexts = collection.fields.filter(({ type }) => type === "textarea");
   const { contents, totalCount } = await repositories.contents.list({
     collectionId: collection.id,
     locale: await repositories.settings.getDefaultLocale(),
     status,
+    // 消したフィールドの値も記事には残っていて（ADR 0011）、下の fitToFields で落とすので、一緒に省く
+    omitFieldIds: [
+      ...longTexts.map(({ id }) => id),
+      ...collection.retiredFieldIds,
+    ],
     ...orders,
     limit,
     offset: (page - 1) * limit,
   });
   return ok({
-    contents: contents.map((content) => {
-      const { draft, published, ...rest } = fitToFields(collection, content);
-      return {
-        ...rest,
-        draft: draft && omitLongText(collection.fields, draft),
-        published: published && omitLongText(collection.fields, published),
-      };
-    }),
+    contents: contents.map((content) =>
+      fitToFields({ fields: listedFields }, content),
+    ),
     totalCount,
   });
 }
@@ -407,7 +411,10 @@ async function findContent(
 }
 
 /** 中身を、今のフィールド定義にあるものだけにする。消したフィールドの値は DB に残っていても返さない（ADR 0011 の論点 5） */
-function fitToFields({ fields }: Collection, content: Content): Content {
+function fitToFields(
+  { fields }: Pick<Collection, "fields">,
+  content: Content,
+): Content {
   return {
     ...content,
     draft: content.draft && pickFields(fields, content.draft),

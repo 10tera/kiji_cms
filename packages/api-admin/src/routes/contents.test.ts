@@ -1,6 +1,6 @@
 import { type NewCollection, publishContent } from "@kiji/core";
 import { testClient } from "hono/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestAdminApp, TEST_NOW, type TestAdminApp } from "../testing";
 
 const field = { label: "項目", required: false, description: "" } as const;
@@ -58,10 +58,10 @@ describe("/api/collections/:collection/contents", () => {
       blogsId,
       profileId,
       /** blogs のフィールド定義を置き換える（まだ更新していない blogs にだけ使う） */
-      replaceFields: async (fields: NewCollection["fields"]) => {
+      replaceFields: async (fields: NewCollection["fields"], version = 1) => {
         const res = await client[":collection"].$patch({
           param: blogsParam,
-          json: { id: blogsId, version: 1, fields },
+          json: { id: blogsId, version, fields },
         });
         if (res.status !== 200) throw new Error(`変えられない: ${res.status}`);
       },
@@ -416,6 +416,21 @@ describe("/api/collections/:collection/contents", () => {
       expect(listed?.published).toEqual({ title: "題名" });
     });
 
+    it("テキストエリアと消したフィールドの値は、DB からも読まない", async () => {
+      const { adapters, contents, create, replaceFields } = await open();
+      const title = { ...field, id: "title", type: "text" } as const;
+      const body = { ...field, id: "body", type: "textarea" } as const;
+      await replaceFields([title, body, { ...field, id: "old", type: "text" }]);
+      await create({ data: { title: "題名", body: "本文", old: "古い値" } });
+      await replaceFields([title, body], 2);
+      const list = vi.spyOn(adapters.repositories.contents, "list");
+
+      await contents.$get({ param: blogsParam, query: {} });
+
+      const page = await list.mock.results[0]?.value;
+      expect(page.contents[0].draft).toEqual({ title: "題名" });
+    });
+
     it("ページ分け・並べ替え・状態の絞り込みができる", async () => {
       const { adapters, contents, create } = await open();
       for (const slug of ["a", "b", "c"]) await create({ slug, data: {} });
@@ -435,6 +450,7 @@ describe("/api/collections/:collection/contents", () => {
       } = await repositories.contents.list({
         collectionId: collection?.id ?? "",
         locale: "ja",
+        omitFieldIds: [],
         orderBy: "createdAt",
         direction: "asc",
         limit: 1,

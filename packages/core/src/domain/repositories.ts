@@ -195,7 +195,7 @@ export interface PublicContentRepository {
   ): Promise<PublishedContent | null>;
   /** コレクションの中の、公開中のものの一覧と総件数。日時が同じものは ID の順に並べる */
   listPublished(
-    query: Omit<ContentListQuery, "status">,
+    query: Omit<ContentListQuery, "status" | "omitFieldIds">,
   ): Promise<PublishedContentPage>;
 }
 
