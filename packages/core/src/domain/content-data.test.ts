@@ -290,18 +290,27 @@ describe("fillInitialValues", () => {
   const fields = defineFields(
     { id: "pinned", type: "boolean", required: true, default: true },
     { id: "hidden", type: "boolean" },
-    { id: "title", type: "text" },
+    { id: "title", type: "text", required: true },
+    {
+      id: "category",
+      type: "select",
+      options: ["お知らせ"],
+      required: true,
+      default: "お知らせ",
+    },
+    { id: "order", type: "number", required: true, default: 0 },
   );
 
-  it("送られてこなかった必須の真偽値だけを、既定値で埋める", () => {
-    expect(fillInitialValues(fields, { title: "a" })).toEqual({
-      title: "a",
+  it("送られてこなかったもののうち、既定値のあるフィールドだけを埋める", () => {
+    expect(fillInitialValues(fields, {})).toEqual({
       pinned: true,
+      category: "お知らせ",
+      order: 0,
     });
   });
 
   it("送られてきた値は、null でも変えない", () => {
-    const data = { pinned: false, hidden: null };
+    const data = { pinned: false, hidden: null, category: null, order: 1 };
     expect(fillInitialValues(fields, data)).toEqual(data);
   });
 });
@@ -340,6 +349,21 @@ describe("toPublicData", () => {
     ["任意なら、値がなければ null", false, {}, null],
   ])("真偽値: %s", (_label, required, data, expected) => {
     expect(toPublicData([flag(required)], data)).toEqual({ flag: expected });
+  });
+
+  it("真偽値のほかの種類も、必須で値がなければ既定値にする。既定値がなければ null", () => {
+    const fields = defineFields(
+      { id: "author", type: "text", required: true, default: "編集部" },
+      { id: "order", type: "number", required: true, default: 1 },
+      { id: "title", type: "text", required: true },
+    );
+    expect(toPublicData(fields, {})).toEqual({
+      author: "編集部",
+      order: 1,
+      title: null,
+    });
+    const saved = { author: "山田", order: 0, title: "題名" };
+    expect(toPublicData(fields, saved)).toEqual(saved);
   });
 
   it("定義にない項目は返さない", () => {

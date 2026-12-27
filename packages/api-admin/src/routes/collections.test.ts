@@ -139,8 +139,21 @@ describe("/api/collections", () => {
     it.each([
       ["任意の真偽値に既定値を付ける", { required: false, default: false }],
       ["必須の真偽値の既定値を省く", { required: true }],
+      [
+        "任意のテキストに既定値を付ける",
+        { type: "text", required: false, default: "a" },
+      ],
+      [
+        "選択肢にない既定値を付ける",
+        {
+          type: "select",
+          options: ["お知らせ"],
+          required: true,
+          default: "イベント",
+        },
+      ],
     ])(
-      "%sと 400 の invalid_request にする（ADR 0027）",
+      "%sと 400 の invalid_request にする（ADR 0027・0033）",
       async (_label, flag) => {
         const { app } = await open();
         const field = { id: "flag", label: "旗", type: "boolean", ...flag };

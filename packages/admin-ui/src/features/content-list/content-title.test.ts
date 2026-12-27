@@ -29,6 +29,24 @@ describe("contentTitle", () => {
     ).toBeNull();
   });
 
+  it("値がなければ既定値を使う", () => {
+    expect(
+      contentTitle(
+        [
+          {
+            ...common,
+            id: "title",
+            type: "text",
+            label: "タイトル",
+            required: true,
+            default: "無題のお知らせ",
+          },
+        ],
+        { draft: null, published: { title: null } },
+      ),
+    ).toBe("無題のお知らせ");
+  });
+
   it("テキストのフィールドがなければ null", () => {
     expect(
       contentTitle(fields.slice(0, 1), {

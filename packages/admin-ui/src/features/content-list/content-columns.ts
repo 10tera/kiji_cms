@@ -1,3 +1,4 @@
+import { fieldDefault } from "@kiji/core";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
 import { formatMessage, messagesFor } from "@/shared/lib/i18n";
@@ -57,22 +58,15 @@ export function columnVisibility(
   };
 }
 
-/** フィールドの列に出す値。見出しと同じく、下書きがあれば下書きのほうを見る。値がなければ空文字 */
+/** フィールドの列に出す値。見出しと同じく、下書きがあれば下書きのほうを見る。値がなければ、公開 API と同じく既定値とみなす（ADR 0033）。既定値もなければ空文字 */
 export function fieldCellText(
   field: ColumnField,
   { draft, published }: Pick<ContentDetail, "draft" | "published">,
 ): string {
-  const value = (draft ?? published)?.[field.id];
-  if (field.type === "boolean") {
-    // 必須の真偽値に値がなければ、公開 API と同じく既定値とみなす（ADR 0027）
-    const checked =
-      typeof value === "boolean"
-        ? value
-        : field.required
-          ? field.default
-          : undefined;
+  const value = (draft ?? published)?.[field.id] ?? fieldDefault(field);
+  if (typeof value === "boolean") {
     const { on, off } = messagesFor(messages);
-    return checked === undefined ? "" : checked ? on : off;
+    return value ? on : off;
   }
   return typeof value === "string" || typeof value === "number"
     ? String(value)

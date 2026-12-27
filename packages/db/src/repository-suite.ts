@@ -35,14 +35,14 @@ const T2 = Temporal.Instant.from("2026-12-25T00:00:00Z");
 
 const T3 = Temporal.Instant.from("2026-12-26T00:00:00Z");
 
-const titleField: Field = {
+const titleField = {
   id: "title",
   label: "タイトル",
   required: true,
   description: "",
   type: "text",
   maxLength: 100,
-};
+} satisfies Field;
 
 const imageField = (id: string): Field => ({
   id,

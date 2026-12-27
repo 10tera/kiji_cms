@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { isPublishableValue } from "./content-data";
 
 // フィールド定義（ADR 0011 の論点 3、ADR 0018 の論点 4）。コレクションの `fields` に配列で保存し、並び順は配列の順。
 // JSON の形（種類の識別子・設定のキー名）は、ADR の表から実装の細部として決めた（ADR 0015 で項目の細部は実装に任されている）。
@@ -90,16 +91,24 @@ const maxLengthSchema = v.optional(
   v.pipe(v.number(), v.integer(), v.minValue(1)),
 );
 
+/**
+ * 文字列で持つ種類の既定値。必須のときだけ持てる（ADR 0033）。値がない記事では、公開 API がこの値を返す。
+ * 条件を満たすかは、設定がそろってから `fieldSchema` で確かめる
+ */
+const textDefaultSchema = v.optional(v.string());
+
 const textFieldSchema = v.strictObject({
   ...commonEntries,
   type: v.literal("text"),
   maxLength: maxLengthSchema,
+  default: textDefaultSchema,
 });
 
 const textareaFieldSchema = v.strictObject({
   ...commonEntries,
   type: v.literal("textarea"),
   maxLength: maxLengthSchema,
+  default: textDefaultSchema,
 });
 
 const finiteNumber = v.pipe(v.number(), v.finite());
@@ -112,6 +121,7 @@ const numberFieldSchema = v.pipe(
     max: v.optional(finiteNumber),
     /** 整数だけにするか */
     integer: v.optional(v.boolean(), false),
+    default: v.optional(finiteNumber),
   }),
   v.check(
     ({ min, max }) => min === undefined || max === undefined || min <= max,
@@ -131,11 +141,13 @@ const numberFieldSchema = v.pipe(
 const dateFieldSchema = v.strictObject({
   ...commonEntries,
   type: v.literal("date"),
+  default: textDefaultSchema,
 });
 
 const datetimeFieldSchema = v.strictObject({
   ...commonEntries,
   type: v.literal("datetime"),
+  default: textDefaultSchema,
 });
 
 const selectFieldSchema = v.strictObject({
@@ -161,6 +173,7 @@ const selectFieldSchema = v.strictObject({
       "Select options must be unique.",
     ),
   ),
+  default: textDefaultSchema,
 });
 
 // 既定値は必須のときだけ持ち、必ず決めてもらう。任意では受け付けない（ADR 0027）
@@ -184,8 +197,7 @@ const imageFieldSchema = v.strictObject({
   type: v.literal("image"),
 });
 
-/** フィールド定義 1 つの検証。`type` で種類を見分け、種類ごとの設定を確かめる */
-export const fieldSchema = v.variant("type", [
+const fieldVariants = v.variant("type", [
   textFieldSchema,
   textareaFieldSchema,
   numberFieldSchema,
@@ -196,8 +208,31 @@ export const fieldSchema = v.variant("type", [
   imageFieldSchema,
 ]);
 
+/** 定義に書かれた既定値。既定値を持てない種類（画像と任意の真偽値）は undefined */
+const configuredDefault = (field: Field) =>
+  "default" in field ? field.default : undefined;
+
+/** フィールド定義 1 つの検証。`type` で種類を見分け、種類ごとの設定を確かめる */
+export const fieldSchema = v.pipe(
+  fieldVariants,
+  v.forward(
+    v.check(
+      (field) => field.required || configuredDefault(field) === undefined,
+      "Only required fields can have a default value.",
+    ),
+    ["default"],
+  ),
+  v.forward(
+    v.check((field) => {
+      const value = configuredDefault(field);
+      return value === undefined || isPublishableValue(field, value);
+    }, "The default value does not satisfy the field settings."),
+    ["default"],
+  ),
+);
+
 /** フィールド定義（検証を通ったもの。省略できる設定には既定値が入っている） */
-export type Field = v.InferOutput<typeof fieldSchema>;
+export type Field = v.InferOutput<typeof fieldVariants>;
 
 // 1 つのコレクションのフィールドの数の上限は ADR にはなく、実装の細部として決めた
 export const maxFields = 100;

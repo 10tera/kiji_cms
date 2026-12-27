@@ -120,29 +120,27 @@ describe("/api/collections/:collection/contents", () => {
       expect(await found.json()).toEqual(created);
     });
 
-    it("必須の真偽値は、作るときに省いたときだけ既定値で始める", async () => {
-      const { contents, create, replaceFields } = await open();
-      await replaceFields([
-        {
-          ...field,
-          id: "flag",
-          type: "boolean",
-          required: true,
-          default: true,
-        },
-      ]);
+    it.each([
+      { type: "boolean", required: true, default: true },
+      { type: "text", required: true, default: "編集部" },
+    ] as const)(
+      "必須の $type の既定値は、作るときに省いたときだけ入れる",
+      async (settings) => {
+        const { contents, create, replaceFields } = await open();
+        await replaceFields([{ ...field, ...settings, id: "flag" }]);
 
-      const omitted = await create({ data: {} });
-      expect(omitted).toMatchObject({ draft: { flag: true } });
-      const sentNull = await create({ data: { flag: null } });
-      expect(sentNull).toMatchObject({ draft: { flag: null } });
+        const omitted = await create({ data: {} });
+        expect(omitted).toMatchObject({ draft: { flag: settings.default } });
+        const sentNull = await create({ data: { flag: null } });
+        expect(sentNull).toMatchObject({ draft: { flag: null } });
 
-      const saved = await contents[":id"].draft.$put({
-        param: { ...blogsParam, id: omitted.id },
-        json: { version: 1, data: {} },
-      });
-      expect(await saved.json()).toMatchObject({ draft: { flag: null } });
-    });
+        const saved = await contents[":id"].draft.$put({
+          param: { ...blogsParam, id: omitted.id },
+          json: { version: 1, data: {} },
+        });
+        expect(await saved.json()).toMatchObject({ draft: { flag: null } });
+      },
+    );
 
     it("スラッグを省くと、ランダムなスラッグを振る", async () => {
       const { create } = await open();

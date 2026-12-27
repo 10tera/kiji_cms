@@ -73,6 +73,7 @@ export type {
 export {
   collectMediaIds,
   createContentDataSchema,
+  fieldDefault,
   maxContentDataBytes,
   storedContentDataSchema,
 } from "./domain/content-data";
