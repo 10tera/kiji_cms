@@ -368,6 +368,9 @@ export const ImageGone: Story = {
     // 選び直すまでは消えない
     await userEvent.type(hero.getByLabelText("代替テキスト"), "辺");
     await expect(hero.getByRole("alert")).toBeVisible();
+    // 必須の欄の誤りで公開が止まっても、残す
+    await userEvent.click(canvas.getByRole("button", { name: "公開" }));
+    await expect(hero.getByRole("alert")).toBeVisible();
     await expect(
       within(canvas.getByRole("group", { name: "サムネイル" })).queryByRole(
         "alert",

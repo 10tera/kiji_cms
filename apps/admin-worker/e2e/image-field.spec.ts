@@ -73,7 +73,8 @@ async function openEditor(page: Page, id = content.id) {
     loggedIn: true,
     /** 送られた画像の応答を返してよいか */
     released: true,
-    /** 作成と削除の応答を返してよいか */
+    uploadFails: false,
+    /** 作成の応答を返してよいか */
     settled: true,
     saved: [] as unknown[],
   };
@@ -113,6 +114,8 @@ async function openEditor(page: Page, id = content.id) {
     const request = route.request();
     if (!server.loggedIn) {
       await route.fulfill(unauthenticated);
+    } else if (request.method() === "POST" && server.uploadFails) {
+      await route.fulfill({ status: 500, json: {} });
     } else if (request.method() === "POST") {
       await expect.poll(() => server.released).toBe(true);
       const filename =
@@ -121,11 +124,12 @@ async function openEditor(page: Page, id = content.id) {
       server.media.unshift(created);
       await route.fulfill({ status: 201, json: created });
     } else {
+      const number = Number(new URL(request.url()).searchParams.get("page"));
       await route.fulfill({
         json: {
-          media: server.media,
+          media: server.media.slice((number - 1) * 20, number * 20),
           totalCount: server.media.length,
-          page: 1,
+          page: number,
           limit: 20,
         },
       });
@@ -207,36 +211,51 @@ test("選ぶときにログインが切れていても、読み込み直さず�
   await expect(title).toHaveValue("書きかけ");
 });
 
-test("画像を送っている間にほかの画面へ移るときは確認し、保存していない変更があれば 1 回だけ確認する", async ({
+test("なくなったページは最後のページに移り、送り直した画像は 1 ページ目で選べる", async ({
   page,
 }) => {
-  const editor = await openEditor(page);
-  const { server, hero } = editor;
-  const messages = await startUploading(page, editor);
-  const leave = page.getByRole("link", { name: "コレクション", exact: true });
-  await leave.click();
-  await expect.poll(() => messages).toHaveLength(1);
-  await expect(hero).toBeVisible();
+  const { server, hero, picker } = await openEditor(page);
+  const all = Array.from({ length: 21 }, (_, index) => ({
+    ...mediaOf(1, `写真${index}.png`),
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+  }));
+  server.media = all;
+  const open = hero.getByRole("button", { name: "画像を選ぶ" });
+  await open.click();
+  await picker.getByRole("button", { name: "次へ" }).click();
+  await expect(
+    picker.getByRole("button", { name: "写真20.png" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
 
-  await page.getByLabel("タイトル").fill("書きかけ");
-  await leave.click();
-  await page.getByRole("button", { name: "保存せずに移動" }).click();
-  await expect(page).toHaveURL(/\/collections$/);
-  expect(messages).toHaveLength(1);
-  server.released = true;
-  await expect.poll(() => server.media.length).toBe(2);
+  server.media = all.slice(0, 20);
+  await open.click();
+  await expect(picker.getByRole("button", { name: "写真0.png" })).toBeVisible();
+
+  server.media = all;
+  server.uploadFails = true;
+  await picker
+    .getByLabel("画像をアップロード")
+    .setInputFiles({ name: "空.png", mimeType: "image/png", buffer: png });
+  const retry = picker.getByRole("button", { name: "「空.png」をやり直す" });
+  await expect(retry).toBeVisible();
+  await picker.getByRole("button", { name: "次へ" }).click();
+  await expect(
+    picker.getByRole("button", { name: "写真20.png" }),
+  ).toBeVisible();
+  server.uploadFails = false;
+  await retry.click();
+  await expect(
+    picker.getByRole("button", { name: "空.png", exact: true }),
+  ).toBeVisible();
 });
 
-/** 画像を送っている途中のまま、選ぶダイアログを閉じる。出たブラウザの確認は断り、文言を返す */
+/** 画像を送っている途中のまま、選ぶダイアログを閉じる */
 async function startUploading(
   page: Page,
   { server, hero, picker }: Awaited<ReturnType<typeof openEditor>>,
 ) {
-  const messages: string[] = [];
-  page.on("dialog", async (dialog) => {
-    messages.push(dialog.message());
-    await dialog.dismiss();
-  });
   server.released = false;
   await hero.getByRole("button", { name: "画像を選ぶ" }).click();
   await picker
@@ -245,14 +264,39 @@ async function startUploading(
   await expect(picker.getByText("送っています…")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
-  return messages;
 }
+
+const uploadingDialog = (page: Page) =>
+  page.getByRole("alertdialog", { name: "画像を送っています" });
+const collectionsLink = (page: Page) =>
+  page.getByRole("link", { name: "コレクション", exact: true });
+
+test("画像を送っている間にほかの画面へ移るときは確認し、保存していない変更があれば、そちらだけを確認する", async ({
+  page,
+}) => {
+  const editor = await openEditor(page);
+  await startUploading(page, editor);
+  await collectionsLink(page).click();
+  await uploadingDialog(page)
+    .getByRole("button", { name: "この画面で待つ" })
+    .click();
+  await expect(uploadingDialog(page)).toHaveCount(0);
+  await expect(editor.hero).toBeVisible();
+
+  await page.getByLabel("タイトル").fill("書きかけ");
+  await collectionsLink(page).click();
+  await page.getByRole("button", { name: "保存せずに移動" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  editor.server.released = true;
+  await expect.poll(() => editor.server.media.length).toBe(2);
+});
 
 test("画像を送っている間でも、作成と削除が済んだあとの移動は止めない", async ({
   page,
 }) => {
   const editor = await openEditor(page, "new");
-  const messages = await startUploading(page, editor);
+  await startUploading(page, editor);
   await page.getByRole("button", { name: "下書きを保存" }).click();
   await expect(page).toHaveURL(new RegExp(`/blogs/${content.id}$`));
 
@@ -262,7 +306,6 @@ test("画像を送っている間でも、作成と削除が済んだあとの�
   await page.getByRole("button", { name: "削除", exact: true }).click();
   await page.getByRole("button", { name: "削除する" }).click();
   await expect(page).toHaveURL(/\/collections\/blogs$/);
-  expect(messages).toEqual([]);
   editor.server.released = true;
   await expect.poll(() => editor.server.media.length).toBe(3);
 });
@@ -271,18 +314,41 @@ test("離れるかを聞いている間に作成が済んでも、画像を送�
   page,
 }) => {
   const editor = await openEditor(page, "new");
-  const messages = await startUploading(page, editor);
+  await startUploading(page, editor);
   await page.getByLabel("タイトル").fill("書きかけ");
   editor.server.settled = false;
   await page.getByRole("button", { name: "下書きを保存" }).click();
-  await page.getByRole("link", { name: "コレクション", exact: true }).click();
+  await collectionsLink(page).click();
   const leave = page.getByRole("button", { name: "移動する" });
   await expect(leave).toBeVisible();
   editor.server.settled = true;
   await expect(page.getByText("下書きを保存しました")).toBeVisible();
   await leave.click();
   await expect(page).toHaveURL(/\/collections$/);
-  expect(messages).toEqual([]);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test("画像を送っている間に「戻る」を押し、作成が済んでから残ると、編集の画面に移り、戻ると一覧に着く", async ({
+  page,
+}) => {
+  const editor = await openEditor(page);
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await page.getByRole("link", { name: "コンテンツを作成" }).click();
+  await expect(page).toHaveURL(/\/blogs\/new$/);
+  await startUploading(page, editor);
+  editor.server.settled = false;
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await page.goBack();
+  await expect(uploadingDialog(page)).toBeVisible();
+  editor.server.settled = true;
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  await uploadingDialog(page)
+    .getByRole("button", { name: "この画面で待つ" })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/blogs/${content.id}$`));
+  await expect(uploadingDialog(page)).toHaveCount(0);
   editor.server.released = true;
   await expect.poll(() => editor.server.media.length).toBe(2);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
 });

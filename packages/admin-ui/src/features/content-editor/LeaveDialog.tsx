@@ -16,15 +16,15 @@ export type SendingKind = "save" | "action";
 
 interface LeaveDialogProps {
   open: boolean;
-  /** 送っている途中のもの。なければ undefined */
-  sending: SendingKind | undefined;
+  /** 送っている途中のもの。なければ undefined。`upload` は、変更はないが、画像を送っている途中 */
+  sending: SendingKind | "upload" | undefined;
   /** 画面に残る（ボタンのほか、Esc で閉じたとき） */
   onStay: () => void;
   /** 入力を捨てて移動する */
   onLeave: () => void;
 }
 
-/** 保存していない変更があるまま、ほかの画面へ移ろうとしたときの確認 */
+/** 保存していない変更があるか、画像を送っている途中のまま、ほかの画面へ移ろうとしたときの確認 */
 export function LeaveDialog({
   open,
   sending,
@@ -37,7 +37,9 @@ export function LeaveDialog({
       ? leave.sending
       : sending === "action"
         ? leave.acting
-        : leave;
+        : sending === "upload"
+          ? leave.uploading
+          : leave;
   return (
     <AlertDialog
       open={open}

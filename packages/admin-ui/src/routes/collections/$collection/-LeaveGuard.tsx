@@ -5,6 +5,7 @@ import {
   LeaveDialog,
   type SendingKind,
 } from "@/features/content-editor";
+import type { ImagePickerHandle } from "./-ImagePicker";
 
 export interface LeaveGuardHandle {
   /**
@@ -13,42 +14,39 @@ export interface LeaveGuardHandle {
    * 上書きしてしまう
    */
   moveWhenSettled: (move: () => void) => void;
-  /**
-   * 今の移動を、この部品が確認したか。確認している間に保存が終わると「変更なし」に変わるので、ほかの確認を重ねて
-   * 出さないように、変更の有無ではなくこれで見分ける
-   */
-  hasAsked: () => boolean;
 }
 
 /**
- * 保存していない変更があれば、ほかの画面へ移る前に確認する。タブを閉じるときと再読み込みでは、ブラウザの確認を出す
+ * 保存していない変更があるか、画像を送っている途中なら、ほかの画面へ移る前に確認する。タブを閉じるときと再読み込みでは、ブラウザの確認を出す
  * （文言は変えられない）
  */
 export function LeaveGuard({
   editorRef,
+  pickerRef,
   saveFailed,
   ref,
 }: {
   editorRef: React.RefObject<ContentEditorHandle | null>;
+  pickerRef: React.RefObject<ImagePickerHandle | null>;
   /** 最後の保存が失敗したか。確認している間に失敗したら、待っても保存されないことが分かる文言に変える */
   saveFailed: boolean;
   ref?: React.Ref<LeaveGuardHandle>;
 }) {
-  const [sending, setSending] = useState<SendingKind>();
+  const [sending, setSending] = useState<SendingKind | "upload">();
   const confirmingRef = useRef(false);
-  const askedRef = useRef(false);
   const pendingMoveRef = useRef<() => void>(undefined);
   // 打つたびに描き直さなくて済むように、変更があるかは離れるときに調べる
   const hasUnsavedChanges = () =>
     editorRef.current?.hasUnsavedChanges() ?? false;
   const blocker = useBlocker({
     shouldBlockFn: () => {
-      askedRef.current = hasUnsavedChanges();
-      if (!askedRef.current) {
+      const unsaved = hasUnsavedChanges();
+      if (!unsaved && !pickerRef.current?.isUploading()) {
         return false;
       }
       confirmingRef.current = true;
-      setSending(editorRef.current?.sending());
+      // 両方あっても聞くのは 1 回にし、入力が消えるほうを伝える
+      setSending(unsaved ? editorRef.current?.sending() : "upload");
       return true;
     },
     enableBeforeUnload: hasUnsavedChanges,
@@ -56,7 +54,6 @@ export function LeaveGuard({
   });
 
   useImperativeHandle(ref, () => ({
-    hasAsked: () => askedRef.current,
     moveWhenSettled: (move) => {
       if (confirmingRef.current) {
         pendingMoveRef.current = move;

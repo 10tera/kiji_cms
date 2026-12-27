@@ -9,7 +9,7 @@ import {
 } from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
-import { ImagePicker } from "./-ImagePicker";
+import { ImagePicker, type ImagePickerHandle } from "./-ImagePicker";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 import { contentListSearchSchema, requireCollectionName } from "./-params";
 
@@ -31,6 +31,7 @@ function NewContent() {
   });
   const saveContent = useSaveContent();
   const editorRef = useRef<ContentEditorHandle>(null);
+  const pickerRef = useRef<ImagePickerHandle>(null);
   const guardRef = useRef<LeaveGuardHandle>(null);
   return (
     <div className="grid gap-4">
@@ -45,6 +46,7 @@ function NewContent() {
       <LeaveGuard
         ref={guardRef}
         editorRef={editorRef}
+        pickerRef={pickerRef}
         saveFailed={saveContent.isError}
       />
       <ContentEditor
@@ -60,7 +62,7 @@ function NewContent() {
         onRetry={() => void collection.refetch()}
         onSave={saveContent.mutateAsync}
         renderImagePicker={(props) => (
-          <ImagePicker editorRef={editorRef} guardRef={guardRef} {...props} />
+          <ImagePicker ref={pickerRef} {...props} />
         )}
         onCreated={(id) =>
           guardRef.current?.moveWhenSettled(

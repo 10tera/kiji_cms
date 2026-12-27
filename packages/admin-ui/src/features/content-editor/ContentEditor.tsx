@@ -175,7 +175,7 @@ function ContentForm({
   };
   /** 画像を選んでいる欄。閉じる動きの間も、選んだ先が変わらないように残す */
   const [pickingId, setPickingId] = useState("");
-  /** 最後の保存で、見つからなかった画像。その画像を選んでいる間だけ、欄に誤りを出す */
+  /** 保存しようとして、見つからなかった画像。その画像を選んでいる間だけ、欄に誤りを出す */
   const [missingMediaIds, setMissingMediaIds] = useState<readonly unknown[]>(
     [],
   );
@@ -238,7 +238,7 @@ function ContentForm({
         });
       } catch (error) {
         setSubmitError(saveErrorMessage(error, base === undefined));
-        setMissingMediaIds(missingMediaIdsOf(error));
+        setMissingMediaIds((previous) => missingMediaIdsOf(error) ?? previous);
         return;
       }
       if (result.publishError === undefined) {
@@ -253,6 +253,7 @@ function ContentForm({
         );
       }
       setBase(result.saved);
+      setMissingMediaIds([]);
       savedValuesRef.current = value;
       // 送っている間にほかの画面へ移っていたら、引き戻さない（移った先で入力中のものが消える）
       if (!base && mountedRef.current) {
@@ -295,7 +296,6 @@ function ContentForm({
     incompleteRef.current = findIncompleteDates();
     // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
     setSubmitError(undefined);
-    setMissingMediaIds([]);
     // 公開で見つかった欄の誤りも消す。残っていると、下書きの保存まで止められる
     for (const { id } of fields.filter(isEditable)) {
       form.setFieldMeta(`fields.${id}`, (meta) => ({
@@ -543,10 +543,10 @@ function ContentForm({
   );
 }
 
-/** 保存の失敗が、選んだ画像がなくなっていたためなら、その画像の ID を返す */
-function missingMediaIdsOf(error: unknown): readonly unknown[] {
+/** 保存の失敗が、選んだ画像がなくなっていたためなら、その画像の ID を返す。ほかの失敗なら undefined */
+function missingMediaIdsOf(error: unknown): readonly unknown[] | undefined {
   if (!(error instanceof ApiError) || error.code !== "media_not_found") {
-    return [];
+    return undefined;
   }
   const { details } = error;
   return "mediaIds" in details && Array.isArray(details.mediaIds)

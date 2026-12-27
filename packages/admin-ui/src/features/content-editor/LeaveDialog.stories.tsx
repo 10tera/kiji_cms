@@ -60,6 +60,17 @@ export const Acting: Story = {
   },
 };
 
+export const Uploading: Story = {
+  args: { sending: "upload" },
+  play: async ({ args }) => {
+    await expect(
+      await screen.findByRole("alertdialog", { name: "画像を送っています" }),
+    ).toBeInTheDocument();
+    await userEvent.click(await findButton("移動する"));
+    await expect(args.onLeave).toHaveBeenCalledOnce();
+  },
+};
+
 // 迷って Esc を押したときは、入力が消えないほうにする
 export const Escape: Story = {
   play: async ({ args }) => {
