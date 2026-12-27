@@ -454,6 +454,30 @@ export function describeRepositories(
         expect(await collections.findByName("blogs")).toEqual(collection());
       });
 
+      it("DB の制約に反する値で更新しようとしたときは、版の食い違いなどにせず例外にし、何も変えない", async () => {
+        const { collections } = opened.repositories;
+        await collections.insert(collection());
+
+        expect(
+          await rejection(
+            collections.update(
+              collection().id,
+              {
+                name: "blogs",
+                // @ts-expect-error 型の上では渡せない値で、版の食い違いと名前の重なりのほかのエラーを起こす
+                label: null,
+                fields: [],
+                retiredFieldIds: [],
+                deletesFields: false,
+                updatedAt: T2,
+              },
+              1,
+            ),
+          ),
+        ).toMatch(/NOT NULL constraint failed/);
+        expect(await collections.findByName("blogs")).toEqual(collection());
+      });
+
       it("読んだあとで消されていれば not_found を返す", async () => {
         const { collections } = opened.repositories;
         await collections.insert(collection());
@@ -997,6 +1021,25 @@ export function describeRepositories(
               details: { mediaIds: [mediaId(2)] },
             },
           });
+        });
+
+        it("いない編集者で保存しようとしたときは、版の食い違いなどにせず例外にし、何も変えない", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent());
+
+          expect(
+            await rejection(
+              contents.update(
+                id,
+                "ja",
+                contentChanges({ updatedBy: "nobody" }),
+                1,
+              ),
+            ),
+          ).toMatch(/FOREIGN KEY constraint failed/);
+          expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
+            { draft: newContent().draft, version: 1 },
+          );
         });
 
         it("消されたコンテンツや、中身のないロケールなら not_found を返す", async () => {

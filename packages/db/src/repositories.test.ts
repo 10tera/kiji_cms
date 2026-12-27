@@ -1,21 +1,15 @@
 // リポジトリのテストを、メモリ上の libSQL で流す（D1 では adapter-cloudflare の repositories.workerd.test.ts）
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import type { Database } from "./database";
-import { createPublicRepositories, createRepositories } from "./repositories";
 import { describeRepositories } from "./repository-suite";
 import { createTestDatabase } from "./testing";
 
 async function open() {
   // 呼ぶたびに別の DB になり、マイグレーションで入る行（設定の既定値）のほかに行はない
-  const { db, close } = await createTestDatabase();
-  const database: Database = { db, batch: (queries) => db.batch(queries) };
+  const opened = await createTestDatabase();
   return {
-    db,
-    repositories: createRepositories(database),
-    publicRepositories: createPublicRepositories(database),
-    query: (statement: string) => db.all(sql.raw(statement)),
-    close,
+    ...opened,
+    query: (statement: string) => opened.db.all(sql.raw(statement)),
   };
 }
 
