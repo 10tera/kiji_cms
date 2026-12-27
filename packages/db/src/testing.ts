@@ -9,10 +9,12 @@ import {
   hashApiKey,
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
+import type { PublicRepositories } from "@kiji/core/public";
 import { createClient } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { createRepositories } from "./repositories";
+import type { Database } from "./database";
+import { createPublicRepositories, createRepositories } from "./repositories";
 import * as schema from "./schema";
 
 const MIGRATIONS_FOLDER = fileURLToPath(
@@ -21,22 +23,35 @@ const MIGRATIONS_FOLDER = fileURLToPath(
 
 export type TestDatabase = LibSQLDatabase<typeof schema>;
 
+interface OpenedTestDatabase {
+  /** 行を直接入れたり確かめたりするとき（db パッケージのテスト）に使う */
+  db: TestDatabase;
+  /** 管理用のリポジトリの束。公開 API のテストでは記事などの用意にだけ使い、アプリには渡さない */
+  repositories: Repositories;
+  /** 公開 API 用のリポジトリの束 */
+  publicRepositories: PublicRepositories;
+  close: () => void;
+}
+
 /**
- * メモリ上の libSQL に `migrations/` の全マイグレーションを当てた DB を作る。呼ぶたびに別の DB になる。
+ * メモリ上の libSQL に `migrations/` の全マイグレーションを当てた DB を作り、それを使うリポジトリの束と一緒に返す。呼ぶたびに別の DB になる。
  * 行はマイグレーションで入るもの（設定の既定値）だけで、本番の D1 にマイグレーションを当てた直後と同じ状態から始まる。
  * 外部キーの制約を有効にする（D1 は既定で有効だが、SQLite は既定で無効なので、そろえないと D1 との挙動がずれる）。
  * テストが終わったら `close()` で閉じる。
  */
-export async function createTestDatabase(): Promise<{
-  db: TestDatabase;
-  close: () => void;
-}> {
+export async function createTestDatabase(): Promise<OpenedTestDatabase> {
   const client = createClient({ url: ":memory:" });
   const db = drizzle(client, { schema });
   // D1 はマイグレーションも外部キーの制約が効いたまま当てるので、マイグレーションの前に有効にしてそろえる
   await client.execute("PRAGMA foreign_keys = ON");
   await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
-  return { db, close: () => client.close() };
+  const database: Database = { db, batch: (queries) => db.batch(queries) };
+  return {
+    db,
+    repositories: createRepositories(database),
+    publicRepositories: createPublicRepositories(database),
+    close: () => client.close(),
+  };
 }
 
 /** 公開 API のテストのために API キーを入れ、キーの値を返す。`revokedAt` を渡すと、失効したキーにする */
@@ -55,9 +70,4 @@ export async function insertTestApiKey(
     revokedAt: revokedAt && formatInstant(revokedAt),
   });
   return value;
-}
-
-/** 公開 API のテストで記事などを用意するための、管理用のリポジトリの束。公開 API のアプリには渡さない */
-export function createTestAdminRepositories(db: TestDatabase): Repositories {
-  return createRepositories({ db, batch: (queries) => db.batch(queries) });
 }
