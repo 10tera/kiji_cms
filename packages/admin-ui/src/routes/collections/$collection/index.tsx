@@ -1,25 +1,15 @@
-import { contentStatuses } from "@kiji/core";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as v from "valibot";
 import { collectionQueryOptions } from "@/data/collections";
 import { contentsQueryOptions } from "@/data/contents";
 import { ContentList } from "@/features/content-list";
 import { useMessages } from "@/shared/lib/i18n";
 import { buttonVariants } from "@/shared/ui/button";
 import { messages } from "../../-messages";
-import { requireCollectionName } from "./-params";
-
-const searchSchema = v.object({
-  // URL を手で書き換えて壊れていても、画面を出せるように 1 ページ目・絞り込みなしにする
-  page: v.optional(
-    v.fallback(v.pipe(v.number(), v.integer(), v.minValue(1)), 1),
-  ),
-  status: v.fallback(v.optional(v.picklist(contentStatuses)), undefined),
-});
+import { contentListSearchSchema, requireCollectionName } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/")({
-  validateSearch: searchSchema,
+  validateSearch: contentListSearchSchema,
   beforeLoad: ({ params }) => requireCollectionName(params.collection),
   component: Contents,
 });
@@ -27,7 +17,8 @@ export const Route = createFileRoute("/collections/$collection/")({
 function Contents() {
   const text = useMessages(messages);
   const { collection: name } = Route.useParams();
-  const { page = 1, status } = Route.useSearch();
+  const search = Route.useSearch();
+  const { page = 1, status } = search;
   const navigate = Route.useNavigate();
   const collection = useQuery(collectionQueryOptions(name));
   const contents = useQuery(contentsQueryOptions(name, { page, status }));
@@ -56,6 +47,7 @@ function Contents() {
           <Link
             to="/collections/$collection/$id"
             params={{ collection: name, id }}
+            search={search}
             className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {title}
@@ -65,6 +57,7 @@ function Contents() {
           <Link
             to="/collections/$collection/new"
             params={{ collection: name }}
+            search={search}
             className={buttonVariants()}
           >
             {text.createContent}
