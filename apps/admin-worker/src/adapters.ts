@@ -13,7 +13,7 @@ export interface Env {
   MEDIA: R2Bucket;
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
-  /** ローカル開発でだけ .dev.vars に置く（ADR 0009）。本番の設定には入れない */
+  /** ローカル開発の .dev.vars と、E2E の開発サーバー（vite.config.ts）でだけ渡す（ADR 0009）。本番の設定には入れない */
   KIJI_DEV_AUTH?: string;
 }
 

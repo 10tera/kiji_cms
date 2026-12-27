@@ -134,6 +134,36 @@ test("画像を選ぶと、そのまま 1 枚ずつ送り、一覧から開い�
   await expect(page.getByText("画像はまだありません")).toBeVisible();
 });
 
+test("一覧を読み込み終える前に送り終えても、送った画像を一覧に出す", async ({
+  page,
+}) => {
+  await serveMedia(page);
+  let isSent = false;
+  page.on("response", (response) => {
+    isSent ||= response.request().method() === "POST";
+  });
+  // 送り終える前に始まった一覧の取得には、送る前の内容（0 枚）を、送り終えたあとに返す
+  await page.route("**/api/media?page=1", async (route) => {
+    if (isSent) {
+      await route.fallback();
+      return;
+    }
+    await page.getByText("1 枚中 1 枚を送りました").waitFor();
+    await route.fulfill({
+      json: { media: [], totalCount: 0, page: 1, limit: 20 },
+    });
+  });
+  await page.goto("/media");
+  await page.getByLabel("画像をアップロード").setInputFiles({
+    name: "海.jpg",
+    mimeType: "image/jpeg",
+    buffer: await createPhoto(page),
+  });
+  await expect(page.getByRole("link", { name: "海.jpg" })).toBeVisible();
+  // 差し替えの処理が残ったままテストが終わると、失敗になる
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("同時に送るのは 3 枚までで、送っている途中でほかの画面に移るときは確認する", async ({
   page,
 }) => {
