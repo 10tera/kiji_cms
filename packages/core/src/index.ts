@@ -85,6 +85,12 @@ export {
   reservedFieldIds,
   storedFieldsSchema,
 } from "./domain/field";
+export type { ImageType } from "./domain/image-type";
+export {
+  detectImageType,
+  IMAGE_HEAD_LENGTH,
+  imageTypes,
+} from "./domain/image-type";
 export { formatInstant, isInstantText, parseInstant } from "./domain/instant";
 export { localeSchema } from "./domain/locale";
 export type {
@@ -97,6 +103,7 @@ export type {
 } from "./domain/media";
 export {
   MAX_LISTED_USAGES,
+  MAX_MEDIA_SIZE,
   mediaListParamsSchema,
   mediaUploadParamsSchema,
 } from "./domain/media";

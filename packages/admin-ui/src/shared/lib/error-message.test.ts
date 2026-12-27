@@ -1,11 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, NetworkError } from "./api-error";
 import { errorMessage } from "./error-message";
+import { ImageFileError } from "./image-file-error";
 
 describe("errorMessage", () => {
   it("API の code から文言を決める", () => {
     expect(errorMessage(new ApiError(409, "version_conflict", "x"))).toBe(
       "ほかの人が先に更新しました。読み込み直して、変更を入れ直してください。",
+    );
+  });
+
+  it.each([
+    ["file_too_large", 413, "ファイルが大きすぎます。"],
+    ["unsupported_media_type", 415, "この種類のファイルは"],
+    ["length_required", 411, "ファイルの大きさが伝わらず"],
+  ])("アップロードの %s は、専用の文言にする", (code, status, expected) => {
+    expect(errorMessage(new ApiError(status, code, "x"))).toContain(expected);
+  });
+
+  it("送る前に見つけた画像の問題も、文言にする", () => {
+    expect(errorMessage(new ImageFileError("unreadableImage"))).toContain(
+      "画像を読み取れなかったため、送りませんでした。",
     );
   });
 

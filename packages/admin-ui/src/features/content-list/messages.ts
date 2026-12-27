@@ -28,11 +28,5 @@ export const messages = defineMessages({
     emptyPage: "このページにはコンテンツがありません",
     loading: "読み込んでいます…",
     retry: "もう一度読み込む",
-    pages: {
-      label: "ページ送り",
-      previous: "前へ",
-      next: "次へ",
-      position: "{page} / {pageCount} ページ（全 {totalCount} 件）",
-    },
   },
 });
