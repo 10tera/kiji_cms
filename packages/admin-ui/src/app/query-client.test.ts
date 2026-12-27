@@ -40,6 +40,20 @@ describe("createQueryClient", () => {
     expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 
+  it("読み込み直さないと決めた取得で 401 を受けても、認証切れの処理を呼ばない（ADR 0030）", async () => {
+    const onUnauthenticated = vi.fn<() => void>();
+    const client = createQueryClient({ onUnauthenticated });
+
+    await expect(
+      client.fetchQuery({
+        queryKey: ["media"],
+        queryFn: () => Promise.reject(new ApiError(401, undefined, "x")),
+        meta: { keepPageOnUnauthenticated: true },
+      }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(onUnauthenticated).not.toHaveBeenCalled();
+  });
+
   it("取得の既定のやり直しに shouldRetry を使う（fetchQuery は既定でやり直さないので、設定そのものを確かめる）", () => {
     expect(createQueryClient().getDefaultOptions().queries?.retry).toBe(
       shouldRetry,

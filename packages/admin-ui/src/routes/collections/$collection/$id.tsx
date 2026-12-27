@@ -12,6 +12,7 @@ import {
 } from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
+import { ImagePicker } from "./-ImagePicker";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 import {
   contentListSearchSchema,
@@ -79,6 +80,9 @@ function EditContent() {
           void content.refetch();
         }}
         onSave={saveContent.mutateAsync}
+        renderImagePicker={(props) => (
+          <ImagePicker editorRef={editorRef} {...props} />
+        )}
         actions={{
           onUnpublish: unpublishContent.mutateAsync,
           onDelete: deleteContent.mutateAsync,
@@ -91,6 +95,8 @@ function EditContent() {
                   search,
                   // 戻るボタンで、消したものの画面に戻らないようにする
                   replace: true,
+                  // 続けて送っている画像があっても、済んだ操作のあとの移動は止めない
+                  ignoreBlocker: true,
                 }),
             ),
         }}

@@ -30,6 +30,20 @@ export const messages = defineMessages({
     noSelection: "（選択なし）",
     /** 今の選択肢にない値が保存されているとき */
     removedOption: "{value}（今の選択肢にありません）",
+    image: {
+      select: "画像を選ぶ",
+      change: "画像を変える",
+      remove: "画像を外す",
+      /** 画像の欄がいくつもあるので、どの欄のボタンかを読み上げで伝える */
+      selectLabel: "「{label}」の画像を選ぶ",
+      changeLabel: "「{label}」の画像を変える",
+      removeLabel: "「{label}」の画像を外す",
+      /** 代替テキストが空のときの、画像の読み上げ用の名前 */
+      preview: "選んだ画像",
+      alt: "代替テキスト",
+      altHint:
+        "画像の内容を短く説明します。画像を見られない人に読み上げられ、画像を表示できないときにも出ます。飾りの画像なら空のままにします。",
+    },
     problems: {
       number: "数で入力してください。",
       numberTooLarge: "桁が多すぎます。",
@@ -37,9 +51,12 @@ export const messages = defineMessages({
       min: "{min} 以上で入力してください。",
       max: "{max} 以下で入力してください。",
       option: "選択肢から選び直してください。",
+      image: "画像を選んでください。",
+      imageGone:
+        "この画像は見つかりませんでした。削除された可能性があります。選び直してください。",
       incompleteDate: "日付を最後まで入力するか、空にしてください。",
     },
-    /** 入力欄をまだ作っていない種類（日時と画像） */
+    /** 入力欄をまだ作っていない種類（日時） */
     unsupported:
       "この種類の入力欄は、まだありません。保存してある値は、そのまま残ります。",
     unsupportedRequired:

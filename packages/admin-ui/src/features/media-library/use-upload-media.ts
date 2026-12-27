@@ -37,13 +37,21 @@ async function confirmUnloadWhile(sending: Promise<unknown>) {
   }
 }
 
+interface UseUploadMediaOptions {
+  /** 401 でもページを読み込み直さない。入力の多い画面から送るときに使う（ADR 0030） */
+  keepPageOnUnauthenticated?: boolean;
+}
+
 /** 画像を 3 枚ずつ送り、ファイルごとの結果を持つ。1 枚が失敗しても、ほかは送り続ける */
-export function useUploadMedia() {
+export function useUploadMedia({
+  keepPageOnUnauthenticated = false,
+}: UseUploadMediaOptions = {}) {
   const queryClient = useQueryClient();
   const [uploads, setUploads] = useState<readonly Upload[]>([]);
   const { mutateAsync } = useMutation({
     // 既定ではオフラインの間は始まらず、理由も出ないまま止まる。すぐに失敗させて、やり直せるようにする
     networkMode: "always",
+    meta: { keepPageOnUnauthenticated },
     mutationFn: async (file: File) =>
       uploadMedia(adminApi, await prepareImage(file)),
   });

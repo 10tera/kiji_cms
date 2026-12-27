@@ -500,7 +500,7 @@
   - [ ] 日時（UTC で保存し、表示と入力は CMS のタイムゾーン）
   - [x] セレクト（選択肢から 1 つ）
   - [x] 真偽値（既定値は必須のときだけ。任意は「未設定・オン・オフ」から選び、必須はチェックボックス。[ADR 0027](docs/decisions/0027-optional-boolean-default.md)）
-  - [ ] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
+  - [x] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
     > 注意: R2 の `put` は長さの分からない ReadableStream を拒否する。Content-Length がないアップロードは拒否する（[ADR 0015](docs/decisions/0015-admin-api.md)）。`contentType` は空文字を拒むように検証する
 - [ ] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
 
@@ -559,7 +559,17 @@
   > - 削除は 1 枚の画面からだけで、確認は 1 回。使われていれば削除のボタンを出さず、使っているコンテンツを見せる
   >
   > 対応: 一覧は `/media`、1 枚の画面は `/media/:id`。機能は `features/media-library`。送る前の確認（種類の判定と寸法の測定）は、画像のフィールドからも使えるように `data/prepare-image.ts` に置いた。依存は足していない。ページ送りは、コンテンツの一覧と共通の `shared/ui/page-navigation.tsx` にした
-- [ ] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
+- [x] 管理画面: 画像のフィールドから、メディア一覧の画像を選べるようにする
+  > 決定（人間が決定済み: 2026-12-27。ADR にない挙動）:
+  >
+  > - 画像の一覧の取得とアップロードで 401 を受けても、記事の編集画面では読み込み直さず、入力を残して案内する（[ADR 0030](docs/decisions/0030-unauthenticated-on-save.md) に追記）
+  > - 代替テキストが空でも公開できる。説明文で入力を促すだけにする
+  > - 違う画像に変えても、代替テキストは残す
+  > - ダイアログで送った画像は自動では選ばず、一覧に出たものを押して選ぶ
+  > - 画像を送っている途中でほかの画面に移るときは確認する。保存していない変更もあれば、そちらの確認だけにする。記事の作成や削除が済んだあとの移動は止めない
+  > - 選んだ画像が保存の前に消されていたら、保存を止めて、その欄に選び直すように出す
+  >
+  > 対応: 欄は `features/content-editor/ImageField.tsx`、選ぶダイアログは `features/media-library/MediaPickerDialog.tsx`。機能同士は import できないので、ルートの `-ImagePicker.tsx` がつなぐ。依存は足していない
 - [ ] 管理画面: コンテンツの一覧に、画像のフィールドの列を足す（[ADR 0029](docs/decisions/0029-content-list-table.md) の論点 2）
 - [x] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）
 

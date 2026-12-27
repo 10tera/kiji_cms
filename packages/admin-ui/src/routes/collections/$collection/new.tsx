@@ -9,6 +9,7 @@ import {
 } from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
+import { ImagePicker } from "./-ImagePicker";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 import { contentListSearchSchema, requireCollectionName } from "./-params";
 
@@ -58,6 +59,9 @@ function NewContent() {
         error={collection.error}
         onRetry={() => void collection.refetch()}
         onSave={saveContent.mutateAsync}
+        renderImagePicker={(props) => (
+          <ImagePicker editorRef={editorRef} {...props} />
+        )}
         onCreated={(id) =>
           guardRef.current?.moveWhenSettled(
             () =>
@@ -67,6 +71,8 @@ function NewContent() {
                 search,
                 // 戻るボタンで、作り終えた作成の画面に戻らないようにする
                 replace: true,
+                // 続けて送っている画像があっても、済んだ操作のあとの移動は止めない
+                ignoreBlocker: true,
               }),
           )
         }

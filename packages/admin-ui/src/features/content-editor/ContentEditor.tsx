@@ -10,6 +10,7 @@ import {
   NetworkError,
 } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
+import { fieldErrorView } from "@/shared/lib/field-error";
 import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
@@ -21,12 +22,15 @@ import {
   editingData,
   fieldHint,
   findProblems,
+  type FormValues,
   hasChanges,
   isEditable,
   selectOptions,
   toContentData,
   toFormValues,
+  toImage,
 } from "./content-form";
+import { ImageField } from "./ImageField";
 import type { SendingKind } from "./LeaveDialog";
 import { messages } from "./messages";
 import type { SaveContentInput, SaveContentResult } from "./save-content";
@@ -43,10 +47,19 @@ export interface ContentEditorHandle {
   sending: () => SendingKind | undefined;
 }
 
+/** 画像を選ぶダイアログに渡すもの */
+export interface ImagePickerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelect: (mediaId: string) => void;
+}
+
 interface SaveProps {
   ref?: React.Ref<ContentEditorHandle>;
   /** 保存か公開をする。失敗したら例外を投げる */
   onSave: (input: SaveContentInput) => Promise<SaveContentResult>;
+  /** 画像を選ぶダイアログ。画像の機能を知っているルートが作る */
+  renderImagePicker: (props: ImagePickerProps) => React.ReactNode;
   /** 新しく作り終えたとき。使う側は、作ったものの編集の画面に移る */
   onCreated?: (id: string) => void;
   /** 今あるものへの操作。編集の画面でだけ渡す */
@@ -117,6 +130,7 @@ function ContentForm({
   collection: latestCollection,
   content,
   onSave,
+  renderImagePicker,
   onCreated,
   actions,
   ref,
@@ -160,6 +174,9 @@ function ContentForm({
       actingRef.current = false;
     }
   };
+  /** 画像を選んでいる欄。閉じる動きの間も、選んだ先が変わらないように残す */
+  const [pickingId, setPickingId] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { fields } = collection;
 
@@ -218,6 +235,13 @@ function ContentForm({
         });
       } catch (error) {
         setSubmitError(saveErrorMessage(error, base === undefined));
+        // 送っている間に選び直した画像には付けないように、今の値で確かめる
+        for (const id of findMissingImages(error, form.state.values.fields)) {
+          form.setFieldMeta(`fields.${id}`, (meta) => ({
+            ...meta,
+            errorMap: { ...meta.errorMap, onSubmit: text.problems.imageGone },
+          }));
+        }
         return;
       }
       if (result.publishError === undefined) {
@@ -393,6 +417,19 @@ function ContentForm({
                           options={booleanOptions()}
                         />
                       );
+                    case "image":
+                      return (
+                        <ImageField
+                          {...common}
+                          value={toImage(field.state.value)}
+                          onChange={field.handleChange}
+                          onPick={() => {
+                            setPickingId(definition.id);
+                            setPickerOpen(true);
+                          }}
+                          error={fieldErrorView(field.state.meta)}
+                        />
+                      );
                     default:
                       // 種類を足して書き忘れたら、型チェックで気づけるようにする
                       return definition satisfies never;
@@ -480,7 +517,35 @@ function ContentForm({
           )}
         </div>
       </fieldset>
+      {fields.some(({ type }) => type === "image") &&
+        renderImagePicker({
+          open: pickerOpen,
+          onOpenChange: setPickerOpen,
+          onSelect: (mediaId) => {
+            // 画像を変えても、代替テキストは残す（2026-12-27 に人間が決定）
+            form.setFieldValue(`fields.${pickingId}`, (previous) => ({
+              mediaId,
+              alt: toImage(previous)?.alt ?? "",
+            }));
+            setPickerOpen(false);
+          },
+        })}
     </form>
+  );
+}
+
+/** 保存の失敗が、選んだ画像がなくなっていたためなら、その画像の欄の ID を返す */
+function findMissingImages(error: unknown, values: FormValues): string[] {
+  if (!(error instanceof ApiError) || error.code !== "media_not_found") {
+    return [];
+  }
+  const { details } = error;
+  const missing: readonly unknown[] =
+    "mediaIds" in details && Array.isArray(details.mediaIds)
+      ? details.mediaIds
+      : [];
+  return Object.keys(values).filter((id) =>
+    missing.includes(toImage(values[id])?.mediaId),
   );
 }
 

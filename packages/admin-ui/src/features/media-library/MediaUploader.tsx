@@ -15,6 +15,8 @@ interface MediaUploaderProps {
   onUpload: (files: readonly File[]) => void;
   onRetry: (upload: Upload) => void;
   onClear: () => void;
+  /** 失敗の文言。画面に合わせた案内にするときに渡す */
+  describeError?: (error: unknown) => string;
 }
 
 /** 画像を選んで送るボタンと、ファイルごとの結果 */
@@ -24,6 +26,7 @@ export function MediaUploader({
   onUpload,
   onRetry,
   onClear,
+  describeError = errorMessage,
 }: MediaUploaderProps) {
   const text = useMessages(messages).upload;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,7 +71,12 @@ export function MediaUploader({
           </div>
           <ul className="grid max-h-60 gap-2 overflow-y-auto">
             {uploads.map((upload) => (
-              <UploadItem key={upload.id} upload={upload} onRetry={onRetry} />
+              <UploadItem
+                key={upload.id}
+                upload={upload}
+                onRetry={onRetry}
+                describeError={describeError}
+              />
             ))}
           </ul>
         </section>
@@ -96,7 +104,11 @@ function Progress({ uploads }: { uploads: readonly Upload[] }) {
 function UploadItem({
   upload,
   onRetry,
-}: Pick<MediaUploaderProps, "onRetry"> & { upload: Upload }) {
+  describeError,
+}: Pick<MediaUploaderProps, "onRetry"> & {
+  upload: Upload;
+  describeError: (error: unknown) => string;
+}) {
   const text = useMessages(messages).upload;
   const { file, state } = upload;
   return (
@@ -104,7 +116,7 @@ function UploadItem({
       <span className="font-medium wrap-anywhere">{file.name}</span>
       {state.status === "failed" ? (
         <span className="flex items-center justify-between gap-3">
-          <span className="text-destructive">{errorMessage(state.error)}</span>
+          <span className="text-destructive">{describeError(state.error)}</span>
           {/* 画像そのものの問題は、やり直しても変わらない */}
           {canRetry(state.error) && (
             <Button
