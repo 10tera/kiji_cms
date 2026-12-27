@@ -9,7 +9,6 @@ import {
   noOpResponseCache,
 } from "@kiji/core";
 import type { Adapters } from "@kiji/core/admin";
-import { createRepositories } from "@kiji/db";
 import { createTestDatabase } from "@kiji/db/testing";
 import { type AdminApp, createAdminApp } from "./app";
 
@@ -37,12 +36,9 @@ export interface TestAdminApp {
 export async function createTestAdminApp(
   overrides: Partial<Omit<Adapters, "repositories">> = {},
 ): Promise<TestAdminApp> {
-  const { db, close } = await createTestDatabase();
+  const { repositories, close } = await createTestDatabase();
   const adapters: Adapters = {
-    repositories: createRepositories({
-      db,
-      batch: (queries) => db.batch(queries),
-    }),
+    repositories,
     storage: createMemoryStorage(),
     cache: noOpResponseCache,
     auth: { authenticate: async () => TEST_IDENTITY },
