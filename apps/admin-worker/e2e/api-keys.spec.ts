@@ -100,7 +100,113 @@ test("発行した値を見せている間に「戻る」と、離れる前に�
   await expect(page).toHaveURL(/\/collections$/);
 });
 
-test("発行している途中で離れたら、値を表示できないことを伝える", async ({
+/** 発行の応答を、`release` を呼ぶまで止めておく。`abort` なら、応答を返さずに失敗させる */
+async function holdIssue(page: Page, result: "succeed" | "abort") {
+  let release = noop;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/api-keys", async (route) => {
+    if (route.request().method() === "POST") {
+      await waiting;
+      if (result === "abort") {
+        await route.abort();
+        return;
+      }
+    }
+    await route.fallback();
+  });
+  return () => release();
+}
+
+async function startIssuing(page: Page) {
+  await page.getByRole("button", { name: "API キーを発行" }).click();
+  await page.getByLabel("名前").fill("本番サイト用");
+  await page.getByRole("button", { name: "発行", exact: true }).click();
+}
+
+test("発行している途中で離れたら、値を表示できないことを伝え、戻った一覧にも出す", async ({
+  page,
+}) => {
+  await mockApiKeys(page);
+  const release = await holdIssue(page, "succeed");
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "API キー" }).click();
+  await startIssuing(page);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.evaluate("history.back()");
+  await expect(page).toHaveURL(/\/collections$/);
+  // 応答の前に戻ってくる
+  await page.getByRole("link", { name: "API キー" }).click();
+  await expect(page.getByRole("row", { name: /前のサイト用/ })).toBeVisible();
+  release();
+  await expect(
+    page.getByText(/「本番サイト用」を発行しましたが、画面を離れたため/),
+  ).toBeVisible();
+  await expect(page.getByRole("row", { name: /本番サイト用/ })).toBeVisible();
+});
+
+test("離れると答えたあと、移る前に発行できても、値を表示できないことを伝える", async ({
+  page,
+}) => {
+  await mockApiKeys(page);
+  const release = await holdIssue(page, "succeed");
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "API キー" }).click();
+  // 読み込み直して、移る先の画面のコードをまだ読んでいない状態にし、その読み込みを止めておく
+  let loadScreen = noop;
+  const waiting = new Promise<void>((resolve) => {
+    loadScreen = resolve;
+  });
+  const requested = page.waitForRequest(
+    /routes\/collections\/index\.tsx\?.*split/,
+  );
+  await page.route(
+    /routes\/collections\/index\.tsx\?.*split/,
+    async (route) => {
+      await waiting;
+      await route.continue();
+    },
+  );
+  await page.reload();
+  await startIssuing(page);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.evaluate("history.back()");
+  await requested;
+  release();
+  await expect(
+    page.getByText(/「本番サイト用」を発行しましたが、画面を離れたため/),
+  ).toBeVisible();
+  await expect(page.getByText(KEY)).toBeHidden();
+  loadScreen();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "コレクション" }),
+  ).toBeVisible();
+});
+
+test("発行している途中で離れたあとに応答を受け取れなかったら、確かめるよう伝える", async ({
+  page,
+}) => {
+  await mockApiKeys(page);
+  const release = await holdIssue(page, "abort");
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "API キー" }).click();
+  await startIssuing(page);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.evaluate("history.back()");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "コレクション" }),
+  ).toBeVisible();
+  release();
+  await expect(
+    page.getByText(/「本番サイト用」を発行できたかどうかを確かめられません/),
+  ).toBeVisible();
+});
+
+test("発行の前に始まった一覧の取得が 401 になっても、値を失わない", async ({
   page,
 }) => {
   await mockApiKeys(page);
@@ -110,23 +216,29 @@ test("発行している途中で離れたら、値を表示できないこと�
   });
   await page.route("**/api/api-keys", async (route) => {
     if (route.request().method() === "POST") {
-      await waiting;
+      await route.fallback();
+      return;
     }
-    await route.fallback();
+    await waiting;
+    // 取り消されたリクエストには応答できないので、失敗は無視する
+    await route
+      .fulfill({
+        status: 401,
+        json: { error: { code: "unauthenticated", message: "x", details: {} } },
+      })
+      .catch(noop);
   });
-  await page.goto("/collections");
-  await page.getByRole("link", { name: "API キー" }).click();
-  await page.getByRole("button", { name: "API キーを発行" }).click();
-  await page.getByLabel("名前").fill("本番サイト用");
-  await page.getByRole("button", { name: "発行", exact: true }).click();
-
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.evaluate("history.back()");
-  await expect(page).toHaveURL(/\/collections$/);
+  let asked = false;
+  page.on("dialog", async (dialog) => {
+    asked = true;
+    await dialog.dismiss();
+  });
+  await page.goto("/settings/api-keys");
+  await issue(page);
   respond();
-  await expect(
-    page.getByText(/「本番サイト用」を発行しましたが、画面を離れたため/),
-  ).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(asked).toBe(false);
+  await expect(page.getByText(KEY)).toBeVisible();
 });
 
 test("値を見せている間は一覧を取り直さず、閉じたら取り直す", async ({
@@ -209,4 +321,30 @@ test("失効させると、取り直しが終わらなくても失効済みに�
   await expect(
     page.getByRole("heading", { level: 1, name: "API キー" }),
   ).toBeFocused();
+});
+
+test("失効の途中で離れたあとに失敗したら、状態を確かめるよう伝える", async ({
+  page,
+}) => {
+  await mockApiKeys(page);
+  let respond = noop;
+  const waiting = new Promise<void>((resolve) => {
+    respond = resolve;
+  });
+  await page.route("**/api/api-keys/*", async (route) => {
+    await waiting;
+    await route.abort();
+  });
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "API キー" }).click();
+  await page.getByRole("button", { name: /「前のサイト用」.*を失効/ }).click();
+  await page.getByRole("button", { name: "失効させる" }).click();
+  await page.evaluate("history.back()");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "コレクション" }),
+  ).toBeVisible();
+  respond();
+  await expect(
+    page.getByText(/「前のサイト用」を失効できたかどうかを確かめられません/),
+  ).toBeVisible();
 });

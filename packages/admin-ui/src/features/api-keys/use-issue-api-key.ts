@@ -15,9 +15,10 @@ export function useIssueApiKey() {
     gcTime: 0,
     mutationFn: (input: NewApiKey): Promise<IssuedApiKey> =>
       parseResponse(adminApi.api["api-keys"].$post({ json: input })),
-    onSuccess: () => {
+    onSuccess: async () => {
       // 値を見せている間に取り直して 401 を受けると、ページの読み込み直しで値を失う。古くなった印だけを付け、
-      // 取り直しは、値を見せ終えたあとに使う側が始める
+      // 取り直しは、値を見せ終えたあとに使う側が始める。発行の前に始まった取得（とそのやり直し）も止めておく
+      await queryClient.cancelQueries({ queryKey });
       void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
     },
     onError: () => {

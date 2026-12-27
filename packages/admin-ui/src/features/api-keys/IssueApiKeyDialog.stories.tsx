@@ -27,6 +27,8 @@ const meta = {
       key: KEY,
     })),
     onKeyShownChange: fn(),
+    isLeaving: () => false,
+    onKeyLost: fn(),
   },
 } satisfies Meta<typeof IssueApiKeyDialog>;
 

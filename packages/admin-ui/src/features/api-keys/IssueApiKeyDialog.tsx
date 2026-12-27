@@ -29,12 +29,18 @@ interface IssueApiKeyDialogProps {
   onIssue: (input: NewApiKey) => Promise<IssuedApiKey>;
   /** 値を見せ始めたら true、閉じたら false で呼ぶ。見せている間に画面を離れると値を失うので、使う側が引き止める */
   onKeyShownChange: (shown: boolean) => void;
+  /** 発行の途中で、画面を離れることが決まったか。決まってから画面が消えるまでの間に発行できても、値は見せない */
+  isLeaving: () => boolean;
+  /** 発行できたのに、画面を離れたために値を見せられなかったときに呼ぶ */
+  onKeyLost: () => void;
 }
 
 /** API キーを発行し、値を一度だけ見せるダイアログと、それを開くボタン */
 export function IssueApiKeyDialog({
   onIssue,
   onKeyShownChange,
+  isLeaving,
+  onKeyLost,
 }: IssueApiKeyDialogProps) {
   const text = useMessages(messages);
   const [open, setOpen] = useState(false);
@@ -55,18 +61,19 @@ export function IssueApiKeyDialog({
       const input = v.parse(newApiKeySchema, value);
       try {
         const result = await onIssue(input);
-        if (mountedRef.current) {
+        if (mountedRef.current && !isLeaving()) {
           setIssued(result);
           onKeyShownChange(true);
         } else {
-          // 黙っていると、値の分からない有効なキーが残る。読み終える前に消えないように、閉じるまで出しておく
-          toast.error(
-            formatMessage(text.issue.issuedAfterLeaving, { name: input.name }),
-            { duration: Number.POSITIVE_INFINITY, closeButton: true },
-          );
+          notifyAfterLeaving(text.issue.issuedAfterLeaving, input.name);
+          onKeyLost();
         }
       } catch (error) {
         const refused = error instanceof ApiError && error.status < 500;
+        if (!refused && (!mountedRef.current || isLeaving())) {
+          notifyAfterLeaving(text.issue.unknownAfterLeaving, input.name);
+          return;
+        }
         setSubmitError(
           refused
             ? errorMessage(error)
@@ -84,6 +91,8 @@ export function IssueApiKeyDialog({
     if (next) {
       form.reset();
       setSubmitError(undefined);
+      // 閉じる動きの途中で開き直しても、前の値を見せない
+      setIssued(undefined);
     }
     setOpen(next);
   };
@@ -145,6 +154,14 @@ export function IssueApiKeyDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** 黙っていると、値の分からない有効なキーが残る。読み終える前に消えないように、閉じるまで出しておく */
+function notifyAfterLeaving(template: string, name: string) {
+  toast.error(formatMessage(template, { name }), {
+    duration: Number.POSITIVE_INFINITY,
+    closeButton: true,
+  });
 }
 
 function IssuedKey({
