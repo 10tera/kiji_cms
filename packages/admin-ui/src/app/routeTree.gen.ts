@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './../routes/index'
 import { Route as CollectionsIndexRouteImport } from './../routes/collections/index'
 import { Route as MediaIndexRouteImport } from './../routes/media/index'
 import { Route as MediaIdRouteImport } from './../routes/media/$id'
+import { Route as SettingsApiKeysRouteImport } from './../routes/settings/api-keys'
 import { Route as CollectionsCollectionIndexRouteImport } from './../routes/collections/$collection/index'
 import { Route as CollectionsCollectionIdRouteImport } from './../routes/collections/$collection/$id'
 import { Route as CollectionsCollectionNewRouteImport } from './../routes/collections/$collection/new'
@@ -36,6 +37,11 @@ const MediaIndexRoute = MediaIndexRouteImport.update({
 const MediaIdRoute = MediaIdRouteImport.update({
   id: '/media/$id',
   path: '/media/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsApiKeysRoute = SettingsApiKeysRouteImport.update({
+  id: '/settings/api-keys',
+  path: '/settings/api-keys',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CollectionsCollectionIndexRoute =
@@ -65,6 +71,7 @@ const CollectionsCollectionSchemaRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/media/$id': typeof MediaIdRoute
+  '/settings/api-keys': typeof SettingsApiKeysRoute
   '/collections/': typeof CollectionsIndexRoute
   '/media/': typeof MediaIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/media/$id': typeof MediaIdRoute
+  '/settings/api-keys': typeof SettingsApiKeysRoute
   '/collections': typeof CollectionsIndexRoute
   '/media': typeof MediaIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/media/$id': typeof MediaIdRoute
+  '/settings/api-keys': typeof SettingsApiKeysRoute
   '/collections/': typeof CollectionsIndexRoute
   '/media/': typeof MediaIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/media/$id'
+    | '/settings/api-keys'
     | '/collections/'
     | '/media/'
     | '/collections/$collection/$id'
@@ -108,6 +118,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/media/$id'
+    | '/settings/api-keys'
     | '/collections'
     | '/media'
     | '/collections/$collection/$id'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/media/$id'
+    | '/settings/api-keys'
     | '/collections/'
     | '/media/'
     | '/collections/$collection/$id'
@@ -129,6 +141,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   MediaIdRoute: typeof MediaIdRoute
+  SettingsApiKeysRoute: typeof SettingsApiKeysRoute
   CollectionsIndexRoute: typeof CollectionsIndexRoute
   MediaIndexRoute: typeof MediaIndexRoute
   CollectionsCollectionIdRoute: typeof CollectionsCollectionIdRoute
@@ -167,6 +180,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MediaIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/api-keys': {
+      id: '/settings/api-keys'
+      path: '/settings/api-keys'
+      fullPath: '/settings/api-keys'
+      preLoaderRoute: typeof SettingsApiKeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/collections/$collection/': {
       id: '/collections/$collection/'
       path: '/collections/$collection'
@@ -201,6 +221,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   MediaIdRoute: MediaIdRoute,
+  SettingsApiKeysRoute: SettingsApiKeysRoute,
   CollectionsIndexRoute: CollectionsIndexRoute,
   MediaIndexRoute: MediaIndexRoute,
   CollectionsCollectionIdRoute: CollectionsCollectionIdRoute,
