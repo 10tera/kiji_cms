@@ -4,6 +4,7 @@ import { mediaListKey } from "@/data/media";
 import { prepareImage } from "@/data/prepare-image";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { createLimiter } from "@/shared/lib/create-limiter";
+import { refetchLatest } from "@/shared/lib/refetch-latest";
 import { uploadMedia } from "./upload-media";
 
 /** 同時に送るのは 3 枚まで（ADR 0015 の論点 4）。画面を離れて戻っても超えないように、画面の外に持つ */
@@ -80,9 +81,7 @@ export function useUploadMedia({
       ),
     );
     // 1 枚ごとに取り直すと、一覧が何度も動くので、まとめて 1 回にする
-    // 最初の読み込みの途中では、取り直しを頼んでもその読み込みが使い回され、送る前の一覧が残るので、先に止める
-    await queryClient.cancelQueries({ queryKey: mediaListKey });
-    await queryClient.invalidateQueries({ queryKey: mediaListKey });
+    await refetchLatest(queryClient, mediaListKey);
   };
 
   return {

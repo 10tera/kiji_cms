@@ -1056,6 +1056,70 @@ test("削除を送っている間に戻ろうとして残っても、消し終�
   await expect(page.getByText("コンテンツはまだありません")).toBeVisible();
 });
 
+/** `done` の通知が出る前に始まった一覧の取得に、始まったときの内容を、通知が出たあとに返す */
+async function delayStaleList(page: Page, server: { contents: Content[] }) {
+  const state = { requested: false };
+  const done = page.getByText(/^(下書きを保存|コンテンツを削除)しました$/);
+  await page.route("**/api/collections/blogs/contents?**", async (route) => {
+    if (await done.isVisible()) {
+      await route.fallback();
+      return;
+    }
+    const contents = server.contents.map(toJson);
+    state.requested = true;
+    await done.waitFor();
+    await route.fulfill({
+      json: { contents, totalCount: contents.length, page: 1, limit: 20 },
+    });
+  });
+  return state;
+}
+
+test("保存を送っている間に一覧へ移り、読み込み終える前に保存が済んでも、保存した内容を一覧に出す", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await page.getByLabel("タイトル").fill("直しました");
+  const saving = await holdRequests(page, "**/contents/*/draft", "PUT");
+  const list = await delayStaleList(page, server);
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: /移動/ })
+    .click();
+  await expect.poll(() => list.requested).toBe(true);
+  saving.finish();
+  await expect(page.getByRole("link", { name: "直しました" })).toBeVisible();
+  // 差し替えの処理が残ったままテストが終わると、失敗になる
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("削除を送っている間に一覧へ移り、読み込み終える前に削除が済んでも、消したものを一覧に残さない", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  const deleting = await holdRequests(page, "**/contents/*", "DELETE");
+  const list = await delayStaleList(page, server);
+  // 一覧を読み込み終える前に編集の画面へ戻り、「進む」で一覧へ移れるようにする
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await expect.poll(() => list.requested).toBe(true);
+  await page.goBack();
+  list.requested = false;
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await page.goForward();
+  await expect.poll(() => list.requested).toBe(true);
+  deleting.finish();
+  await expect(page.getByText("コンテンツはまだありません")).toBeVisible();
+  // 差し替えの処理が残ったままテストが終わると、失敗になる
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("非公開を送っている間に離れたあとで失敗したら、移った先で伝える", async ({
   page,
 }) => {

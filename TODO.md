@@ -516,7 +516,8 @@
 - [x] E2E テスト: 「スキーマを定義 → 入稿 → 公開 API で取得」のシナリオを Playwright で書く
   > 対応: `apps/admin-worker/e2e/scenario.spec.ts` に 2 本書いた。API の応答は差し替えず、admin-worker・public-worker と、2 つが共有するローカルの D1・R2 を通す。(1) リスト形式: 画面でコレクションとフィールド（テキスト・画像）を作り、画像をアップロードして下書きを保存し、API キーを発行する。下書きの間は公開 API に出ないこと、公開すると一覧・1 件・画像を取れること、キーがなければ 401 になること、公開後の下書きの編集が出ないことを確かめる。(2) オブジェクト形式: 公開すると、公開 API がその 1 件を直接返す。`playwright.config.ts` の `webServer` で public-worker の `wrangler dev` も起動する。D1・R2 は `apps/admin-worker/test-results/state` に置いてふだんの開発のデータと分け（流すたびに Playwright が空にする）、管理画面の開発サーバーを起動する前にマイグレーションを当てる。ローカル用の認証（`KIJI_DEV_AUTH`）は、E2E のときだけ `vite.config.ts` から渡す（`wrangler.jsonc` には書かない）。CI の定義は変えていない
   > 対応: このシナリオで見つけた不具合を直した。画像の一覧を読み込み終える前にアップロードが終わると、送った画像が一覧に出なかった（TanStack Query は、まだデータのない読み込みの途中では、取り直しを頼んでもその読み込みを使い回す）。取り直す前に、途中の読み込みを止める（`use-upload-media.ts`）
-- [ ] 管理画面: コレクションの作成と、コンテンツの保存・削除のあとも、読み込みの途中の一覧を止めてから取り直す。上の画像の一覧と同じ形で、最初の読み込みを終える前に作成・保存・削除が終わると、一覧が古いまま残るおそれがある（`use-create-collection.ts` と `use-content-actions.ts` の `storeContent`・`useDeleteContent`。コードを読んで気づいたもので、まだ再現していない）
+- [x] 管理画面: コレクションの作成と、コンテンツの保存・削除のあとも、読み込みの途中の一覧を止めてから取り直す。上の画像の一覧と同じ形で、最初の読み込みを終える前に作成・保存・削除が終わると、一覧が古いまま残るおそれがある（`use-create-collection.ts` と `use-content-actions.ts` の `storeContent`・`useDeleteContent`。コードを読んで気づいたもので、まだ再現していない）
+  > 対応: 3 つとも E2E で再現したので直した（非公開も `storeContent` を通るので一緒に直っている）。途中の読み込みを止めてから取り直す処理は `shared/lib/refetch-latest.ts` にまとめ、画像のアップロードもこれを使うようにした
 
 ### メディア（[ADR 0010](docs/decisions/0010-overview.md)）
 

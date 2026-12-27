@@ -10,6 +10,7 @@ import {
   contentQueryOptions,
 } from "@/data/contents";
 import { adminApi } from "@/shared/infrastructure/admin-api";
+import { refetchLatest } from "@/shared/lib/refetch-latest";
 
 interface ContentTarget {
   collectionName: string;
@@ -34,9 +35,7 @@ export function storeContent(
     content,
   );
   // 書き換えは済んでいるので、一覧の取り直しは待たない
-  void queryClient.invalidateQueries({
-    queryKey: contentListKey(collectionName),
-  });
+  void refetchLatest(queryClient, contentListKey(collectionName));
 }
 
 /** コンテンツを非公開にし、一覧を取り直す */
@@ -75,7 +74,7 @@ export function useDeleteContent() {
       // 一覧に戻ったときに、取り直しが終わるまで消したものが見えないように、覚えている一覧は捨てる。
       // 1 件のほうは、開いている編集の画面が取り直して「見つからない」に変わってしまうので、捨てない
       queryClient.removeQueries({ queryKey, type: "inactive" });
-      void queryClient.invalidateQueries({ queryKey });
+      void refetchLatest(queryClient, queryKey);
     },
   });
 }

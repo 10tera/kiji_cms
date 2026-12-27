@@ -66,6 +66,44 @@ test("コレクションを作ると、一覧に出る", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("一覧を読み込み終える前に作り終えても、作ったコレクションを一覧に出す", async ({
+  page,
+}) => {
+  const collections: object[] = [];
+  await page.route("**/api/collections", async (route) => {
+    if (route.request().method() === "POST") {
+      const created = {
+        ...route.request().postDataJSON(),
+        id: "0194a000-0000-7000-8000-0000000000c1",
+        version: 1,
+        createdAt: "2026-12-24T00:00:00.000Z",
+        updatedAt: "2026-12-24T00:00:00.000Z",
+      };
+      collections.push(created);
+      await route.fulfill({ status: 201, json: created });
+      return;
+    }
+    // 作る前に始まった取得には、作る前の内容（0 件）を、作り終えたあとに返す
+    const before = [...collections];
+    if (before.length === 0) {
+      await page.getByRole("dialog").waitFor();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+    }
+    await route.fulfill({ json: { collections: before } });
+  });
+  await page.goto("/collections");
+  await page.getByRole("button", { name: "コレクションを作成" }).click();
+  await page.getByLabel("表示名").fill("ブログ");
+  await page.getByLabel("名前", { exact: true }).fill("blogs");
+  await page.getByRole("button", { name: "作成", exact: true }).click();
+
+  await expect(
+    page.getByRole("row", { name: "ブログ blogs リスト形式" }),
+  ).toBeVisible();
+  // 差し替えの処理が残ったままテストが終わると、失敗になる
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("コレクションの名前を変えると、変えたものだけを送り、一覧に出る", async ({
   page,
 }) => {
