@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { collectionQueryOptions } from "@/data/collections";
 import { contentsQueryOptions } from "@/data/contents";
 import { ContentList } from "@/features/content-list";
 import { useMessages } from "@/shared/lib/i18n";
+import { lastPageOf } from "@/shared/lib/last-page";
 import { buttonVariants } from "@/shared/ui/button";
 import { messages } from "../../-messages";
 import { contentListSearchSchema, requireCollectionName } from "./-params";
@@ -22,8 +23,21 @@ function Contents() {
   const navigate = Route.useNavigate();
   const collection = useQuery(collectionQueryOptions(name));
   const contents = useQuery(contentsQueryOptions(name, { page, status }));
+  const lastPage = contents.data && lastPageOf(contents.data);
+  // 最後のページの唯一の記事を消したあとなど、件数が減ってなくなったページ
+  const pageGone = lastPage !== undefined && page > lastPage;
   return (
     <div className="grid gap-4">
+      {/* 前に取った件数は古いかもしれないので、取り直しに成功してから移る（失敗したら、その理由を出す） */}
+      {pageGone && contents.isSuccess && contents.fetchStatus === "idle" && (
+        <Navigate
+          to="/collections/$collection"
+          params={{ collection: name }}
+          search={{ page: lastPage, status }}
+          // 戻るボタンで、なくなったページに戻らないようにする
+          replace
+        />
+      )}
       <Link
         to="/collections"
         className="justify-self-start rounded-sm text-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -32,7 +46,7 @@ function Contents() {
       </Link>
       <ContentList
         collection={collection.data}
-        page={contents.data}
+        page={pageGone ? undefined : contents.data}
         error={collection.error ?? contents.error}
         onRetry={() => {
           void collection.refetch();

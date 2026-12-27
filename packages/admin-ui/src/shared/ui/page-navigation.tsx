@@ -1,4 +1,5 @@
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
+import { lastPageOf } from "@/shared/lib/last-page";
 import { Button } from "@/shared/ui/button";
 import { messages } from "./messages";
 
@@ -19,7 +20,7 @@ export function PageNavigation({
   onPageChange,
 }: PageNavigationProps) {
   const text = useMessages(messages);
-  const pageCount = Math.max(1, Math.ceil(totalCount / limit));
+  const pageCount = lastPageOf({ totalCount, limit });
   if (pageCount === 1 && page === 1) {
     return null;
   }
