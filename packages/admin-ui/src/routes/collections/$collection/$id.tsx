@@ -26,7 +26,8 @@ function Edit() {
   const navigate = Route.useNavigate();
   const { data } = useQuery({
     ...collectionQueryOptions(name),
-    refetchOnReconnect: false,
+    // 形式を知りたいだけなので、分かったら取らない。最新のものは中の画面が、編集を始める前に取る
+    enabled: ({ state }) => state.data === undefined,
   });
   // オブジェクト形式の編集の画面は、コレクションの URL にある（ADR 0010）
   if (data?.kind === "object") {
@@ -40,6 +41,7 @@ function Edit() {
   }
   return (
     <EditContent
+      key={`${name}/${id}`}
       name={name}
       id={id}
       backLink={

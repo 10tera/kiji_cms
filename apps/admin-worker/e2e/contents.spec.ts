@@ -1501,6 +1501,128 @@ test("オブジェクト形式の編集中に通信が切れて戻っても、�
   await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
 });
 
+for (const { screen, path, kind } of [
+  {
+    screen: "編集の画面",
+    path: `/collections/blogs/${saved.id}`,
+    kind: "list",
+  },
+  { screen: "作成の画面", path: "/collections/blogs/new", kind: "list" },
+  {
+    screen: "オブジェクト形式の画面",
+    path: "/collections/blogs",
+    kind: "object",
+  },
+]) {
+  test(`コレクションの名前の変更を送っている間に${screen}へ移り、入力を始めたあとで変更が済んでも、取り直さずに入力を残す`, async ({
+    page,
+  }) => {
+    const server = await serveBlogs(page, collection.fields, kind);
+    server.contents = [{ ...saved }];
+    await page.route("**/api/collections", (route) =>
+      route.fulfill({ json: { collections: [{ ...collection, kind }] } }),
+    );
+    await page.goto(path);
+    await expect(page.getByLabel("本文")).toBeVisible();
+    await page.getByRole("link", { name: "コレクション", exact: true }).click();
+    await page.getByRole("button", { name: "「ブログ」を編集" }).click();
+    await page.getByLabel("名前", { exact: true }).fill("posts");
+    // 名前が変わったので、前の名前では取れなくなる
+    const requested: string[] = [];
+    let renamed = false;
+    await page.route("**/api/collections/blogs{,/**}", async (route) => {
+      const request = route.request();
+      if (request.method() === "PATCH") {
+        await route.fulfill({
+          json: { ...collection, kind, name: "posts", version: 2 },
+        });
+        renamed = true;
+      } else if (renamed) {
+        requested.push(request.url());
+        await route.fulfill({
+          status: 404,
+          json: { error: { code: "not_found", message: "x" } },
+        });
+      } else {
+        await route.fallback();
+      }
+    });
+    const renaming = await holdRequests(
+      page,
+      "**/api/collections/blogs",
+      "PATCH",
+    );
+    await page.getByRole("button", { name: "保存" }).click();
+    await page.goBack();
+    await page.getByLabel("本文").fill("書きかけ");
+
+    const response = page.waitForResponse(
+      (candidate) => candidate.request().method() === "PATCH",
+    );
+    renaming.finish();
+    await response;
+    // 取り直すなら、変更が済んだ時点で始まる。画面の処理が一巡するのを待つ
+    await page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))");
+    await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+    expect(requested).toEqual([]);
+  });
+}
+
+test("編集の画面から、履歴で別の記事の編集の画面に直接移ったら、その記事を開く", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [
+    { ...saved },
+    {
+      ...saved,
+      id: "0194a000-0000-7000-8000-0000000000d2",
+      slug: "second",
+      draft: { title: "2 本目", body: null },
+    },
+  ];
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await page.getByRole("link", { name: "2 本目" }).click();
+  await expect(page.getByLabel("タイトル")).toHaveValue("2 本目");
+  await page.evaluate("history.go(-2)");
+  await expect(page.getByLabel("タイトル")).toHaveValue("はじめまして");
+});
+
+test("作成の画面から、履歴で別のコレクションの作成の画面に直接移ったら、そのコレクションの欄を出す", async ({
+  page,
+}) => {
+  await serveBlogs(page);
+  const news = {
+    ...collection,
+    id: "0194a000-0000-7000-8000-0000000000c2",
+    name: "news",
+    label: "お知らせ",
+    fields: [{ ...collection.fields[0], label: "見出し" }],
+  };
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections: [collection, news] } }),
+  );
+  await page.route("**/api/collections/news", (route) =>
+    route.fulfill({ json: news }),
+  );
+  await page.route("**/api/collections/news/contents?**", (route) =>
+    route.fulfill({
+      json: { contents: [], totalCount: 0, page: 1, limit: 20 },
+    }),
+  );
+  await page.goto("/collections/blogs/new");
+  await expect(page.getByLabel("タイトル")).toBeVisible();
+  await page.getByRole("link", { name: "コレクション", exact: true }).click();
+  await page.getByRole("link", { name: "「お知らせ」のコンテンツ" }).click();
+  await page.getByRole("link", { name: "コンテンツを作成" }).click();
+  await expect(page.getByLabel("見出し")).toBeVisible();
+  await page.evaluate("history.go(-3)");
+  await expect(page.getByLabel("タイトル")).toBeVisible();
+  await expect(page.getByLabel("見出し")).toBeHidden();
+});
+
 test("オブジェクト形式から、履歴で別のオブジェクト形式に移ったら、そちらのコンテンツを開く", async ({
   page,
 }) => {

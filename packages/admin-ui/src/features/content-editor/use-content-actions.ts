@@ -72,7 +72,7 @@ export function useDeleteContent() {
     onSuccess: (_, { collectionName }) => {
       const queryKey = contentListKey(collectionName);
       // 一覧に戻ったときに、取り直しが終わるまで消したものが見えないように、覚えている一覧は捨てる。
-      // 1 件のほうは、開いている編集の画面が取り直して「見つからない」に変わってしまうので、捨てない
+      // 1 件のほうは、一覧に移るまで開いている編集の画面が見ているので、捨てない
       queryClient.removeQueries({ queryKey, type: "inactive" });
       void refetchLatest(queryClient, queryKey);
     },
