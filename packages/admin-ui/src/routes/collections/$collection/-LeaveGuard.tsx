@@ -48,6 +48,8 @@ export function LeaveGuard({
   const questionRef = useRef<Question>(undefined);
   /** 離れると決まって移動先を読み込んでいるか、その間に戻ってきて読み込み直している途中か。どちらの間もこの画面は残っている */
   const leavingRef = useRef(false);
+  /** 「戻る」で離れる途中に、続けてリンクで離れたか。この画面の履歴は上書きされていて、戻れない */
+  const entryLostRef = useRef(false);
   const pendingMoveRef = useRef<() => void>(undefined);
   // 打つたびに描き直さなくて済むように、変更があるかは離れるときに調べる
   const hasUnsavedChanges = () =>
@@ -56,6 +58,21 @@ export function LeaveGuard({
   const dropQuestion = () => {
     questionRef.current = undefined;
     setOpen(false);
+  };
+
+  /** 今の履歴から、この画面の履歴までの移動量。離れると決めたあとの読み込み中でなければ 0 */
+  const deltaToHere = () => {
+    const { resolvedLocation } = router.state;
+    return resolvedLocation
+      ? entryOf(resolvedLocation.state).index -
+          entryOf(router.history.location.state).index
+      : 0;
+  };
+
+  /** 離れると決まった。`delta` は「戻る」「進む」での移動量で、リンクなら undefined */
+  const startLeaving = (delta: number | undefined) => {
+    leavingRef.current = true;
+    entryLostRef.current ||= delta === undefined && deltaToHere() > 0;
   };
 
   // ルーターの withResolver は使わない。確認が出ている間に「進む」でこの画面に戻ると、ルーターは移動量 0 の移動として
@@ -90,7 +107,7 @@ export function LeaveGuard({
       if (!unsaved && !pickerRef.current?.isUploading()) {
         // 前の確認が出たままなら、もう答えても意味がないので捨てる
         dropQuestion();
-        leavingRef.current = true;
+        startLeaving(delta);
         return false;
       }
       // 両方あっても聞くのは 1 回にし、入力が消えるほうを伝える
@@ -127,12 +144,29 @@ export function LeaveGuard({
         return;
       }
       leavingRef.current = false;
+      entryLostRef.current = false;
       if (pathChanged) {
         pendingMoveRef.current = undefined;
       }
       settle();
     }),
   );
+
+  /** 先に離れると決めて、移動先を読み込んでいる途中なら、それも取り消してこの画面に戻る */
+  const cancelLeaving = () => {
+    const { resolvedLocation } = router.state;
+    const delta = deltaToHere();
+    const lost = entryLostRef.current && resolvedLocation !== undefined;
+    // 戻り終えるまでは、離れるときと同じく待たせる（onResolved で settle する）
+    leavingRef.current = lost || delta !== 0;
+    if (lost) {
+      router.history.push(resolvedLocation.href, undefined, {
+        ignoreBlocker: true,
+      });
+    } else if (delta !== 0) {
+      router.history.go(delta, { ignoreBlocker: true });
+    }
+  };
 
   const stay = () => {
     const question = questionRef.current;
@@ -142,8 +176,7 @@ export function LeaveGuard({
     setOpen(false);
     const close = () => {
       questionRef.current = undefined;
-      // 移動先を読み込んでいる間に出た確認でも、最後に選んだ「残る」に合わせる
-      leavingRef.current = false;
+      cancelLeaving();
       settle();
     };
     if (question.returned) {
@@ -171,7 +204,7 @@ export function LeaveGuard({
           return;
         }
         dropQuestion();
-        leavingRef.current = true;
+        startLeaving(question.delta);
         if (question.returned && question.delta !== undefined) {
           // もうこの画面の履歴に戻っているので、改めて同じだけ動く
           router.history.go(question.delta, { ignoreBlocker: true });
