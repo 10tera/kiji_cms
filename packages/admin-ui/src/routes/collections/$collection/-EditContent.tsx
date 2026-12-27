@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
-import { collectionQueryOptions } from "@/data/collections";
-import { contentQueryOptions } from "@/data/contents";
+import { useRef, useState } from "react";
+import {
+  type CollectionDetail,
+  collectionQueryOptions,
+} from "@/data/collections";
+import { type ContentDetail, contentQueryOptions } from "@/data/contents";
 import {
   ContentEditor,
   type ContentEditorHandle,
@@ -12,7 +15,10 @@ import {
 import { ImagePicker, type ImagePickerHandle } from "./-ImagePicker";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 
-/** 記事 1 つの編集の画面。前後の移動先は、リスト形式とオブジェクト形式で違うので、使う側が決める */
+/**
+ * 記事 1 つの編集の画面。前後の移動先は、リスト形式とオブジェクト形式で違うので、使う側が決める。
+ * 開いたものを持ち続けるので、別の記事に移ったら、使う側が `key` で作り直す
+ */
 export function EditContent({
   name,
   id,
@@ -26,15 +32,15 @@ export function EditContent({
   /** 消し終えたあとの移動。この画面に残っているときだけ呼ぶ */
   onDeleted: () => void;
 }) {
-  const collection = useQuery({
-    ...collectionQueryOptions(name),
-    refetchOnReconnect: false,
-  });
-  const content = useQuery({
-    ...contentQueryOptions(name, id),
-    // 編集中の取り直しは使わないうえに、失敗すると ready が倒れて入力が消えるので、行わない
-    refetchOnReconnect: false,
-  });
+  /** 編集を始めたときのもの。取り直しに失敗しても、取れなくなっても、入力中のフォームを消さないように持っておく */
+  const [opened, setOpened] = useState<{
+    collection: CollectionDetail;
+    content: ContentDetail;
+  }>();
+  // 編集中の取り直しは使わないので、始めたらもう取らない
+  const enabled = opened === undefined;
+  const collection = useQuery({ ...collectionQueryOptions(name), enabled });
+  const content = useQuery({ ...contentQueryOptions(name, id), enabled });
   const saveContent = useSaveContent();
   const unpublishContent = useUnpublishContent();
   const deleteContent = useDeleteContent();
@@ -43,11 +49,15 @@ export function EditContent({
   const guardRef = useRef<LeaveGuardHandle>(null);
   // フォームは開いたときの中身と版で始めるので、前に取った古いもので始めると、保存で必ず競合する。取り直しの成功を待つ
   // （isFetchedAfterMount は失敗でも true になる）
-  const ready =
+  if (
+    opened === undefined &&
     collection.isFetchedAfterMount &&
     collection.isSuccess &&
     content.isFetchedAfterMount &&
-    content.isSuccess;
+    content.isSuccess
+  ) {
+    setOpened({ collection: collection.data, content: content.data });
+  }
   return (
     <div className="grid gap-4">
       {backLink}
@@ -59,8 +69,8 @@ export function EditContent({
       />
       <ContentEditor
         ref={editorRef}
-        collection={ready ? collection.data : undefined}
-        content={ready ? content.data : undefined}
+        collection={opened?.collection}
+        content={opened?.content}
         error={collection.error ?? content.error}
         onRetry={() => {
           void collection.refetch();

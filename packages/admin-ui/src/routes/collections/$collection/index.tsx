@@ -20,12 +20,12 @@ function Collection() {
   const { collection: name } = Route.useParams();
   const { data } = useQuery({
     ...collectionQueryOptions(name),
-    // オブジェクト形式はこの URL で編集するので、編集中に取り直さない（失敗すると入力が消える）
-    refetchOnReconnect: ({ state }) => state.data?.kind !== "object",
+    // オブジェクト形式はこの URL で編集するので、編集中に取り直さない。最新のものは中の画面が、編集を始める前に取る
+    enabled: ({ state }) => state.data?.kind !== "object",
   });
   return data?.kind === "object" ? (
     // 別のコレクションに移ったら、開いていたものを引き継がない
-    <ObjectContent key={data.id} name={name} />
+    <ObjectContent key={`${name}/${data.id}`} name={name} />
   ) : (
     <Contents />
   );
@@ -38,10 +38,7 @@ function Contents() {
   const search = Route.useSearch();
   const { page = 1, status } = search;
   const navigate = Route.useNavigate();
-  const collection = useQuery({
-    ...collectionQueryOptions(name),
-    refetchOnReconnect: ({ state }) => state.data?.kind !== "object",
-  });
+  const collection = useQuery(collectionQueryOptions(name));
   const contents = useQuery(contentsQueryOptions(name, { page, status }));
   const lastPage = contents.data && lastPageOf(contents.data);
   // 最後のページの唯一の記事を消したあとなど、件数が減ってなくなったページ
