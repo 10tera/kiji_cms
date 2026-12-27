@@ -516,12 +516,16 @@
     > 対応: [ADR 0029](docs/decisions/0029-content-list-table.md)（2026-12-26 に人間が「使う」と決定）
   > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
   > メモ: 保存の失敗（`version_conflict` など、利用者に操作を求めるもの）をトーストで出すときは、既定の約 4 秒で消えると読み終える前に消えるおそれがある。エラーのトーストは自動で消さずに閉じるボタンを付ける（`duration: Infinity` と `closeButton`）か、`Toaster` の `toastOptions` でエラーの表示時間を長くする
+- [ ] 管理 API: タイムゾーンの設定を読めるようにする（日時の入力欄と、日時の表示の前提。設定を変えるのは Phase 2「タイムゾーン」）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0032-read-settings.md
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0032-read-settings.md（残りは日時だけ）
   - [x] テキスト（最大文字数）
   - [x] テキストエリア（最大文字数）
   - [x] 数値（最小・最大、整数だけにするか）
   - [x] 日付（`PlainDate`。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   - [ ] 日時（UTC で保存し、表示と入力は CMS のタイムゾーン）
+    > BLOCKED: 人間の判断待ち: docs/decisions/0032-read-settings.md
   - [x] セレクト（選択肢から 1 つ）
   - [x] 真偽値（既定値は必須のときだけ。任意は「未設定・オン・オフ」から選び、必須はチェックボックス。[ADR 0027](docs/decisions/0027-optional-boolean-default.md)）
   - [x] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
@@ -687,8 +691,10 @@
 
 - [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。`settings` テーブルに保存する（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。管理画面で変えられるようにする
 - [ ] 管理画面の日時を、設定したタイムゾーンで表示する
+  > メモ: Phase 1 の「タイムゾーンの設定を読めるようにする」のあとに行う
   > メモ: API キーの一覧に、発行日時と失効日時の列を足す（今は状態だけを出している）
 - [ ] 管理画面: コンテンツの一覧に、日時の列と、日時での並べ替えを足す（[ADR 0029](docs/decisions/0029-content-list-table.md) の論点 2）
+  > メモ: Phase 1 の「タイムゾーンの設定を読めるようにする」のあとに行う
 - [ ] 予約公開の日時と「日時」のフィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）。「日付」のフィールドは変換しない（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [x] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
   > 対応: UTC の ISO 8601 で返す（[ADR 0016](docs/decisions/0016-public-api.md)）。サイトの側で表示用に変換する
