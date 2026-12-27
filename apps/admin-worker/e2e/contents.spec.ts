@@ -31,7 +31,8 @@ const collection = {
 
 interface Content {
   id: string;
-  slug: string;
+  /** オブジェクト形式では null */
+  slug: string | null;
   version: number;
   draft: Record<string, unknown> | null;
   published: Record<string, unknown> | null;
@@ -54,15 +55,20 @@ const toJson = (content: Content) => ({
 });
 
 /** 版を確かめて書き換える、本物と同じふるまいの blogs。`server.contents` を変えると、ほかの人が更新したことになる */
-async function serveBlogs(page: Page, fields: object[] = collection.fields) {
+async function serveBlogs(
+  page: Page,
+  fields: object[] = collection.fields,
+  kind = "list",
+) {
   const server = { contents: [] as Content[] };
   await page.route("**/api/collections/blogs", (route) =>
-    route.fulfill({ json: { ...collection, fields } }),
+    route.fulfill({ json: { ...collection, fields, kind } }),
   );
   await page.route("**/api/collections/blogs/contents**", async (route) => {
     const request = route.request();
     if (request.method() === "POST") {
-      const { slug = "random", data } = request.postDataJSON();
+      const { slug = kind === "list" ? "random" : null, data } =
+        request.postDataJSON();
       const created = {
         id: "0194a000-0000-7000-8000-0000000000d1",
         slug,
@@ -1185,3 +1191,204 @@ for (const { open, submit, path, method, done } of [
     await expect(page.getByText(done)).toBeVisible();
   });
 }
+
+/** オブジェクト形式の blogs と、それが並ぶコレクションの一覧 */
+async function serveObject(page: Page) {
+  const server = await serveBlogs(page, collection.fields, "object");
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({
+      json: { collections: [{ ...collection, kind: "object" }] },
+    }),
+  );
+  return server;
+}
+
+test("オブジェクト形式は、一覧を挟まずに作成の画面を開き、作ったあとも同じ URL で編集・公開・削除できる", async ({
+  page,
+}) => {
+  const server = await serveObject(page);
+  await page.goto("/collections");
+  const open = page.getByRole("link", { name: "「ブログ」のコンテンツ" });
+  await open.click();
+  await page.getByLabel("タイトル").fill("サイトの設定");
+  await expect(page.getByLabel("スラッグ")).toHaveCount(0);
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  // 非公開や削除のボタンは、編集の画面にだけある
+  const remove = page.getByRole("button", { name: "削除" });
+  await expect(remove).toBeVisible();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  await page.getByLabel("本文").fill("本文です");
+  await page.getByRole("button", { name: "公開", exact: true }).click();
+  await expect(page.getByText("公開しました")).toBeVisible();
+  expect(server.contents).toMatchObject([
+    { published: { title: "サイトの設定", body: "本文です" } },
+  ]);
+
+  await page.getByRole("link", { name: "コレクションの一覧に戻る" }).click();
+  await open.click();
+  await expect(page.getByLabel("本文")).toHaveValue("本文です");
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  await remove.click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("コンテンツを削除しました")).toBeVisible();
+  await expect(page).toHaveURL(/\/collections$/);
+  expect(server.contents).toEqual([]);
+});
+
+test("オブジェクト形式で、作成の画面や ID の URL を開いても、コレクションの URL で編集の画面を開く", async ({
+  page,
+}) => {
+  const server = await serveObject(page);
+  server.contents = [{ ...saved, slug: null }];
+  const missingId = "0194a000-0000-7000-8000-0000000000d9";
+  for (const path of ["new", saved.id, missingId]) {
+    await page.goto(`/collections/blogs/${path}`);
+    await expect(page.getByLabel("タイトル")).toHaveValue("はじめまして");
+    await expect(page).toHaveURL(/\/collections\/blogs$/);
+  }
+
+  // 消したあとの URL を開いても、作成の画面になる
+  server.contents = [];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await expect(page.getByLabel("タイトル")).toHaveValue("");
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+});
+
+test("オブジェクト形式でも、作成を送っている間に戻ろうとして残ったら、作り終えてから編集の画面になる", async ({
+  page,
+}) => {
+  await serveObject(page);
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "「ブログ」のコンテンツ" }).click();
+  await page.getByLabel("タイトル").fill("題名");
+  const creating = await holdRequests(
+    page,
+    "**/api/collections/blogs/contents",
+    "POST",
+  );
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await page.goBack();
+  const dialog = page.getByRole("alertdialog", {
+    name: "まだ保存が終わっていません",
+  });
+  await expect(dialog).toBeVisible();
+  creating.finish();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "この画面で待つ" }).click();
+  await expect(page.getByRole("button", { name: "削除" })).toBeVisible();
+  await expect(page).toHaveURL(/\/collections\/blogs$/);
+  await expect(page.getByLabel("タイトル")).toHaveValue("題名");
+  await expect(page.getByLabel("タイトル")).toBeEnabled();
+});
+
+test("オブジェクト形式で、コンテンツがあるかを確かめられなければ、理由を出してやり直せる", async ({
+  page,
+}) => {
+  const server = await serveObject(page);
+  server.contents = [{ ...saved }];
+  const listing = "**/api/collections/blogs/contents?**";
+  await page.route(listing, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: "forbidden", message: "x" } },
+    }),
+  );
+  await page.goto("/collections/blogs");
+  await expect(page.getByRole("alert")).toContainText(
+    "この操作をする権限がありません。",
+  );
+  await page.unroute(listing);
+  await page.getByRole("button", { name: "もう一度読み込む" }).click();
+  await expect(page.getByLabel("タイトル")).toHaveValue("はじめまして");
+});
+
+test("オブジェクト形式の編集中に通信が切れて戻っても、取り直さずに入力を残す", async ({
+  page,
+}) => {
+  const server = await serveObject(page);
+  server.contents = [{ ...saved, slug: null }];
+  await page.goto("/collections/blogs");
+  await page.getByLabel("本文").fill("書きかけ");
+  // 取り直しに失敗すると、フォームが消える
+  const requested: string[] = [];
+  await page.route("**/api/**", (route) => {
+    requested.push(route.request().url());
+    return route.fulfill({
+      status: 403,
+      json: { error: { code: "forbidden", message: "x" } },
+    });
+  });
+  await page.context().setOffline(true);
+  await expect.poll(() => page.evaluate("navigator.onLine")).toBe(false);
+  await page.context().setOffline(false);
+  await expect.poll(() => page.evaluate("navigator.onLine")).toBe(true);
+  // 取り直すなら、戻った時点で始まる。画面の処理が一巡するのを待つ
+  await page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))");
+  expect(requested).toEqual([]);
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+});
+
+test("オブジェクト形式から、履歴で別のオブジェクト形式に移ったら、そちらのコンテンツを開く", async ({
+  page,
+}) => {
+  const server = await serveObject(page);
+  server.contents = [{ ...saved, slug: null }];
+  const other = {
+    ...collection,
+    id: "0194a000-0000-7000-8000-0000000000c2",
+    name: "company",
+    label: "会社",
+    kind: "object",
+  };
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({
+      json: { collections: [{ ...collection, kind: "object" }, other] },
+    }),
+  );
+  await page.route("**/api/collections/company", (route) =>
+    route.fulfill({ json: other }),
+  );
+  await page.route("**/api/collections/company/contents?**", (route) =>
+    route.fulfill({
+      json: { contents: [], totalCount: 0, page: 1, limit: 20 },
+    }),
+  );
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "「ブログ」のコンテンツ" }).click();
+  await expect(page.getByLabel("タイトル")).toHaveValue("はじめまして");
+  await page.getByRole("link", { name: "コレクションの一覧に戻る" }).click();
+  await page.getByRole("link", { name: "「会社」のコンテンツ" }).click();
+  await expect(page.getByLabel("タイトル")).toHaveValue("");
+  await page.evaluate("history.go(-2)");
+  await expect(page).toHaveURL(/\/blogs$/);
+  await expect(page.getByLabel("タイトル")).toHaveValue("はじめまして");
+});
+
+test("オブジェクト形式の削除を送っている間に離れたあとで失敗したら、コレクションを開いて確かめるよう伝える", async ({
+  page,
+}) => {
+  const server = await serveObject(page);
+  server.contents = [{ ...saved, slug: null }];
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "「ブログ」のコンテンツ" }).click();
+  // コレクションの一覧にも「削除」があるので、移るのを待つ
+  await expect(page.getByLabel("タイトル")).toHaveValue("はじめまして");
+  await page.route("**/contents/*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 403,
+          json: { error: { code: "forbidden", message: "x" } },
+        })
+      : route.fallback(),
+  );
+  const deleting = await holdRequests(page, "**/contents/*", "DELETE");
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/collections$/);
+  deleting.finish();
+  await expect(
+    page.getByText("コレクションを開いて確かめてください。"),
+  ).toBeVisible();
+});

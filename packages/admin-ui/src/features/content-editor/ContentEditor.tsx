@@ -237,7 +237,9 @@ function ContentForm({
           action,
         });
       } catch (error) {
-        setSubmitError(saveErrorMessage(error, base === undefined));
+        setSubmitError(
+          saveErrorMessage(error, base === undefined, collection.kind),
+        );
         setMissingMediaIds((previous) => missingMediaIdsOf(error) ?? previous);
         return;
       }
@@ -519,7 +521,11 @@ function ContentForm({
                   })
                 }
                 describeError={actionErrorMessage}
-                failedAfterLeaving={text.delete.failedAfterLeaving}
+                failedAfterLeaving={
+                  collection.kind === "object"
+                    ? text.object.deleteFailedAfterLeaving
+                    : text.delete.failedAfterLeaving
+                }
                 fallbackFocusRef={headingRef}
               />
             </div>
@@ -571,19 +577,28 @@ function actionErrorMessage(error: unknown): string {
   }
 }
 
-function saveErrorMessage(error: unknown, creating: boolean): string {
+function saveErrorMessage(
+  error: unknown,
+  creating: boolean,
+  kind: CollectionDetail["kind"],
+): string {
   const text = messagesFor(messages);
   if (isUnauthenticated(error)) {
     return text.loginExpired;
   }
   if (creating && error instanceof NetworkError) {
-    return text.createUnconfirmed;
+    return kind === "object"
+      ? text.object.createUnconfirmed
+      : text.createUnconfirmed;
   }
   switch (error instanceof ApiError ? error.code : undefined) {
     case "version_conflict":
       return text.versionConflict;
     case "not_found":
       return text.notFound;
+    // 2 件目を作れないオブジェクト形式でだけ起きる
+    case "content_exists":
+      return text.object.exists;
     // 公開の前に同じ規則で確かめているので、ここで合わないのは、開いたあとで定義が変わったとき
     case "validation_failed":
       return text.definitionChanged;

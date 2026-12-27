@@ -7,21 +7,41 @@ import { useMessages } from "@/shared/lib/i18n";
 import { lastPageOf } from "@/shared/lib/last-page";
 import { buttonVariants } from "@/shared/ui/button";
 import { messages } from "../../-messages";
+import { ObjectContent } from "./-ObjectContent";
 import { contentListSearchSchema, requireCollectionName } from "./-params";
 
 export const Route = createFileRoute("/collections/$collection/")({
   validateSearch: contentListSearchSchema,
   beforeLoad: ({ params }) => requireCollectionName(params.collection),
-  component: Contents,
+  component: Collection,
 });
 
+function Collection() {
+  const { collection: name } = Route.useParams();
+  const { data } = useQuery({
+    ...collectionQueryOptions(name),
+    // オブジェクト形式はこの URL で編集するので、編集中に取り直さない（失敗すると入力が消える）
+    refetchOnReconnect: ({ state }) => state.data?.kind !== "object",
+  });
+  return data?.kind === "object" ? (
+    // 別のコレクションに移ったら、開いていたものを引き継がない
+    <ObjectContent key={data.id} name={name} />
+  ) : (
+    <Contents />
+  );
+}
+
+/** リスト形式の一覧。形式が分かるまでの読み込み中と、取得の失敗もここで出す */
 function Contents() {
   const text = useMessages(messages);
   const { collection: name } = Route.useParams();
   const search = Route.useSearch();
   const { page = 1, status } = search;
   const navigate = Route.useNavigate();
-  const collection = useQuery(collectionQueryOptions(name));
+  const collection = useQuery({
+    ...collectionQueryOptions(name),
+    refetchOnReconnect: ({ state }) => state.data?.kind !== "object",
+  });
   const contents = useQuery(contentsQueryOptions(name, { page, status }));
   const lastPage = contents.data && lastPageOf(contents.data);
   // 最後のページの唯一の記事を消したあとなど、件数が減ってなくなったページ
