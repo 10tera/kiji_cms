@@ -203,6 +203,22 @@ export function createContentRepository(database: Database): ContentRepository {
       }
     },
 
+    async updateSlug(id, slug) {
+      try {
+        const updated = await db
+          .update(contents)
+          .set({ slug })
+          .where(eq(contents.id, id))
+          .returning({ id: contents.id });
+        return updated.length > 0 ? ok(undefined) : err({ code: "not_found" });
+      } catch (error) {
+        if (isUniqueViolation(error, SLUG_COLUMNS)) {
+          return err({ code: "slug_taken" });
+        }
+        throw error;
+      }
+    },
+
     async delete(id) {
       // 中身と使用箇所は外部キーの ON DELETE CASCADE で一緒に消える（ADR 0014）。1 つの文なので batch は要らない
       await db.delete(contents).where(eq(contents.id, id));

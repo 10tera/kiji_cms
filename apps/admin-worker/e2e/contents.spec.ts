@@ -117,7 +117,9 @@ async function serveBlogs(
       await route.fulfill({ status: 204 });
       return;
     }
-    if (action) {
+    if (action === "slug") {
+      content.slug = request.postDataJSON().slug;
+    } else if (action) {
       const { version, data = content.draft } = request.postDataJSON();
       if (version !== content.version) {
         await route.fulfill({
@@ -1280,6 +1282,31 @@ test("非公開を送っている間に離れたあとで失敗したら、移�
   ).toBeVisible();
 });
 
+test("スラッグの変更を送っている間に戻ろうとしたら、送ったものは取り消されないと伝え、残れば変え終わる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto("/collections/blogs");
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await page.getByLabel("本文").fill("書きかけ");
+  const changing = await holdRequests(page, "**/contents/*/slug", "PATCH");
+  await page.getByRole("button", { name: "スラッグを変更" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("スラッグ").fill("renamed");
+  await dialog.getByRole("button", { name: "変更する" }).click();
+  await page.goBack();
+  const leaving = page.getByRole("alertdialog");
+  await expect(leaving).toContainText(
+    "送った操作は、移動しても取り消されません。",
+  );
+  await leaving.getByRole("button", { name: "この画面で待つ" }).click();
+  changing.finish();
+  await expect(page.getByText("スラッグを変更しました")).toBeVisible();
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+  expect(server.contents[0]?.slug).toBe("renamed");
+});
+
 test("状態で絞り込むと 1 ページ目から見せ、URL に残し、フィールドの列の選択は開き直しても残る", async ({
   page,
 }) => {
@@ -1441,6 +1468,44 @@ test("なくなったページの取り直しに失敗したら、前の件数�
   await page.unroute(listing);
   await page.getByRole("button", { name: "もう一度読み込む" }).click();
   await expect(page.getByText("3 / 3 ページ（全 41 件）")).toBeVisible();
+});
+
+test("スラッグを変えると、保存していない入力を残したまますぐに反映し、一覧にも出る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved, draft: null, published: saved.draft }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await page.getByLabel("本文").fill("書きかけ");
+  await page.getByRole("button", { name: "スラッグを変更" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("スラッグ").fill("renamed");
+  await expect(
+    dialog.getByText("/v1/blogs/hello から /v1/blogs/renamed に変わります。"),
+  ).toBeVisible();
+  // ログインが切れていても、読み込み直さずに入力を残し、もう一度実行できる
+  const path = "**/contents/*/slug";
+  await page.route(path, (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: "unauthenticated", message: "x" } },
+    }),
+  );
+  await dialog.getByRole("button", { name: "変更する" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "ログインが切れたため、実行しませんでした。",
+  );
+  await expect(dialog.getByLabel("スラッグ")).toHaveValue("renamed");
+  await page.unroute(path);
+  await dialog.getByRole("button", { name: "変更する" }).click();
+  await expect(page.getByText("スラッグを変更しました")).toBeVisible();
+  expect(server.contents[0]).toMatchObject({ slug: "renamed", draft: null });
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText("公開中（下書きあり）")).toBeVisible();
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await expect(page.getByRole("cell", { name: "renamed" })).toBeVisible();
 });
 
 for (const { open, submit, path, method, done } of [

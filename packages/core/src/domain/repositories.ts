@@ -120,6 +120,15 @@ export interface ContentRepository {
       ServiceError<"version_conflict" | "not_found" | "media_not_found">
     >
   >;
+  /**
+   * スラッグを変える。中身・版・更新日時は変えない。
+   * - 同じコレクションのほかのコンテンツが使っていれば `slug_taken`
+   * - 消されていれば `not_found`
+   */
+  updateSlug(
+    id: string,
+    slug: string,
+  ): Promise<Result<void, ServiceError<"slug_taken" | "not_found">>>;
   /** すべてのロケールの中身ごと消す（ADR 0011）。使っていたメディアは「使われていない」扱いになる。なければ何もしない */
   delete(id: string): Promise<void>;
 }

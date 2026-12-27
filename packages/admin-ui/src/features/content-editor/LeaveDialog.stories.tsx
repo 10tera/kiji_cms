@@ -52,9 +52,7 @@ export const Acting: Story = {
   play: async ({ args }) => {
     await expect(
       await screen.findByRole("alertdialog"),
-    ).toHaveAccessibleDescription(
-      /送った非公開や削除は、移動しても取り消されません。/,
-    );
+    ).toHaveAccessibleDescription(/送った操作は、移動しても取り消されません。/);
     await userEvent.click(await findButton("この画面で待つ"));
     await expect(args.onStay).toHaveBeenCalledOnce();
   },

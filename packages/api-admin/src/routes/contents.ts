@@ -6,9 +6,11 @@ import {
   formatInstant,
   newContentSchema,
   publishInputSchema,
+  slugInputSchema,
   unpublishInputSchema,
 } from "@kiji/core";
 import {
+  changeContentSlug,
   createContent,
   deleteContent,
   getContent,
@@ -29,6 +31,14 @@ const notFoundError: ErrorMapping<"not_found"> = {
     status: 404,
     message: "The collection or the content was not found.",
   },
+};
+
+const invalidRequestError: ErrorMapping<"invalid_request"> = {
+  invalid_request: { status: 400, message: "The request body is invalid." },
+};
+
+const slugTakenError: ErrorMapping<"slug_taken"> = {
+  slug_taken: { status: 409, message: "The slug is already taken." },
 };
 
 const contentTooLargeError: ErrorMapping<"content_too_large"> = {
@@ -60,7 +70,7 @@ const versionConflictError: ErrorMapping<"version_conflict"> = {
 };
 
 /**
- * `/api/collections/:collection/contents`: コンテンツの一覧・作成・取得・保存・公開・非公開・削除（ADR 0015）。
+ * `/api/collections/:collection/contents`: コンテンツの一覧・作成・取得・保存・スラッグの変更・公開・非公開・削除（ADR 0015）。
  * `:collection` は URL に使う名前、`:id` は内部の ID。オブジェクト形式も同じエンドポイントを使う
  */
 export const contentRoutes = new Hono<AdminEnv>()
@@ -103,13 +113,10 @@ export const contentRoutes = new Hono<AdminEnv>()
       return serviceErrorResponse(c, result.error, {
         ...forbiddenError,
         ...notFoundError,
-        invalid_request: {
-          status: 400,
-          message: "The request body is invalid.",
-        },
+        ...invalidRequestError,
         ...contentTooLargeError,
         ...validationFailedError,
-        slug_taken: { status: 409, message: "The slug is already taken." },
+        ...slugTakenError,
         content_exists: {
           status: 409,
           message: "The object collection already has its content.",
@@ -153,6 +160,28 @@ export const contentRoutes = new Hono<AdminEnv>()
           ...contentTooLargeError,
           ...validationFailedError,
           ...mediaNotFoundError,
+        });
+      }
+      return c.json(toContentJson(result.value), 200);
+    },
+  )
+  .patch(
+    "/:collection/contents/:id/slug",
+    validateJson(slugInputSchema),
+    async (c) => {
+      const result = await changeContentSlug(
+        c.get("adapters"),
+        c.get("editor"),
+        c.req.param("collection"),
+        c.req.param("id"),
+        c.req.valid("json"),
+      );
+      if (!result.ok) {
+        return serviceErrorResponse(c, result.error, {
+          ...forbiddenError,
+          ...notFoundError,
+          ...invalidRequestError,
+          ...slugTakenError,
         });
       }
       return c.json(toContentJson(result.value), 200);

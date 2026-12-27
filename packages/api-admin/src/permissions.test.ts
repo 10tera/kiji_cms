@@ -57,6 +57,11 @@ const guardedRoutes: {
     body: { version: 1, data: {} },
   },
   {
+    route: "PATCH /api/collections/:collection/contents/:id/slug",
+    path: "/api/collections/missing/contents/missing/slug",
+    body: { slug: "renamed" },
+  },
+  {
     route: "POST /api/collections/:collection/contents/:id/publish",
     path: "/api/collections/missing/contents/missing/publish",
     body: { version: 1 },

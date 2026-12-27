@@ -8,6 +8,7 @@ import { type ContentDetail, contentQueryOptions } from "@/data/contents";
 import {
   ContentEditor,
   type ContentEditorHandle,
+  useChangeSlug,
   useDeleteContent,
   useSaveContent,
   useUnpublishContent,
@@ -43,6 +44,7 @@ export function EditContent({
   const content = useQuery({ ...contentQueryOptions(name, id), enabled });
   const saveContent = useSaveContent();
   const unpublishContent = useUnpublishContent();
+  const changeSlug = useChangeSlug();
   const deleteContent = useDeleteContent();
   const editorRef = useRef<ContentEditorHandle>(null);
   const pickerRef = useRef<ImagePickerHandle>(null);
@@ -82,6 +84,7 @@ export function EditContent({
         )}
         actions={{
           onUnpublish: unpublishContent.mutateAsync,
+          onChangeSlug: changeSlug.mutateAsync,
           onDelete: deleteContent.mutateAsync,
           onDeleted: () => guardRef.current?.moveWhenSettled(onDeleted),
         }}
