@@ -100,16 +100,11 @@ export function ContentTable({
         },
       },
     ),
-    // オブジェクト形式にはスラッグがない
-    ...(collection.kind === "list"
-      ? [
-          helper.accessor(({ slug }) => slug ?? "", {
-            id: "slug",
-            header: text.columns.slug,
-            meta: { cellClassName: cn(ONE_LINE, "font-mono") },
-          }),
-        ]
-      : []),
+    helper.accessor(({ slug }) => slug ?? "", {
+      id: "slug",
+      header: text.columns.slug,
+      meta: { cellClassName: cn(ONE_LINE, "font-mono") },
+    }),
     helper.accessor(({ status }) => text.statuses[status], {
       id: "status",
       header: text.columns.status,
