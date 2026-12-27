@@ -132,7 +132,7 @@ apps/
 - **メディアはメディア一覧で管理する**。フィールドから一覧の画像を選べ、使われているメディア（下書きでの使用を含む）は削除できない（`media_usages` の外部キーで DB が禁止する。[ADR 0014](decisions/0014-db-design.md)）。「使用中」と数えるのは、コレクションに今あるフィールドで使っている画像だけ（[ADR 0026](decisions/0026-media-usage-fields.md)）。画像は public-worker の `GET /v1/media/:key` で R2 から返す（API キーは求めず、R2 のキーを推測できないランダムな名前にする。[ADR 0010](decisions/0010-overview.md)）。MVP でアップロードできるのは画像だけ。alt はメディアではなく画像のフィールドに保存し、公開 API はコンテンツと一緒に返す（[ADR 0011](decisions/0011-domain-model.md)）
 - **ID は UUID v7**（作った順に並ぶ。[ADR 0014](decisions/0014-db-design.md)）
 - **コンテンツは公開中の中身と下書きの中身を別に持つ**。中身はロケールごとに `content_locales` の `draft_data` と `published_data` の 2 つの JSON の列で持ち（[ADR 0018](decisions/0018-i18n-and-timezone.md)）、状態は列の有無で決める（[ADR 0014](decisions/0014-db-design.md)）。公開中のものを編集して保存すると下書きに入り、公開したときに初めて公開 API に出る。必須のチェックは公開するときに行う（[ADR 0011](decisions/0011-domain-model.md)）
-- **公開 API が返す内容は、いつでも今のスキーマに沿わせる**。公開中の記事と食い違うスキーマの変更は、保存するときに拒否する（必須のフィールドを足すときは既定値を決める）。フィールドの ID と種類、コレクションの形式は作ったあと変えられない。コレクションの URL に使う名前は変えられる（[ADR 0011](decisions/0011-domain-model.md)）
+- **公開 API が返す内容は、いつでも今のスキーマに沿わせる**。公開中の記事と食い違うスキーマの変更は、保存するときに拒否する（必須のフィールドを足すとき、値のない公開中の記事があれば既定値を決める。既定値は定義に持ち、公開 API が読むときに補う。[ADR 0033](decisions/0033-required-field-default.md)）。フィールドの ID と種類、コレクションの形式は作ったあと変えられない。コレクションの URL に使う名前は変えられる（[ADR 0011](decisions/0011-domain-model.md)）
 - **コンテンツ本体は `contents` テーブルの JSON カラムに保存する**。スキーマ変更時に DB マイグレーションが不要になる
   - フィルタ・ソートに使うフィールドだけ、生成カラム + インデックスで高速化する
   - フィールド値を 1 行ずつ持つ EAV 形式（`content_values`）は採用しない。D1 ではフィルタ・ソートのたびに JOIN が増え、公開 API が重くなるため
@@ -155,6 +155,7 @@ apps/
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
 - Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
+- 管理画面は CMS の設定（タイムゾーン）を `GET /api/settings` で読む。権限は `settings:read`（[ADR 0032](decisions/0032-read-settings.md)）
 - 管理画面の画像は、公開 API ではなく管理 API（`GET /api/media/:id/file`）から読む。ブラウザにはキャッシュさせない（[ADR 0028](decisions/0028-admin-media-url.md)）
 - 役割は決まった 3 つ（管理者・編集者・閲覧者）にし、使い分けは Phase 3 で始める。MVP から `editors.role`（全員が管理者）と、サービスが必ず呼ぶ判定の関数 `can()` を持っておく（[ADR 0020](decisions/0020-permissions.md)）
 
@@ -173,7 +174,7 @@ apps/
 - リッチテキストは Tiptap の JSON で保存し、決まった要素だけでできているかを保存のときに検証する。公開 API は、その JSON から決まった要素だけで HTML を組み立てて返す（`?richText=json` で JSON も返せる）。生の HTML は受け付けない（[ADR 0021](decisions/0021-rich-text.md)）
 - アップロードはサイズとファイル種別を Worker で検証する。SVG はスクリプトを埋め込めるので拒否または無害化する
 - 管理 API の CORS は自オリジンのみ許可する
-- 管理 API は REST と JSON。エラーは `{ error: { code, message, details } }` の形で返し、管理画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直して Access のログインに戻す（[ADR 0015](decisions/0015-admin-api.md)）。ただし、記事の作成・保存・公開・非公開・削除と、編集画面で画像を選ぶとき（一覧の取得とアップロード）は読み込み直さず、入力を残して、ログインし直すよう案内する（[ADR 0030](decisions/0030-unauthenticated-on-save.md)）
+- 管理 API は REST と JSON。エラーは `{ error: { code, message, details } }` の形で返し、管理画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直して Access のログインに戻す（[ADR 0015](decisions/0015-admin-api.md)）。ただし、記事の作成・保存・公開・非公開・削除・スラッグの変更と、編集画面で画像を選ぶとき（一覧の取得とアップロード）は読み込み直さず、入力を残して、ログインし直すよう案内する（[ADR 0030](decisions/0030-unauthenticated-on-save.md)）
 - 画像のアップロードは、1 枚につき 1 回、管理 API を通して送る（Worker が検証して R2 のバインディングで保存する）。署名付き URL は MVP では使わない（[ADR 0015](decisions/0015-admin-api.md)）
 - シークレットは Worker の環境変数に置き、管理画面の JS には含めない
 
