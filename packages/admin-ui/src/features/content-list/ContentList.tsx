@@ -1,6 +1,6 @@
 import { type ContentStatus, contentStatuses } from "@kiji/core";
 import type { CollectionDetail } from "@/data/collections";
-import type { ContentPage } from "@/data/contents";
+import { type ContentPage, lastPageOf } from "@/data/contents";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
@@ -144,11 +144,12 @@ function StatusFilter({
 }
 
 function Pages({
-  page: { page, limit, totalCount },
+  page: contents,
   onPageChange,
 }: Pick<ContentListProps, "onPageChange"> & { page: ContentPage }) {
   const text = useMessages(messages);
-  const pageCount = Math.max(1, Math.ceil(totalCount / limit));
+  const { page, totalCount } = contents;
+  const pageCount = lastPageOf(contents);
   if (pageCount === 1 && page === 1) {
     return null;
   }
@@ -164,7 +165,7 @@ function Pages({
         variant="outline"
         disabled={page <= 1}
         focusableWhenDisabled
-        // 件数が減って今のページがなくなっていたら、最後のページに戻す
+        // なくなったページは、ふつうはルートが移す。渡されたときも、最後のページに戻す
         onClick={() => onPageChange(Math.min(page - 1, pageCount))}
       >
         {text.pages.previous}

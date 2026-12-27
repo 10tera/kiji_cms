@@ -13,6 +13,14 @@ type ContentsApi =
 /** 一覧の 1 ページ */
 export type ContentPage = InferResponseType<ContentsApi["$get"], 200>;
 
+/** 最後のページの番号。1 件もなければ 1 */
+export function lastPageOf({
+  totalCount,
+  limit,
+}: Pick<ContentPage, "totalCount" | "limit">): number {
+  return Math.max(1, Math.ceil(totalCount / limit));
+}
+
 /** コンテンツ 1 件。下書きと公開中の中身、版を含む */
 export type ContentDetail = InferResponseType<ContentsApi[":id"]["$get"], 200>;
 

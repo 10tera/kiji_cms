@@ -803,6 +803,75 @@ test("絞り込んだ一覧の 2 ページ目から開いた編集と作成の�
   await expectSamePosition("2 / 2 ページ（全 22 件）");
 });
 
+test("最後のページの唯一の記事を消すと、絞り込んだまま、記事のある最後のページに移る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = Array.from({ length: 41 }, (_, index) => ({
+    ...saved,
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+    slug: `s${index}`,
+    draft: { title: `下書き${index}` },
+  }));
+  await page.goto("/collections/blogs?status=draft&page=3");
+  await page.getByRole("link", { name: "下書き40" }).click();
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("2 / 2 ページ（全 40 件）")).toBeVisible();
+  await expect(page.getByRole("link", { name: "下書き39" })).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.searchParams.get("status")).toBe("draft");
+  expect(url.searchParams.get("page")).toBe("2");
+
+  // 履歴に残っている、なくなったページに戻っても同じ
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  await expect(page.getByText("2 / 2 ページ（全 40 件）")).toBeVisible();
+});
+
+test("なくなったページの取り直しに失敗したら、前の件数で移らずに理由を出し、やり直せる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  const all = Array.from({ length: 41 }, (_, index) => ({
+    ...saved,
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+    slug: `s${index}`,
+    draft: { title: `下書き${index}` },
+  }));
+  server.contents = all;
+  // 履歴を 3 → 2 → 3 ページ目にする
+  await page.goto("/collections/blogs?page=3");
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(page.getByText("2 / 3 ページ（全 41 件）")).toBeVisible();
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(page.getByText("3 / 3 ページ（全 41 件）")).toBeVisible();
+
+  // ほかの人が 1 件消したあとで、最初の 3 ページ目に戻ると、2 ページ目に移る
+  await page.goBack();
+  await expect(page.getByText("2 / 3 ページ（全 41 件）")).toBeVisible();
+  server.contents = all.slice(0, 40);
+  await page.goBack();
+  await expect(page.getByText("2 / 2 ページ（全 40 件）")).toBeVisible();
+
+  // また 41 件に増えたのに、取り直しに失敗した
+  server.contents = all;
+  const listing = "**/api/collections/blogs/contents?page=3";
+  await page.route(listing, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: "forbidden", message: "x" } },
+    }),
+  );
+  await page.goForward();
+  await page.goForward();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page).toHaveURL(/page=3$/);
+  await page.unroute(listing);
+  await page.getByRole("button", { name: "もう一度読み込む" }).click();
+  await expect(page.getByText("3 / 3 ページ（全 41 件）")).toBeVisible();
+});
+
 for (const { open, submit, path, method, done } of [
   {
     open: "非公開にする",

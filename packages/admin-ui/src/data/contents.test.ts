@@ -5,6 +5,7 @@ import {
   contentListKey,
   contentQueryOptions,
   contentsQueryOptions,
+  lastPageOf,
 } from "./contents";
 
 const respondWith = (body: object) =>
@@ -30,6 +31,17 @@ describe("contentsQueryOptions", () => {
     expect(queryClient.getQueryState(options.queryKey)?.isInvalidated).toBe(
       true,
     );
+  });
+});
+
+describe("lastPageOf", () => {
+  it.each([
+    [0, 1],
+    [20, 1],
+    [21, 2],
+    [40, 2],
+  ])("20 件ずつで全 %i 件なら、最後は %i ページ目", (totalCount, last) => {
+    expect(lastPageOf({ totalCount, limit: 20 })).toBe(last);
   });
 });
 

@@ -185,7 +185,7 @@ export const Paged: Story = {
   },
 };
 
-// 件数が減って今のページがなくなっていても、最後のページに戻れる
+// なくなったページは、ふつうはルートが最後のページに移す。渡されたときも、最後のページに戻れる
 export const PageGone: Story = {
   args: { page: { contents: [], totalCount: 21, page: 5, limit: 20 } },
   play: async ({ canvasElement, args }) => {
