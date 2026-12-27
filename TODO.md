@@ -571,6 +571,9 @@
   > - 選んだ画像が保存の前に消されていたら、保存を止めて、その欄に選び直すように出す
   >
   > 対応: 欄は `features/content-editor/ImageField.tsx`、選ぶダイアログは `features/media-library/MediaPickerDialog.tsx`。機能同士は import できないので、ルートの `-ImagePicker.tsx` がつなぐ。依存は足していない。メディアの一覧（`/media` の画面も）は、前に取れた一覧が残っていても、取り直しに失敗したら案内を出すようにした
+- [ ] 管理画面: 記事の編集画面を離れるときの確認（`-LeaveGuard.tsx`）の、履歴の扱いの穴を直す。どちらもコードを読んで見つけたもので、先に E2E で再現を確かめる
+  > - 「戻る」で確認が出ている間に「進む」を押してから残ると、ページが読み込み直されるか、次の「戻る」で URL だけが変わるおそれがある
+  > - 「移動する」を選んで移動先を読み込んでいる間に、作成や削除が済むと、編集の画面や一覧に引き戻されるおそれがある
 - [ ] 管理画面: コンテンツの一覧に、画像のフィールドの列を足す（[ADR 0029](docs/decisions/0029-content-list-table.md) の論点 2）
 - [x] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）
 

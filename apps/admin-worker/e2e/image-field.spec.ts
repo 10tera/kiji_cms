@@ -292,6 +292,19 @@ test("画像を送っている間にほかの画面へ移るときは確認し�
   await expect.poll(() => editor.server.media.length).toBe(2);
 });
 
+test("画像を送っている間でも、確認して移動でき、移ったあとも送り終える", async ({
+  page,
+}) => {
+  const editor = await openEditor(page);
+  await startUploading(page, editor);
+  await collectionsLink(page).click();
+  await uploadingDialog(page).getByRole("button", { name: "移動する" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  editor.server.released = true;
+  await expect.poll(() => editor.server.media.length).toBe(2);
+});
+
 test("画像を送っている間でも、作成と削除が済んだあとの移動は止めない", async ({
   page,
 }) => {
