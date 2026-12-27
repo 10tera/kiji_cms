@@ -270,6 +270,8 @@
 
 - [ ] 予想できない障害（DB の障害、マイグレーションの漏れなど）の 500 の本文を、ADR 0015 のエラーの形（`{ error: { code, message, details } }`）にする（管理 API・公開 API の `app.onError`。今は Hono の既定のプレーンテキスト）。ADR 0015・0016 の表に 500 の `code` がないので、`code` の名前と、ログに残すものを決める（API の形なので、決まっていなければ ADR で提案する）
   > メモ: 編集者の登録（ADR 0025）で、管理 API のすべてのリクエストが認証のあとで D1 を引くようになり、500 になる経路がすべてのルートに広がったので足した（レビューの指摘）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0031-internal-error.md
+
 ### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
 
 - [x] `@libsql/client` を catalog に足し、メモリ上の libSQL で `db` のリポジトリを動かせるようにする（テスト用）
