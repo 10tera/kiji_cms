@@ -71,7 +71,7 @@ wrangler の D1・R2 のコマンド（`wrangler d1 execute --local` など）�
 
 ### 記事を公開して、公開 API で読む
 
-コレクション（記事の入れ物）・フィールド・記事は、管理画面（http://localhost:5173/collections）で作れます。API キーの画面はまだないので、管理 API を直接呼びます。上の 2 つのサーバーを動かしたまま、別のターミナルで順に実行してください。
+コレクション（記事の入れ物）・フィールド・記事と API キーは、管理画面（http://localhost:5173）で作れます。ここでは、同じことを管理 API で行う手順を書きます。上の 2 つのサーバーを動かしたまま、別のターミナルで順に実行してください。
 
 **1. コレクションを作る**（管理画面で作っても同じです。そのときは、下の `blogs` と `title` を作った名前に読み替えてください）
 
@@ -81,7 +81,7 @@ curl -X POST http://localhost:5173/api/collections \
   -d '{"name":"blogs","label":"ブログ","kind":"list","fields":[{"id":"title","label":"タイトル","type":"text","required":true}]}'
 ```
 
-**2. API キーを発行する**
+**2. API キーを発行する**（管理画面のヘッダーの「API キー」から発行しても同じです）
 
 ```bash
 curl -X POST http://localhost:5173/api/api-keys \
@@ -141,7 +141,7 @@ curl -H "Authorization: Bearer $API_KEY" http://localhost:8787/v1/blogs/hello
 | 管理 API が 401 | `apps/admin-worker/.dev.vars` があるか（作ったら `pnpm dev:admin` を起動し直す） |
 | 500 | `pnpm db:migrate:local` を実行したか |
 
-**5. 後片付け**: キーは失効させられます。失効すると、すぐに公開 API で使えなくなります。
+**5. 後片付け**: キーは、管理画面の「API キー」か、次のコマンドで失効させられます。失効すると、すぐに公開 API で使えなくなります。
 
 ```bash
 curl -X DELETE http://localhost:5173/api/api-keys/<キーの id>

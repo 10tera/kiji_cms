@@ -34,6 +34,12 @@ function RootLayout() {
           >
             {text.nav.media}
           </Link>
+          <Link
+            to="/settings/api-keys"
+            className="rounded-sm text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:underline"
+          >
+            {text.nav.apiKeys}
+          </Link>
         </nav>
       </header>
       <main className="px-6 py-4">
