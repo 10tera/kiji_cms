@@ -80,6 +80,8 @@ export function useUploadMedia({
       ),
     );
     // 1 枚ごとに取り直すと、一覧が何度も動くので、まとめて 1 回にする
+    // 最初の読み込みの途中では、取り直しを頼んでもその読み込みが使い回され、送る前の一覧が残るので、先に止める
+    await queryClient.cancelQueries({ queryKey: mediaListKey });
     await queryClient.invalidateQueries({ queryKey: mediaListKey });
   };
 
