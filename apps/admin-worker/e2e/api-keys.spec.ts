@@ -99,7 +99,11 @@ test("発行した値を見せている間に「戻る」と、離れる前に�
   await page.evaluate("history.back()");
   await expect(page).toHaveURL(/\/collections$/);
   await expect(page.getByText(KEY)).toBeHidden();
-  // 分かった上で離れたので、値を失ったことは伝えない
+  await expect(
+    page.getByRole("heading", { level: 1, name: "コレクション" }),
+  ).toBeVisible();
+  // 分かった上で離れたので、値を失ったことは伝えない。通知は画面が消えたあとに出るので、少し待って確かめる
+  await page.waitForTimeout(300);
   await expect(page.getByText(/画面を離れたため/)).toBeHidden();
 });
 
