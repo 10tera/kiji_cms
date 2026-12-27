@@ -42,11 +42,12 @@ async function serveMedia(page: Page) {
       await route.fulfill({ status: 201, json: toJson(created) });
       return;
     }
+    const number = Number(new URL(request.url()).searchParams.get("page"));
     await route.fulfill({
       json: {
-        media: server.media.map(toJson),
+        media: server.media.slice((number - 1) * 20, number * 20).map(toJson),
         totalCount: server.media.length,
-        page: 1,
+        page: number,
         limit: 20,
       },
     });
@@ -291,6 +292,75 @@ test("別の画面に移ったあとで削除に失敗したら、移った先�
   await expect(
     page.getByText("「海.jpg」を削除できなかった可能性があります。"),
   ).toBeVisible();
+});
+
+const manyMedia = (count: number) =>
+  Array.from({ length: count }, (_, index): Media => ({
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+    filename: `写真${index}.jpg`,
+    contentType: "image/jpeg",
+    width: 100,
+    height: 200,
+    file: Buffer.alloc(0),
+  }));
+
+test("最後のページの唯一の画像を消したあと、「戻る」でそのページを開くと、画像のある最後のページに移る", async ({
+  page,
+}) => {
+  const server = await serveMedia(page);
+  server.media = manyMedia(41);
+  await page.goto("/media?page=3");
+  await page.getByRole("link", { name: "写真40.jpg" }).click();
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page).toHaveURL(/\/media$/);
+  await expect(page.getByText("1 / 2 ページ（全 40 件）")).toBeVisible();
+
+  // 消した画像の画面を通って、開いていた 3 ページ目に戻る
+  await page.goBack();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/media\?page=2$/);
+  await expect(page.getByText("2 / 2 ページ（全 40 件）")).toBeVisible();
+  await expect(page.getByRole("link", { name: "写真39.jpg" })).toBeVisible();
+});
+
+test("なくなったページの取り直しに失敗したら、前の件数で移らずに理由を出し、やり直せる", async ({
+  page,
+}) => {
+  const server = await serveMedia(page);
+  const all = manyMedia(41);
+  server.media = all;
+  // 履歴を 3 → 2 → 3 ページ目にする
+  await page.goto("/media?page=3");
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(page.getByText("2 / 3 ページ（全 41 件）")).toBeVisible();
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(page.getByText("3 / 3 ページ（全 41 件）")).toBeVisible();
+
+  // ほかの人が 1 枚消したあとで、最初の 3 ページ目に戻ると、2 ページ目に移る
+  await page.goBack();
+  await expect(page.getByText("2 / 3 ページ（全 41 件）")).toBeVisible();
+  server.media = all.slice(0, 40);
+  await page.goBack();
+  await expect(page.getByText("2 / 2 ページ（全 40 件）")).toBeVisible();
+
+  // また 41 枚に増えたのに、取り直しに失敗した
+  server.media = all;
+  const listing = "**/api/media?page=3";
+  await page.route(listing, (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: "forbidden", message: "x" } },
+    }),
+  );
+  await page.goForward();
+  await page.goForward();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page).toHaveURL(/page=3$/);
+  await page.unroute(listing);
+  await page.getByRole("button", { name: "もう一度読み込む" }).click();
+  await expect(page.getByText("3 / 3 ページ（全 41 件）")).toBeVisible();
 });
 
 test("URL の ID がメディアの ID の形でなければ、「見つからない」と出す", async ({
