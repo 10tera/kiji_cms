@@ -113,6 +113,7 @@ describe("createAdminApp: 編集者の登録", () => {
   let opened: TestAdminApp | undefined;
 
   afterEach(() => {
+    vi.restoreAllMocks();
     opened?.close();
     opened = undefined;
   });
@@ -221,6 +222,7 @@ describe("createAdminApp: 編集者の登録", () => {
   });
 
   it("登録した直後に引けなければ、障害として 500 にする（認証を素通りしない）", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { app, adapters } = await open();
     vi.spyOn(adapters.repositories.editors, "findByAuthId").mockResolvedValue(
       null,
@@ -229,6 +231,33 @@ describe("createAdminApp: 編集者の登録", () => {
     const res = await app.request("/api/whoami");
 
     expect(res.status).toBe(500);
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).toContain("編集者を登録したのに引けませんでした");
+    expect(logged).not.toMatch(/user-1|editor@example\.com/);
+  });
+
+  it("DB の障害は internal_error の 500 にし、認証の情報とクエリ文字列をログに残さない", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { app, close } = await createTestAdminApp({
+      auth: { authenticate: async () => identity },
+    });
+    close();
+
+    const res = await app.request("/api/me?q=secret");
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "internal_error",
+        message: "An unexpected error occurred.",
+        details: {},
+      },
+    });
+    expect(log).toHaveBeenCalledOnce();
+    const logged = JSON.stringify(log.mock.calls);
+    expect(logged).toContain('"path":"/api/me"');
+    expect(logged).toMatch(/Failed query: select .*editors/);
+    expect(logged).not.toMatch(/user-1|secret/);
   });
 
   it("別の人は別の編集者として登録する", async () => {

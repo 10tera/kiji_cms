@@ -34,6 +34,8 @@ export {
   collectionNameSchema,
   reservedCollectionNames,
 } from "./domain/collection-name";
+export type { ErrorLogEntry } from "./domain/error-log";
+export { toErrorLog } from "./domain/error-log";
 export type {
   Content,
   ContentChanges,
