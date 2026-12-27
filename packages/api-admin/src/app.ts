@@ -1,7 +1,7 @@
 import { type Adapters, resolveEditor } from "@kiji/core/admin";
 import { Hono } from "hono";
 import type { AdminEnv } from "./env";
-import { errorResponse } from "./error-response";
+import { errorResponse, handleUnexpectedError } from "./error-response";
 import { apiKeyRoutes } from "./routes/api-keys";
 import { collectionRoutes } from "./routes/collections";
 import { contentRoutes } from "./routes/contents";
@@ -14,6 +14,7 @@ import { mediaRoutes } from "./routes/media";
  */
 export function createAdminApp(adapters: Adapters) {
   const app = new Hono<AdminEnv>().basePath("/api");
+  app.onError(handleUnexpectedError);
 
   // すべてのルートで編集者を特定する。Cloudflare Access の前段の保護とは別に、Worker 側でも検証する
   // （docs/architecture.md「認証・セキュリティ」の多層防御）。認証できたら DB の編集者を引き、初めてなら登録する（ADR 0025）

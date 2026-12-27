@@ -28,8 +28,9 @@ export async function resolveEditor(
   }
 
   const now = clock.now();
+  const id = createUuidV7(now);
   await editors.insertIfAbsent({
-    id: createUuidV7(now),
+    id,
     authId: identity.authId,
     email: identity.email,
     role: INITIAL_ROLE,
@@ -37,8 +38,9 @@ export async function resolveEditor(
   });
   const registered = await editors.findByAuthId(identity.authId);
   if (!registered) {
-    // 登録した直後に引けないのは DB の障害なので、予想できる失敗（Result）ではなく例外にする（ADR 0013）
-    throw new Error(`編集者を登録したのに引けませんでした: ${identity.authId}`);
+    // 登録した直後に引けないのは DB の障害なので、予想できる失敗（Result）ではなく例外にする（ADR 0013）。
+    // ログに残るので、認証の情報は入れない（ADR 0031）
+    throw new Error(`編集者を登録したのに引けませんでした: ${id}`);
   }
   return registered;
 }

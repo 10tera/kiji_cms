@@ -20,6 +20,7 @@ export {
   parsePublishedListParams,
 } from "./domain/content";
 export type { ContentValue } from "./domain/content-data";
+export { toErrorLog } from "./domain/error-log";
 export { formatInstant } from "./domain/instant";
 export type { Result, ServiceError } from "./domain/result";
 export { err, ok } from "./domain/result";

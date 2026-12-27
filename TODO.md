@@ -269,9 +269,10 @@
 - [x] 保存するリポジトリ（コレクション・記事のロケールごとの中身）は、保存の `batch` で受けたエラーを `isVersionConflictError` で見分け、`err({ code: "version_conflict" })` を返す（ほかのエラーは例外のまま投げる）。D1 と libSQL の両方で、リポジトリのテストで確かめる。最初に保存するリポジトリを作るときに行う
   > 対応: リポジトリを作ったときに実装済みだった（`collection-repository.ts`・`content-repository.ts` の `update`）。食い違いで `version_conflict` を返し、中身も画像の使用箇所も変えないことを、`repository-suite.ts` が D1 と libSQL の両方で確かめている。ほかのエラーを例外のまま投げることは、どちらの `update` にもテストがなかったので足した（コレクションは DB の制約に反する値、コンテンツはいない編集者での保存）。チェックが付いていなかったので、2026-12-27 に確かめて付けた
 
-- [ ] 予想できない障害（DB の障害、マイグレーションの漏れなど）の 500 の本文を、ADR 0015 のエラーの形（`{ error: { code, message, details } }`）にする（管理 API・公開 API の `app.onError`。今は Hono の既定のプレーンテキスト）。ADR 0015・0016 の表に 500 の `code` がないので、`code` の名前と、ログに残すものを決める（API の形なので、決まっていなければ ADR で提案する）
+- [x] 予想できない障害（DB の障害、マイグレーションの漏れなど）の 500 の本文を、ADR 0015 のエラーの形（`{ error: { code, message, details } }`）にする（管理 API・公開 API の `app.onError`。今は Hono の既定のプレーンテキスト）。ADR 0015・0016 の表に 500 の `code` がないので、`code` の名前と、ログに残すものを決める（API の形なので、決まっていなければ ADR で提案する）
   > メモ: 編集者の登録（ADR 0025）で、管理 API のすべてのリクエストが認証のあとで D1 を引くようになり、500 になる経路がすべてのルートに広がったので足した（レビューの指摘）
   > 対応方針: [ADR 0031](docs/decisions/0031-internal-error.md)（2026-12-27 に人間が承認）
+  > 対応: `api-admin`・`api-public` の `error-response.ts` に `handleUnexpectedError` を置き、`app.onError` に渡した。500 は `internal_error` で、例外の内容は入れない。ログは `{ message, method, path, errors }` で、`errors` は `core/domain/error-log.ts` の `toErrorLog` が例外と原因（`cause` と `AggregateError` の中身）から作る。Drizzle のエラーからは SQL に渡した値を除き、そのことを D1 と libSQL の実際のエラーで確かめる。DB の中身が壊れているときの原因も、Valibot の文言が値を含みうるので、場所・規則・値の型だけにした（`packages/db/src/stored-value-error.ts`。記事の中身は全体を 1 つの規則で確かめるので、場所は出ない）
 
 ### テスト用の libSQL アダプタ（[ADR 0012](docs/decisions/0012-portability.md)）
 

@@ -270,7 +270,7 @@ describe("POST /api/media", () => {
     expect((await upload()).status).toBe(500);
     const key = put.mock.calls[0]?.[0] ?? "";
     expect(await opened.adapters.storage.get(key)).not.toBeNull();
-    expect(String(log.mock.calls[0]?.[0])).toContain(key);
+    expect(JSON.stringify(log.mock.calls[0])).toContain(key);
   });
 
   it("登録に失敗し、ファイルも消せなければ、残ったファイルのキーをログに残す", async () => {
@@ -284,7 +284,7 @@ describe("POST /api/media", () => {
     );
 
     expect((await upload()).status).toBe(500);
-    expect(String(log.mock.calls[0]?.[0])).toContain(put.mock.calls[0]?.[0]);
+    expect(JSON.stringify(log.mock.calls[0])).toContain(put.mock.calls[0]?.[0]);
   });
 });
 
@@ -506,7 +506,7 @@ describe("/api/media", () => {
     expect(res.status).toBe(500);
     expect(await fileExists(key)).toBe(true);
     expect((await routes()[":id"].$get({ param: { id } })).status).toBe(200);
-    expect(String(log.mock.calls[0]?.[0])).toContain("消さないこと");
+    expect(JSON.stringify(log.mock.calls[0])).toContain("消さないこと");
   });
 
   it("ファイルを消せなければ 500 にし、残ったファイルのキーをログに残す", async () => {
@@ -519,7 +519,7 @@ describe("/api/media", () => {
     const res = await routes()[":id"].$delete({ param: { id } });
 
     expect(res.status).toBe(500);
-    expect(String(log.mock.calls[0]?.[0])).toContain(
+    expect(JSON.stringify(log.mock.calls[0])).toContain(
       `ファイルを消せなかった: ${key}`,
     );
     expect((await routes()[":id"].$get({ param: { id } })).status).toBe(404);
