@@ -1172,6 +1172,59 @@ export function describeRepositories(
         });
       });
 
+      describe("スラッグの変更（updateSlug）", () => {
+        const { id, collectionId } = newContent(1);
+
+        it("スラッグだけを変え、すぐ公開 API に反映する。古いスラッグでは引けず、ほかのコンテンツが使える", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent(1));
+          await contents.insert(newContent(2));
+          await publish(1, T2);
+          const before = await contents.findById(collectionId, id, "ja");
+
+          expect(await contents.updateSlug(id, "renamed")).toEqual({
+            ok: true,
+            value: undefined,
+          });
+
+          expect(await contents.findById(collectionId, id, "ja")).toEqual({
+            ...before,
+            slug: "renamed",
+          });
+          expect(await findPublished("renamed")).toMatchObject({ id });
+          expect(await findPublished("post-1")).toBeNull();
+          expect(
+            await contents.updateSlug(newContent(2).id, "post-1"),
+          ).toMatchObject({ ok: true });
+        });
+
+        it("同じコレクションのほかのコンテンツが使っていれば slug_taken を返す。ほかのコレクションのものとは重なってよい", async () => {
+          const { contents } = opened.repositories;
+          await contents.insert(newContent(1));
+          await contents.insert(newContent(2));
+          await contents.insert(
+            newContent(3, { collectionId: otherCollection().id }),
+          );
+
+          expect(await contents.updateSlug(id, "post-2")).toEqual({
+            ok: false,
+            error: { code: "slug_taken" },
+          });
+          expect(await contents.findById(collectionId, id, "ja")).toMatchObject(
+            { slug: "post-1" },
+          );
+          expect(await contents.updateSlug(id, "post-3")).toMatchObject({
+            ok: true,
+          });
+        });
+
+        it("消されていれば not_found を返す", async () => {
+          expect(
+            await opened.repositories.contents.updateSlug(id, "renamed"),
+          ).toEqual({ ok: false, error: { code: "not_found" } });
+        });
+      });
+
       it("消すと中身と使用箇所も消え、メディアとほかのコンテンツは残る。ないものを消しても失敗しない", async () => {
         const { contents } = opened.repositories;
         await addMedia(1);

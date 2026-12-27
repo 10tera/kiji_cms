@@ -535,6 +535,7 @@ describe("/api/collections/:collection/contents", () => {
       created,
       save: (json: { version: number; data: Record<string, unknown> }) =>
         byId.draft.$put({ param, json }),
+      changeSlug: (json: { slug: string }) => byId.slug.$patch({ param, json }),
       publish: (json: { version: number; data?: Record<string, unknown> }) =>
         byId.publish.$post({ param, json }),
       unpublish: (json: { version: number }) =>
@@ -607,6 +608,77 @@ describe("/api/collections/:collection/contents", () => {
         error: { code: "media_not_found" },
       });
       expect(await get()).toEqual(created);
+    });
+  });
+
+  describe("PATCH /:id/slug", () => {
+    it("スラッグだけを変えて返す。中身・版・更新日時は変わらず、開いていた人はそのまま保存できる", async () => {
+      const { changeSlug, get, publish, save } = await openWithContent();
+      await publish({ version: 1 });
+      await save({ version: 2, data: { title: "編集中" } });
+      const before = await get();
+
+      const res = await changeSlug({ slug: "second" });
+
+      expect(res.status).toBe(200);
+      const changed = await res.json();
+      expect(changed).toEqual({ ...before, slug: "second" });
+      expect(await get()).toEqual(changed);
+      const saved = await save({ version: 3, data: { title: "続き" } });
+      expect(await saved.json()).toMatchObject({ slug: "second", version: 4 });
+    });
+
+    it("ほかのコンテンツが使っていれば 409 の slug_taken にして変えない。今と同じスラッグなら成功する", async () => {
+      const { changeSlug, create, get } = await openWithContent();
+      await create({ slug: "second", data: {} });
+
+      const res = await changeSlug({ slug: "second" });
+
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: { code: "slug_taken" } });
+      expect(await get()).toMatchObject({ slug: "first" });
+      expect((await changeSlug({ slug: "first" })).status).toBe(200);
+    });
+
+    it("ほかのコレクションの ID を渡しても変えず、404 にする", async () => {
+      const { contents, created, get } = await openWithContent();
+
+      const res = await contents[":id"].slug.$patch({
+        param: { collection: "profile", id: created.id },
+        json: { slug: "second" },
+      });
+
+      expect(res.status).toBe(404);
+      expect(await get()).toMatchObject({ slug: "first" });
+    });
+
+    it("オブジェクト形式では 400 の invalid_request にし、スラッグのないままにする", async () => {
+      const { contents, profileId } = await open();
+      const profileParam = { collection: "profile" };
+      const created = await contents.$post({
+        param: profileParam,
+        json: { collectionId: profileId, data: {} },
+      });
+      const { id } = await created.json().then((body) => {
+        if (!("id" in body)) throw new Error("作れない");
+        return body;
+      });
+      const param = { ...profileParam, id };
+
+      const res = await contents[":id"].slug.$patch({
+        param,
+        json: { slug: "about" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "invalid_request",
+          details: { issues: [{ path: ["slug"] }] },
+        },
+      });
+      const found = await contents[":id"].$get({ param });
+      expect(await found.json()).toMatchObject({ slug: null });
     });
   });
 
@@ -776,6 +848,10 @@ describe("/api/collections/:collection/contents", () => {
   it.each([
     ["PUT", "draft", { version: 1 }],
     ["PUT", "draft", { data: {} }],
+    ["PATCH", "slug", {}],
+    ["PATCH", "slug", { slug: "" }],
+    ["PATCH", "slug", { slug: "Hello" }],
+    ["PATCH", "slug", { slug: "second", version: 1 }],
     ["POST", "publish", {}],
     ["POST", "publish", { version: 1, data: null }],
     ["POST", "unpublish", { version: "1" }],
@@ -842,6 +918,10 @@ describe("/api/collections/:collection/contents", () => {
       await contents[":id"].draft.$put({
         param: { ...blogsParam, id: MISSING_ID },
         json: { version: 1, data: {} },
+      }),
+      await contents[":id"].slug.$patch({
+        param: { ...blogsParam, id: MISSING_ID },
+        json: { slug: "second" },
       }),
       await contents[":id"].publish.$post({
         param: { ...blogsParam, id: MISSING_ID },

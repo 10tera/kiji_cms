@@ -125,7 +125,7 @@ export const Edit: Story = {
     await expect(title).toHaveValue("はじめまして");
     await expect(canvas.getByText("hello")).toBeVisible();
     await expect(canvas.getByText("下書き")).toBeVisible();
-    // スラッグは作るときだけ指定できる
+    // スラッグは中身と別に変えるので、欄は作るときだけ出す
     await expect(canvas.queryByLabelText("スラッグ")).toBeNull();
 
     await userEvent.type(body, "本文です");
@@ -842,6 +842,12 @@ const actions = {
     draft: published.published,
     version: 4,
   })),
+  // ほかの人が先に保存していて、新しい版が返ったことにする
+  onChangeSlug: fn(async ({ slug }: { slug: string }) => ({
+    ...published,
+    slug,
+    version: 9,
+  })),
   onDelete: fn(async () => {}),
   onDeleted: fn(),
 };
@@ -941,6 +947,41 @@ export const UnpublishLoginExpired: Story = {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await expect(args.actions?.onUnpublish).toHaveBeenCalledTimes(2);
     await expect(body).toHaveValue("書きかけ");
+  },
+};
+
+// スラッグだけがすぐに変わる。入力は残り、版は開いたときのまま（ほかの人の更新を上書きしない）
+export const ChangeSlug: Story = {
+  args: { content: published, actions },
+  play: async ({ canvasElement, args }) => {
+    const { canvas, body, saveDraft } = getForm(canvasElement);
+    await userEvent.type(body, "書きかけ");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "スラッグを変更" }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    const slug = dialog.getByLabelText("スラッグ");
+    await userEvent.clear(slug);
+    await userEvent.type(slug, "renamed");
+    await userEvent.click(dialog.getByRole("button", { name: "変更する" }));
+    await waitFor(() =>
+      expect(args.actions?.onChangeSlug).toHaveBeenCalledExactlyOnceWith({
+        collectionName: "blogs",
+        id: content.id,
+        slug: "renamed",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByText("renamed")).toBeVisible();
+    await expect(args.onSave).not.toHaveBeenCalled();
+    await expect(body).toHaveValue("書きかけ");
+
+    await userEvent.click(saveDraft);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ content: { id: content.id, version: 3 } }),
+      ),
+    );
   },
 };
 

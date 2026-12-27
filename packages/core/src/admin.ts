@@ -26,6 +26,7 @@ export {
   getContent,
   listContents,
   publishContent,
+  changeContentSlug,
   saveContentDraft,
   unpublishContent,
 } from "./application/contents";

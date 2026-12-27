@@ -24,6 +24,10 @@ export interface UnpublishContentInput extends ContentTarget {
 
 export type DeleteContentInput = ContentTarget;
 
+export interface ChangeSlugInput extends ContentTarget {
+  slug: string;
+}
+
 /** 書き換えたあとのコンテンツを覚え、一覧を取り直す */
 export function storeContent(
   queryClient: QueryClient,
@@ -52,6 +56,24 @@ export function useUnpublishContent() {
             json: { version },
           },
         ),
+      ),
+    onSuccess: (content, { collectionName }) =>
+      storeContent(queryClient, collectionName, content),
+  });
+}
+
+/** コンテンツのスラッグを変え、一覧を取り直す */
+export function useChangeSlug() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    // 読み込み直すと、保存していない入力が消えるので、ダイアログで案内する（ADR 0030）
+    meta: { keepPageOnUnauthenticated: true },
+    mutationFn: ({ collectionName, id, slug }: ChangeSlugInput) =>
+      parseResponse(
+        adminApi.api.collections[":collection"].contents[":id"].slug.$patch({
+          param: { collection: collectionName, id },
+          json: { slug },
+        }),
       ),
     onSuccess: (content, { collectionName }) =>
       storeContent(queryClient, collectionName, content),

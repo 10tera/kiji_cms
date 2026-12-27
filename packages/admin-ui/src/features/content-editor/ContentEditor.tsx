@@ -1,4 +1,3 @@
-import { slugSchema } from "@kiji/core";
 import { useStore } from "@tanstack/react-form";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -11,11 +10,11 @@ import {
 } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
 import { fieldErrorView } from "@/shared/lib/field-error";
-import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
+import { ChangeSlugDialog } from "./ChangeSlugDialog";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
   booleanOptions,
@@ -34,9 +33,11 @@ import type { SendingKind } from "./LeaveDialog";
 import { messages } from "./messages";
 import type { SaveContentInput, SaveContentResult } from "./save-content";
 import type {
+  ChangeSlugInput,
   DeleteContentInput,
   UnpublishContentInput,
 } from "./use-content-actions";
+import { validateSlug } from "./validate-slug";
 
 /** 画面を離れてよいかを、使う側（ルート）が調べるためのもの */
 export interface ContentEditorHandle {
@@ -68,6 +69,8 @@ interface SaveProps {
 interface ContentActions {
   /** 非公開にする。失敗したら例外を投げる */
   onUnpublish: (input: UnpublishContentInput) => Promise<ContentDetail>;
+  /** スラッグを変える。失敗したら例外を投げる */
+  onChangeSlug: (input: ChangeSlugInput) => Promise<ContentDetail>;
   /** 削除する。失敗したら例外を投げる */
   onDelete: (input: DeleteContentInput) => Promise<unknown>;
   /** 削除し終えたとき。使う側は、一覧に移る */
@@ -121,10 +124,6 @@ export function ContentEditor({
   );
 }
 
-const validateSlug = fieldValidator(slugSchema, {
-  regex: messagesFor(messages).slugPattern,
-});
-
 function ContentForm({
   collection: latestCollection,
   content,
@@ -163,7 +162,7 @@ function ContentForm({
   const savedValuesRef = useRef(initialValues);
   /** 削除し終えたか。残っている入力は保存できないので、離れるときに確認しない */
   const deletedRef = useRef(false);
-  /** 非公開か削除を送っている途中か */
+  /** 非公開・削除・スラッグの変更を送っている途中か */
   const actingRef = useRef(false);
   const act = async (action: () => Promise<void>) => {
     actingRef.current = true;
@@ -334,7 +333,7 @@ function ContentForm({
             })}
           </h1>
           {base && (
-            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm [&_dt]:text-muted-foreground [&>div]:flex [&>div]:gap-2">
+            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm [&_dt]:text-muted-foreground [&>div]:flex [&>div]:items-center [&>div]:gap-2">
               <div>
                 <dt>{text.status}</dt>
                 <dd>{text.statuses[base.status]}</dd>
@@ -343,6 +342,31 @@ function ContentForm({
                 <div>
                   <dt>{text.slug}</dt>
                   <dd className="font-mono wrap-anywhere">{base.slug}</dd>
+                  {actions && (
+                    <dd>
+                      <ChangeSlugDialog
+                        collectionName={collection.name}
+                        slug={base.slug}
+                        isPublished={base.published !== null}
+                        disabled={isSubmitting}
+                        onSubmit={(slug) =>
+                          act(async () => {
+                            const changed = await actions.onChangeSlug({
+                              collectionName: collection.name,
+                              id: base.id,
+                              slug,
+                            });
+                            // 版は取り込まない。ほかの人の更新を含む新しい版になっていると、次の保存で上書きしてしまう
+                            setBase(
+                              (latest) =>
+                                latest && { ...latest, slug: changed.slug },
+                            );
+                          })
+                        }
+                        describeError={actionErrorMessage}
+                      />
+                    </dd>
+                  )}
                 </div>
               )}
             </dl>
@@ -560,7 +584,7 @@ function missingMediaIdsOf(error: unknown): readonly unknown[] | undefined {
     : [];
 }
 
-/** 非公開と削除の失敗の文言 */
+/** 非公開・削除・スラッグの変更の失敗の文言 */
 function actionErrorMessage(error: unknown): string {
   const text = messagesFor(messages);
   if (isUnauthenticated(error)) {

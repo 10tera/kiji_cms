@@ -110,6 +110,12 @@ export const draftInputSchema = v.strictObject({
 });
 export type DraftInput = v.InferOutput<typeof draftInputSchema>;
 
+/**
+ * スラッグを変えるときの入力の検証。スラッグは中身ではなくロケールで共通のものなので、ロケールごとの版は受け取らない（ADR 0015・0018）
+ */
+export const slugInputSchema = v.strictObject({ slug: slugSchema });
+export type SlugInput = v.InferOutput<typeof slugInputSchema>;
+
 /** 公開するときの入力の検証。`data` があればそれを保存して公開し、省けば今の下書きを公開する（ADR 0015 の論点 3） */
 export const publishInputSchema = v.strictObject({
   version: versionSchema,

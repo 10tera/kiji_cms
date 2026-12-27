@@ -9,6 +9,7 @@ import {
   type DraftInput,
   type NewContentInput,
   type PublishInput,
+  type SlugInput,
   saveDraft as toDraftSaved,
   publishContent as toPublished,
   unpublishContent as toUnpublished,
@@ -33,6 +34,19 @@ import { createUuidV7 } from "../domain/uuid-v7";
 // コンテンツの管理用のサービス（ADR 0011・0013・0015）。どの操作も最初に `can()` を呼び、許されていなければ `forbidden` を返す（ADR 0020）。
 // `collectionName` は URL に使う名前。コレクションがなければ、どの操作も `not_found` を返す。
 // 中身は既定のロケールのものだけを扱う（MVP。ADR 0018）
+
+/** オブジェクト形式でスラッグを送られたときの失敗 */
+const objectSlugError = {
+  code: "invalid_request",
+  details: {
+    issues: [
+      {
+        path: ["slug"],
+        message: "Content of an object collection cannot have a slug.",
+      },
+    ],
+  },
+} as const;
 
 /** コレクションの中の 1 ページ分と、総件数。中身からは、長い文章（テキストエリア）の項目を省く */
 export async function listContents(
@@ -123,17 +137,7 @@ export async function createContent(
   }
   // オブジェクト形式は `/v1/:collection` で引き、スラッグを持たない（ADR 0010）。黙って捨てると、効いたと誤解させる
   if (collection.kind === "object" && slug !== undefined) {
-    return err({
-      code: "invalid_request",
-      details: {
-        issues: [
-          {
-            path: ["slug"],
-            message: "Content of an object collection cannot have a slug.",
-          },
-        ],
-      },
-    });
+    return err(objectSlugError);
   }
   const draft = parseSentData(
     collection,
@@ -206,6 +210,39 @@ export async function saveContentDraft(
       by: editor.id,
     }),
   );
+}
+
+/**
+ * スラッグを変える。下書きとは別に、すぐ公開 API に反映する（ADR 0015 の論点 2）。古いスラッグは引けなくなり、ほかのコンテンツが使える。
+ * 中身は変えないので、版も更新日時も変えない（ほかの人が編集中でも、その人の保存は競合しない）
+ */
+export async function changeContentSlug(
+  { repositories }: { repositories: Repositories },
+  editor: Editor,
+  collectionName: string,
+  id: string,
+  { slug }: SlugInput,
+): Promise<
+  Result<
+    Content,
+    ServiceError<"forbidden" | "not_found" | "invalid_request" | "slug_taken">
+  >
+> {
+  if (!can(editor, "content:update")) {
+    return err({ code: "forbidden" });
+  }
+  const found = await findContent(repositories, collectionName, id);
+  if (!found) {
+    return err({ code: "not_found" });
+  }
+  const { collection, content } = found;
+  if (collection.kind === "object") {
+    return err(objectSlugError);
+  }
+  const updated = await repositories.contents.updateSlug(content.id, slug);
+  return updated.ok
+    ? ok(fitToFields(collection, { ...content, slug }))
+    : updated;
 }
 
 /**

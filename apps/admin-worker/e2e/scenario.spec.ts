@@ -145,6 +145,18 @@ test("リスト形式のスキーマを作って入稿し、公開したもの�
   await page.getByRole("button", { name: "下書きを保存" }).click();
   await expect(page.getByText("公開中（下書きあり）")).toBeVisible();
   expect(await (await get(`${list}/hello`)).json()).toMatchObject(published);
+
+  // スラッグの変更はすぐ反映され、書きかけは出ない。古いスラッグは 404 になる
+  await page.getByRole("button", { name: "スラッグを変更" }).click();
+  const slugDialog = page.getByRole("dialog", { name: "スラッグを変更" });
+  await slugDialog.getByLabel("スラッグ").fill("renamed");
+  await slugDialog.getByRole("button", { name: "変更する" }).click();
+  await expect(page.getByText("スラッグを変更しました")).toBeVisible();
+  expect((await get(`${list}/hello`)).status()).toBe(404);
+  expect(await (await get(`${list}/renamed`)).json()).toMatchObject({
+    ...published,
+    slug: "renamed",
+  });
 });
 
 test("オブジェクト形式のスキーマを作って公開すると、公開 API がその 1 件を直接返す", async ({

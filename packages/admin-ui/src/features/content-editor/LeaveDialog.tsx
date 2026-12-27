@@ -11,7 +11,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { messages } from "./messages";
 
-/** 送っている途中のものの種類。`save` は保存と公開、`action` は非公開と削除 */
+/** 送っている途中のものの種類。`save` は保存と公開、`action` は非公開・削除・スラッグの変更 */
 export type SendingKind = "save" | "action";
 
 interface LeaveDialogProps {

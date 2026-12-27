@@ -40,6 +40,7 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
         findById: unused("contents.findById"),
         insert: unused("contents.insert"),
         update: unused("contents.update"),
+        updateSlug: unused("contents.updateSlug"),
         delete: unused("contents.delete"),
       },
       media: {
