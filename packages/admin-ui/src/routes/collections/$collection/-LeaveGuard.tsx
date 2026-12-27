@@ -46,12 +46,17 @@ export function LeaveGuard({
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState<SendingKind | "upload">();
   const questionRef = useRef<Question>(undefined);
-  /** 離れると決まって、移動先を読み込んでいる途中か。その間もこの画面は残っている */
+  /** 離れると決まって移動先を読み込んでいるか、その間に戻ってきて読み込み直している途中か。どちらの間もこの画面は残っている */
   const leavingRef = useRef(false);
   const pendingMoveRef = useRef<() => void>(undefined);
   // 打つたびに描き直さなくて済むように、変更があるかは離れるときに調べる
   const hasUnsavedChanges = () =>
     editorRef.current?.hasUnsavedChanges() ?? false;
+
+  const dropQuestion = () => {
+    questionRef.current = undefined;
+    setOpen(false);
+  };
 
   // ルーターの withResolver は使わない。確認が出ている間に「進む」でこの画面に戻ると、ルーターは移動量 0 の移動として
   // もう一度聞いてくる。それを止めると history.go(0) を呼び、ページを読み込み直してしまう
@@ -60,19 +65,31 @@ export function LeaveGuard({
       const delta =
         action === "PUSH" || action === "REPLACE"
           ? undefined
-          : historyIndex(window.history.state) -
-            historyIndex(router.history.location.state);
+          : entryOf(window.history.state).index -
+            entryOf(router.history.location.state).index;
       if (delta === 0) {
         if (questionRef.current) {
           questionRef.current.returned = true;
         }
         return false;
       }
+      // 移動先を読み込んでいる間に、この画面に戻ってきた。入力は消えないので聞かない。
+      // 読み込みが済むまで、resolvedLocation はこの画面を指したままになる
+      const { resolvedLocation } = router.state;
+      if (
+        delta !== undefined &&
+        resolvedLocation &&
+        entryOf(window.history.state).key ===
+          entryOf(resolvedLocation.state).key
+      ) {
+        dropQuestion();
+        leavingRef.current = true;
+        return false;
+      }
       const unsaved = hasUnsavedChanges();
       if (!unsaved && !pickerRef.current?.isUploading()) {
         // 前の確認が出たままなら、もう答えても意味がないので捨てる
-        questionRef.current = undefined;
-        setOpen(false);
+        dropQuestion();
         leavingRef.current = true;
         return false;
       }
@@ -153,8 +170,7 @@ export function LeaveGuard({
         if (!question) {
           return;
         }
-        setOpen(false);
-        questionRef.current = undefined;
+        dropQuestion();
         leavingRef.current = true;
         if (question.returned && question.delta !== undefined) {
           // もうこの画面の履歴に戻っているので、改めて同じだけ動く
@@ -167,8 +183,8 @@ export function LeaveGuard({
   );
 }
 
-/** ルーターが履歴に付けた番号。なければ、ルーターと同じく 0 とみなす */
-function historyIndex(state: { __TSR_index?: number } | null): number {
+/** ルーターが履歴に付けた番号とキー。番号がなければ、ルーターと同じく 0 とみなす */
+function entryOf(state: { __TSR_index?: number; __TSR_key?: string } | null) {
   // oxlint-disable-next-line no-underscore-dangle -- ルーターが決めた名前で、ほかに読む方法がない
-  return state?.__TSR_index ?? 0;
+  return { index: state?.__TSR_index ?? 0, key: state?.__TSR_key };
 }
