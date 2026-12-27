@@ -90,6 +90,18 @@ export const Loading: Story = {
   },
 };
 
+// 前に取れた一覧は残し、取り直しに失敗したことを伝える
+export const RefetchFailed: Story = {
+  args: { error: new NetworkError(new TypeError("Failed to fetch")) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "通信できませんでした。",
+    );
+    await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+  },
+};
+
 export const LoadFailed: Story = {
   args: {
     page: undefined,

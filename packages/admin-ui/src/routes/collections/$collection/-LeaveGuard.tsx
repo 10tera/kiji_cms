@@ -13,6 +13,11 @@ export interface LeaveGuardHandle {
    * 上書きしてしまう
    */
   moveWhenSettled: (move: () => void) => void;
+  /**
+   * 今の移動を、この部品が確認したか。確認している間に保存が終わると「変更なし」に変わるので、ほかの確認を重ねて
+   * 出さないように、変更の有無ではなくこれで見分ける
+   */
+  hasAsked: () => boolean;
 }
 
 /**
@@ -31,13 +36,15 @@ export function LeaveGuard({
 }) {
   const [sending, setSending] = useState<SendingKind>();
   const confirmingRef = useRef(false);
+  const askedRef = useRef(false);
   const pendingMoveRef = useRef<() => void>(undefined);
   // 打つたびに描き直さなくて済むように、変更があるかは離れるときに調べる
   const hasUnsavedChanges = () =>
     editorRef.current?.hasUnsavedChanges() ?? false;
   const blocker = useBlocker({
     shouldBlockFn: () => {
-      if (!hasUnsavedChanges()) {
+      askedRef.current = hasUnsavedChanges();
+      if (!askedRef.current) {
         return false;
       }
       confirmingRef.current = true;
@@ -49,6 +56,7 @@ export function LeaveGuard({
   });
 
   useImperativeHandle(ref, () => ({
+    hasAsked: () => askedRef.current,
     moveWhenSettled: (move) => {
       if (confirmingRef.current) {
         pendingMoveRef.current = move;

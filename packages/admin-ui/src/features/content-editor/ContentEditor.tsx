@@ -22,7 +22,6 @@ import {
   editingData,
   fieldHint,
   findProblems,
-  type FormValues,
   hasChanges,
   isEditable,
   selectOptions,
@@ -176,6 +175,10 @@ function ContentForm({
   };
   /** 画像を選んでいる欄。閉じる動きの間も、選んだ先が変わらないように残す */
   const [pickingId, setPickingId] = useState("");
+  /** 最後の保存で、見つからなかった画像。その画像を選んでいる間だけ、欄に誤りを出す */
+  const [missingMediaIds, setMissingMediaIds] = useState<readonly unknown[]>(
+    [],
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { fields } = collection;
@@ -235,13 +238,7 @@ function ContentForm({
         });
       } catch (error) {
         setSubmitError(saveErrorMessage(error, base === undefined));
-        // 送っている間に選び直した画像には付けないように、今の値で確かめる
-        for (const id of findMissingImages(error, form.state.values.fields)) {
-          form.setFieldMeta(`fields.${id}`, (meta) => ({
-            ...meta,
-            errorMap: { ...meta.errorMap, onSubmit: text.problems.imageGone },
-          }));
-        }
+        setMissingMediaIds(missingMediaIdsOf(error));
         return;
       }
       if (result.publishError === undefined) {
@@ -298,6 +295,7 @@ function ContentForm({
     incompleteRef.current = findIncompleteDates();
     // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
     setSubmitError(undefined);
+    setMissingMediaIds([]);
     // 公開で見つかった欄の誤りも消す。残っていると、下書きの保存まで止められる
     for (const { id } of fields.filter(isEditable)) {
       form.setFieldMeta(`fields.${id}`, (meta) => ({
@@ -417,19 +415,30 @@ function ContentForm({
                           options={booleanOptions()}
                         />
                       );
-                    case "image":
+                    case "image": {
+                      const image = toImage(field.state.value);
                       return (
                         <ImageField
                           {...common}
-                          value={toImage(field.state.value)}
+                          value={image}
                           onChange={field.handleChange}
                           onPick={() => {
                             setPickingId(definition.id);
                             setPickerOpen(true);
                           }}
-                          error={fieldErrorView(field.state.meta)}
+                          error={
+                            image && missingMediaIds.includes(image.mediaId)
+                              ? {
+                                  invalid: true,
+                                  errors: [
+                                    { message: text.problems.imageGone },
+                                  ],
+                                }
+                              : fieldErrorView(field.state.meta)
+                          }
                         />
                       );
+                    }
                     default:
                       // 種類を足して書き忘れたら、型チェックで気づけるようにする
                       return definition satisfies never;
@@ -534,19 +543,15 @@ function ContentForm({
   );
 }
 
-/** 保存の失敗が、選んだ画像がなくなっていたためなら、その画像の欄の ID を返す */
-function findMissingImages(error: unknown, values: FormValues): string[] {
+/** 保存の失敗が、選んだ画像がなくなっていたためなら、その画像の ID を返す */
+function missingMediaIdsOf(error: unknown): readonly unknown[] {
   if (!(error instanceof ApiError) || error.code !== "media_not_found") {
     return [];
   }
   const { details } = error;
-  const missing: readonly unknown[] =
-    "mediaIds" in details && Array.isArray(details.mediaIds)
-      ? details.mediaIds
-      : [];
-  return Object.keys(values).filter((id) =>
-    missing.includes(toImage(values[id])?.mediaId),
-  );
+  return "mediaIds" in details && Array.isArray(details.mediaIds)
+    ? details.mediaIds
+    : [];
 }
 
 /** 非公開と削除の失敗の文言 */

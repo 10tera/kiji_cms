@@ -570,7 +570,7 @@
   > - 画像を送っている途中でほかの画面に移るときは確認する。保存していない変更もあれば、そちらの確認だけにする。記事の作成や削除が済んだあとの移動は止めない
   > - 選んだ画像が保存の前に消されていたら、保存を止めて、その欄に選び直すように出す
   >
-  > 対応: 欄は `features/content-editor/ImageField.tsx`、選ぶダイアログは `features/media-library/MediaPickerDialog.tsx`。機能同士は import できないので、ルートの `-ImagePicker.tsx` がつなぐ。依存は足していない
+  > 対応: 欄は `features/content-editor/ImageField.tsx`、選ぶダイアログは `features/media-library/MediaPickerDialog.tsx`。機能同士は import できないので、ルートの `-ImagePicker.tsx` がつなぐ。依存は足していない。メディアの一覧（`/media` の画面も）は、前に取れた一覧が残っていても、取り直しに失敗したら案内を出すようにした
 - [ ] 管理画面: コンテンツの一覧に、画像のフィールドの列を足す（[ADR 0029](docs/decisions/0029-content-list-table.md) の論点 2）
 - [x] 公開 API: `GET /v1/media/:key` で R2 から返す（API キーは求めない。`media` はコレクション名の予約語にする。`Cache-Control: public, max-age=31536000, immutable` を付ける。[ADR 0016](docs/decisions/0016-public-api.md)）
 

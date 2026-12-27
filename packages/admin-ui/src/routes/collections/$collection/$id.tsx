@@ -81,7 +81,7 @@ function EditContent() {
         }}
         onSave={saveContent.mutateAsync}
         renderImagePicker={(props) => (
-          <ImagePicker editorRef={editorRef} {...props} />
+          <ImagePicker editorRef={editorRef} guardRef={guardRef} {...props} />
         )}
         actions={{
           onUnpublish: unpublishContent.mutateAsync,

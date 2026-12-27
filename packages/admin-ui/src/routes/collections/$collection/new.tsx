@@ -60,7 +60,7 @@ function NewContent() {
         onRetry={() => void collection.refetch()}
         onSave={saveContent.mutateAsync}
         renderImagePicker={(props) => (
-          <ImagePicker editorRef={editorRef} {...props} />
+          <ImagePicker editorRef={editorRef} guardRef={guardRef} {...props} />
         )}
         onCreated={(id) =>
           guardRef.current?.moveWhenSettled(

@@ -365,6 +365,9 @@ export const ImageGone: Story = {
     await expect(await hero.findByRole("alert")).toHaveTextContent(
       "この画像は見つかりませんでした。",
     );
+    // 選び直すまでは消えない
+    await userEvent.type(hero.getByLabelText("代替テキスト"), "辺");
+    await expect(hero.getByRole("alert")).toBeVisible();
     await expect(
       within(canvas.getByRole("group", { name: "サムネイル" })).queryByRole(
         "alert",
