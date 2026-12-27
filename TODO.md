@@ -517,8 +517,9 @@
     > 対応: [ADR 0029](docs/decisions/0029-content-list-table.md)（2026-12-26 に人間が「使う」と決定）
   > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
   > メモ: 保存の失敗（`version_conflict` など、利用者に操作を求めるもの）をトーストで出すときは、既定の約 4 秒で消えると読み終える前に消えるおそれがある。エラーのトーストは自動で消さずに閉じるボタンを付ける（`duration: Infinity` と `closeButton`）か、`Toaster` の `toastOptions` でエラーの表示時間を長くする
-- [ ] 管理 API: タイムゾーンの設定を読めるようにする（日時の入力欄と、日時の表示の前提。設定を変えるのは Phase 2「タイムゾーン」）
+- [x] 管理 API: タイムゾーンの設定を読めるようにする（日時の入力欄と、日時の表示の前提。設定を変えるのは Phase 2「タイムゾーン」）
   > 対応方針: [ADR 0032](docs/decisions/0032-read-settings.md)（2026-12-28 に人間が承認。日時の欄の決定も同 ADR の「決定」にある）
+  > 対応: `GET /api/settings` で `{ timeZone }` を返す。値の検証は `core/domain/time-zone.ts` の `timeZoneSchema`（IANA の名前だけ。オフセットは不可）
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
   > 対応方針: [ADR 0032](docs/decisions/0032-read-settings.md)（2026-12-28 に人間が承認。日時の欄の決定も同 ADR の「決定」にある）
   - [x] テキスト（最大文字数）

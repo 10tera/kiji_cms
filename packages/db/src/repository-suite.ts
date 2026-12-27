@@ -255,10 +255,10 @@ export function describeRepositories(
         locale,
       );
 
-    /** 既定のロケールの設定を書く。`value` は JSON の文字列。マイグレーションで入った行があれば置き換える */
-    const setDefaultLocale = (value: string) =>
+    /** 設定を書く。`value` は JSON の文字列。マイグレーションで入った行があれば置き換える */
+    const setSetting = (key: string, value: string) =>
       opened.query(
-        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('defaultLocale', '${value}', '2026-12-24T00:00:00.000Z')`,
+        `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('${key}', '${value}', '2026-12-24T00:00:00.000Z')`,
       );
 
     describe("editors", () => {
@@ -1681,33 +1681,41 @@ export function describeRepositories(
       });
     });
 
-    describe("settings", () => {
-      it.each(["ja", "en-US"])("既定のロケール（%s）を返す", async (locale) => {
-        await setDefaultLocale(JSON.stringify(locale));
+    describe.each([
+      {
+        key: "defaultLocale",
+        method: "getDefaultLocale",
+        valid: ["ja", "en-US"],
+        broken: ['"en-us"', '""', '["ja"]'],
+      },
+      {
+        key: "timeZone",
+        method: "getTimeZone",
+        valid: ["Asia/Tokyo", "America/New_York"],
+        broken: ['"Asia/Nowhere"', '"JST"', '"+09:00"', '["Asia/Tokyo"]'],
+      },
+    ] as const)("settings（$key）", ({ key, method, valid, broken }) => {
+      it.each(valid)("設定した値（%s）を返す", async (value) => {
+        await setSetting(key, JSON.stringify(value));
 
-        expect(await opened.repositories.settings.getDefaultLocale()).toBe(
-          locale,
-        );
+        expect(await opened.repositories.settings[method]()).toBe(value);
       });
 
-      it("行がなければ、ほかのロケールで補わずに例外にする", async () => {
+      it("行がなければ、ほかの値で補わずに例外にする", async () => {
         await opened.query("DELETE FROM settings");
 
         expect(
-          await rejection(opened.repositories.settings.getDefaultLocale()),
-        ).toMatch(/設定がないか、壊れています: defaultLocale/);
+          await rejection(opened.repositories.settings[method]()),
+        ).toContain(`設定がないか、壊れています: ${key}`);
       });
 
-      it.each(['"en-us"', '""', '["ja"]'])(
-        "ロケールでない値（%s）なら例外にする",
-        async (value) => {
-          await setDefaultLocale(value);
+      it.each(broken)("正しくない値（%s）なら例外にする", async (value) => {
+        await setSetting(key, value);
 
-          expect(
-            await rejection(opened.repositories.settings.getDefaultLocale()),
-          ).toMatch(/設定がないか、壊れています: defaultLocale/);
-        },
-      );
+        expect(
+          await rejection(opened.repositories.settings[method]()),
+        ).toContain(`設定がないか、壊れています: ${key}`);
+      });
     });
   });
 }
