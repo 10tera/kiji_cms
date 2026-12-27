@@ -1,5 +1,5 @@
 import { type NewApiKey, newApiKeySchema } from "@kiji/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 import type { IssuedApiKey } from "@/data/api-keys";
@@ -29,7 +29,10 @@ interface IssueApiKeyDialogProps {
   onIssue: (input: NewApiKey) => Promise<IssuedApiKey>;
   /** 値を見せ始めたら true、閉じたら false で呼ぶ。見せている間に画面を離れると値を失うので、使う側が引き止める */
   onKeyShownChange: (shown: boolean) => void;
-  /** 発行の途中で、画面を離れることが決まったか。決まってから画面が消えるまでの間に発行できても、値は見せない */
+  /**
+   * 発行を始めてから、画面を離れると答えたか。答えてから画面が消えるまでの間に発行できても、値は見せない。
+   * 値を見せている間に、答えないまま画面が消えたら（発行の前に始めた移動が終わったなど）、値を失ったことを伝える
+   */
   isLeaving: () => boolean;
   /** 発行できたのに、画面を離れたために値を見せられなかったときに呼ぶ */
   onKeyLost: () => void;
@@ -46,12 +49,22 @@ export function IssueApiKeyDialog({
   const [open, setOpen] = useState(false);
   const [issued, setIssued] = useState<IssuedApiKey>();
   const [submitError, setSubmitError] = useState<string>();
+  /** 値を見せているキーの名前。描き直しを待たずに分かるように、issued とは別に持つ */
+  const shownNameRef = useRef<string>(undefined);
   const mountedRef = useRef(false);
+  const loseKey = (name: string) => {
+    notifyAfterLeaving(text.issue.issuedAfterLeaving, name);
+    onKeyLost();
+  };
+  const handleUnmount = useEffectEvent(() => {
+    mountedRef.current = false;
+    if (shownNameRef.current !== undefined && !isLeaving()) {
+      loseKey(shownNameRef.current);
+    }
+  });
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+    return () => handleUnmount();
   }, []);
   const form = useAppForm({
     defaultValues: { name: "" },
@@ -62,11 +75,11 @@ export function IssueApiKeyDialog({
       try {
         const result = await onIssue(input);
         if (mountedRef.current && !isLeaving()) {
+          shownNameRef.current = input.name;
           setIssued(result);
           onKeyShownChange(true);
         } else {
-          notifyAfterLeaving(text.issue.issuedAfterLeaving, input.name);
-          onKeyLost();
+          loseKey(input.name);
         }
       } catch (error) {
         const refused = error instanceof ApiError && error.status < 500;
@@ -85,7 +98,7 @@ export function IssueApiKeyDialog({
 
   const handleOpenChange = (next: boolean) => {
     // 値を見せている間は、Esc や外側のクリックでうっかり閉じて値を失わないように、専用のボタンでだけ閉じる
-    if (form.state.isSubmitting || (open && issued)) {
+    if (form.state.isSubmitting || shownNameRef.current !== undefined) {
       return;
     }
     if (next) {
@@ -114,6 +127,7 @@ export function IssueApiKeyDialog({
           <IssuedKey
             issued={issued}
             onClose={() => {
+              shownNameRef.current = undefined;
               onKeyShownChange(false);
               setOpen(false);
             }}

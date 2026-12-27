@@ -26,17 +26,17 @@ function ApiKeys() {
     // 値を見せている間に取り直して 401 を受けると、ページの読み込み直しで値を失う。閉じたら取り直す
     enabled: !keyShown,
   });
-  // 送った直後に離れても確認できるように、描き直しを待つ isPending ではなく ref で持つ
-  const issuingRef = useRef(false);
+  /** 発行を始めてから、値を見せ終えるまで true。その間のどこで離れても確認できるように、描き直しを待たない ref で持つ */
+  const holdingRef = useRef(false);
   const leavingRef = useRef(false);
   // 発行したキーの値は一度しか見られないので、控える前に画面を離れそうになったら確認する
   useBlocker({
     shouldBlockFn: () => {
-      if (!keyShown && !issuingRef.current) {
+      if (!holdingRef.current) {
         return false;
       }
       const leave = window.confirm(text.leaveApiKey);
-      leavingRef.current = leave && issuingRef.current;
+      leavingRef.current = leave;
       return !leave;
     },
     // 送っている間は出さない。発行が 401 で断られたときの、ログインのための読み込み直しまで止めてしまうため
@@ -52,21 +52,24 @@ function ApiKeys() {
         <IssueApiKeyDialog
           onIssue={(input) => {
             leavingRef.current = false;
-            issuingRef.current = true;
-            return issueApiKey.mutateAsync(input).finally(() => {
-              issuingRef.current = false;
+            holdingRef.current = true;
+            return issueApiKey.mutateAsync(input).catch((failure: unknown) => {
+              holdingRef.current = false;
+              throw failure;
             });
           }}
           isLeaving={() => leavingRef.current}
-          onKeyLost={() =>
+          onKeyLost={() => {
+            holdingRef.current = false;
             // 応答の前にこの画面へ戻ってきていたら、発行したキーを一覧に出す
             void queryClient.invalidateQueries({
               queryKey: apiKeysQueryOptions().queryKey,
-            })
-          }
+            });
+          }}
           onKeyShownChange={(shown) => {
             setKeyShown(shown);
             if (!shown) {
+              holdingRef.current = false;
               issueApiKey.reset();
             }
           }}
