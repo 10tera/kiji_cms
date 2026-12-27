@@ -425,7 +425,7 @@
 - [x] フィールドの ID と種類は作ったあと変えられない（[ADR 0011](docs/decisions/0011-domain-model.md)）
   > 対応: 種類の変更は、更新の API で拒否する（上の「API の更新」のサブタスク）。ID を変えると元のフィールドを消して足したことになり、記事の値は引き継がれないので、画面で既存のフィールドの ID と種類を編集できないようにする（「管理画面: フィールドの追加・編集・削除・並べ替え」で行う）
 - [ ] 公開中の記事と食い違うスキーマの変更を、保存するときに拒否する。必須のフィールドを足すときは既定値を求める。既存のフィールドを必須にする・条件を厳しくするときは、満たさない公開中の記事の一覧を返す（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）
-  > BLOCKED: 人間の判断待ち: docs/decisions/0032-required-field-default.md
+  > BLOCKED: 人間の判断待ち: docs/decisions/0033-required-field-default.md
   > メモ: 必須のフィールドの既定値の持ち方が決まったら、公開 API が返す値を作る `core/domain/content-data.ts` の `toPublicData` で、すべての種類の既定値を返す（今は真偽値だけで、ほかの種類は値がなければ `null` になる）
   > メモ: コンテンツの公開は、読んだときのフィールド定義で検証してから書く。検証と書き込みの間にスキーマが厳しくなると、今のスキーマに合わない中身が公開される（楽観ロックの版はコンテンツだけのもの）。このタスクで、公開の側の競合も防ぐ（たとえば、公開の `batch` の中でコレクションの版も確かめる）
   > メモ: フィールドを消しても記事の JSON に値が残る（ADR 0011）。残った値が同じ ID の足し直しで復活しないように、消した ID は再利用を禁止する（上の「消したフィールドの ID をコレクションに記録し…」）。フィールドを消すときに既存の記事を一括では書き換えない（件数が多いと時間がかかるため。人間が決定済み: 2026-12-26）
@@ -517,12 +517,16 @@
     > 対応: [ADR 0029](docs/decisions/0029-content-list-table.md)（2026-12-26 に人間が「使う」と決定）
   > メモ: 仮想スクロール（TanStack Virtual）は入れない。一覧は `?page=&limit=` で上限 100 件なので、ふつうに描画して足りる（[ADR 0015](docs/decisions/0015-admin-api.md)）。1 ページに 100 件を超えて出したくなったとき（無限スクロールなど）に見直す
   > メモ: 保存の失敗（`version_conflict` など、利用者に操作を求めるもの）をトーストで出すときは、既定の約 4 秒で消えると読み終える前に消えるおそれがある。エラーのトーストは自動で消さずに閉じるボタンを付ける（`duration: Infinity` と `closeButton`）か、`Toaster` の `toastOptions` でエラーの表示時間を長くする
+- [ ] 管理 API: タイムゾーンの設定を読めるようにする（日時の入力欄と、日時の表示の前提。設定を変えるのは Phase 2「タイムゾーン」）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0032-read-settings.md
 - [ ] 管理画面: フィールド種別ごとの入力 UI（MVP の範囲。[ADR 0011](docs/decisions/0011-domain-model.md) の論点 3。どの種類も「必須」と「説明文」を設定できる）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0032-read-settings.md（残りは日時だけ）
   - [x] テキスト（最大文字数）
   - [x] テキストエリア（最大文字数）
   - [x] 数値（最小・最大、整数だけにするか）
   - [x] 日付（`PlainDate`。[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
   - [ ] 日時（UTC で保存し、表示と入力は CMS のタイムゾーン）
+    > BLOCKED: 人間の判断待ち: docs/decisions/0032-read-settings.md
   - [x] セレクト（選択肢から 1 つ）
   - [x] 真偽値（既定値は必須のときだけ。任意は「未設定・オン・オフ」から選び、必須はチェックボックス。[ADR 0027](docs/decisions/0027-optional-boolean-default.md)）
   - [x] 画像（メディア一覧から選ぶか、その場でアップロードする（`Storage` 経由）。alt を一緒に入力する）
@@ -688,8 +692,10 @@
 
 - [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。`settings` テーブルに保存する（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。管理画面で変えられるようにする
 - [ ] 管理画面の日時を、設定したタイムゾーンで表示する
+  > メモ: Phase 1 の「タイムゾーンの設定を読めるようにする」のあとに行う
   > メモ: API キーの一覧に、発行日時と失効日時の列を足す（今は状態だけを出している）
 - [ ] 管理画面: コンテンツの一覧に、日時の列と、日時での並べ替えを足す（[ADR 0029](docs/decisions/0029-content-list-table.md) の論点 2）
+  > メモ: Phase 1 の「タイムゾーンの設定を読めるようにする」のあとに行う
 - [ ] 予約公開の日時と「日時」のフィールドは、設定したタイムゾーンで入力を受け付け、UTC に変換して保存する（Temporal の `ZonedDateTime` を使う）。「日付」のフィールドは変換しない（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [x] 公開 API が返す日時の形式（UTC の ISO 8601 か、設定したタイムゾーンのオフセット付きか）を ADR で提案する
   > 対応: UTC の ISO 8601 で返す（[ADR 0016](docs/decisions/0016-public-api.md)）。サイトの側で表示用に変換する
@@ -721,7 +727,7 @@
 - [ ] 公開 API の CORS: 管理画面で許可するオリジンを設定でき、そこからだけ許可する（MVP では許可しない。設定は `settings` に置く。[ADR 0016](docs/decisions/0016-public-api.md)、[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）
 - [ ] 返すフィールドを選ぶ機能（`fields`）（[ADR 0016](docs/decisions/0016-public-api.md)）
 - [ ] 絞り込み・並べ替えを作る前に、値がないときの既定値の持ち方を見直す。今は、記事を書き換えずに公開 API が読むときに合成する（[ADR 0011](docs/decisions/0011-domain-model.md) の論点 5）。そのままだと、クエリや生成カラムの側にも同じ「なければ既定値」を書くことになる。合成を続けるか、記事に書き込む方式に変えるかを人間が決める（本番のデータがない間なら、移行の手間なく変えられる）
-  > BLOCKED: 人間の判断待ち: docs/decisions/0032-required-field-default.md（論点 1 で一緒に決める）
+  > BLOCKED: 人間の判断待ち: docs/decisions/0033-required-field-default.md（論点 1 で一緒に決める）
 - [ ] フィルタ・ソート（生成カラム + インデックスを使う）。フィールドは管理画面で自由に作るので、生成カラムを足すには実行中にテーブルの定義を変えることになる。その扱いを ADR で決める（MVP の並べ替えは日時だけ。[ADR 0014](docs/decisions/0014-db-design.md)）
 
 ### 入力 UI の拡充
