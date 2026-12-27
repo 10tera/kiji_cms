@@ -760,6 +760,49 @@ test("状態で絞り込むと 1 ページ目から見せ、URL に残し、フ�
   await expect(page.getByText("1 / 2 ページ（全 25 件）")).toBeVisible();
 });
 
+test("絞り込んだ一覧の 2 ページ目から開いた編集と作成の画面は、同じ位置の一覧に戻る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = Array.from({ length: 23 }, (_, index) => ({
+    ...saved,
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+    slug: `s${index}`,
+    draft: index === 0 ? null : { title: `下書き${index}` },
+    published: index === 0 ? { title: "公開した記事" } : null,
+  }));
+  const back = page.getByRole("link", { name: "コンテンツの一覧に戻る" });
+  const expectSamePosition = async (position: string) => {
+    await expect(page.getByText(position)).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "状態で絞り込む" }),
+    ).toHaveText(/^下書き/);
+  };
+  await page.goto("/collections/blogs?status=draft&page=2");
+  await expectSamePosition("2 / 2 ページ（全 22 件）");
+
+  // 編集の画面を読み込み直しても、戻る位置は残る
+  await page.getByRole("link", { name: "下書き22" }).click();
+  await expect(page.getByLabel("タイトル")).toHaveValue("下書き22");
+  await page.reload();
+  await back.click();
+  await expectSamePosition("2 / 2 ページ（全 22 件）");
+
+  // 作成のあとに移る編集の画面からも戻れる
+  await page.getByRole("link", { name: "コンテンツを作成" }).click();
+  await page.getByLabel("タイトル").fill("新しい記事");
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page).toHaveURL(/0194a000-/);
+  await back.click();
+  await expectSamePosition("2 / 2 ページ（全 23 件）");
+
+  await page.getByRole("link", { name: "下書き22" }).click();
+  await page.getByRole("button", { name: "削除" }).click();
+  await page.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("コンテンツを削除しました")).toBeVisible();
+  await expectSamePosition("2 / 2 ページ（全 22 件）");
+});
+
 for (const { open, submit, path, method, done } of [
   {
     open: "非公開にする",
