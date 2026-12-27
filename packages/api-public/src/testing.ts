@@ -18,12 +18,7 @@ import {
   type PublicAdapters,
   readOnlyStorage,
 } from "@kiji/core/public";
-import { createPublicRepositories } from "@kiji/db";
-import {
-  createTestAdminRepositories,
-  createTestDatabase,
-  insertTestApiKey,
-} from "@kiji/db/testing";
+import { createTestDatabase, insertTestApiKey } from "@kiji/db/testing";
 import { createPublicApp, type PublicApp } from "./app";
 
 /** 既定の現在時刻（公開予約の記事が公開済みかどうかの判定に使う） */
@@ -60,13 +55,15 @@ export interface TestPublicApp {
 export async function createTestPublicApp(
   overrides: Partial<Omit<PublicAdapters, "repositories" | "storage">> = {},
 ): Promise<TestPublicApp> {
-  const { db, close } = await createTestDatabase();
+  const {
+    db,
+    repositories: adminRepositories,
+    publicRepositories,
+    close,
+  } = await createTestDatabase();
   const storage = createMemoryStorage();
   const adapters: PublicAdapters = {
-    repositories: createPublicRepositories({
-      db,
-      batch: (queries) => db.batch(queries),
-    }),
+    repositories: publicRepositories,
     storage: readOnlyStorage(storage),
     cache: noOpResponseCache,
     auth: noEditorAuth,
@@ -74,7 +71,6 @@ export async function createTestPublicApp(
     ...overrides,
   };
   const app = createPublicApp(adapters);
-  const adminRepositories = createTestAdminRepositories(db);
   const insertApiKey = (revokedAt?: Temporal.Instant) =>
     insertTestApiKey(db, TEST_NOW, revokedAt);
   const headers = { Authorization: `Bearer ${await insertApiKey()}` };
