@@ -30,11 +30,11 @@ interface ContentListProps {
   onStatusChange: (status: ContentStatus | undefined) => void;
   /** コンテンツを開くリンク。URL を知っているルートが作る */
   renderContentLink: (id: string, title: string) => React.ReactNode;
-  /** 作成の画面を開くリンク。作れないときは出さない */
+  /** 作成の画面を開くリンク */
   createLink: React.ReactNode;
 }
 
-/** コンテンツの一覧の画面。取得の状態は受け取るだけにして、取得そのものはルートで行う */
+/** リスト形式のコンテンツの一覧の画面（オブジェクト形式には一覧がない。ADR 0010）。取得の状態は受け取るだけにして、取得そのものはルートで行う */
 export function ContentList({
   collection,
   page,
@@ -47,9 +47,6 @@ export function ContentList({
   createLink,
 }: ContentListProps) {
   const text = useMessages(messages);
-  // オブジェクト形式は 1 件しか作れない（ADR 0010）。絞り込んで 0 件でも、ほかの状態のものがあるかもしれない
-  const canCreate =
-    collection?.kind === "list" || (!status && page?.totalCount === 0);
   return (
     <div className="grid gap-4">
       <div className="flex items-center justify-between gap-4">
@@ -58,7 +55,7 @@ export function ContentList({
             ? formatMessage(text.titleOf, { label: collection.label })
             : text.title}
         </h1>
-        {collection && canCreate && createLink}
+        {collection && createLink}
       </div>
       {collection ? (
         <>
@@ -72,10 +69,7 @@ export function ContentList({
             )}
             renderContentLink={renderContentLink}
             toolbar={
-              // オブジェクト形式は 1 件だけなので絞り込まない。URL で絞り込んでいたら、外せるように出す
-              (collection.kind === "list" || status) && (
-                <StatusFilter status={status} onStatusChange={onStatusChange} />
-              )
+              <StatusFilter status={status} onStatusChange={onStatusChange} />
             }
           >
             <Unavailable error={error} onRetry={onRetry} />

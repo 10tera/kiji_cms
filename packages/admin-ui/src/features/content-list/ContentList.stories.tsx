@@ -148,20 +148,6 @@ export const FilteredEmpty: Story = {
   },
 };
 
-// 絞り込んで 0 件でも、ほかの状態のものがあるかもしれないので、オブジェクト形式では作成に誘わない
-export const ObjectFiltered: Story = {
-  args: {
-    collection: { ...collection, kind: "object" },
-    status: "published",
-    page: { contents: [], totalCount: 0, page: 1, limit: 20 },
-  },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).queryByRole("link", { name: "作成" }),
-    ).toBeNull();
-  },
-};
-
 export const Empty: Story = {
   args: { page: { contents: [], totalCount: 0, page: 1, limit: 20 } },
   play: async ({ canvasElement }) => {
@@ -195,27 +181,6 @@ export const PageGone: Story = {
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "前へ" }));
     await expect(args.onPageChange).toHaveBeenCalledExactlyOnceWith(2);
-  },
-};
-
-// オブジェクト形式はスラッグがなく、1 件あればもう作れない
-export const ObjectCollection: Story = {
-  args: {
-    collection: { ...collection, kind: "object" },
-    page: {
-      contents: [{ ...content, slug: null }],
-      totalCount: 1,
-      page: 1,
-      limit: 20,
-    },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(
-      canvas.queryByRole("columnheader", { name: "スラッグ" }),
-    ).toBeNull();
-    await expect(canvas.queryByRole("link", { name: "作成" })).toBeNull();
-    await expect(canvas.queryByRole("combobox")).toBeNull();
   },
 };
 

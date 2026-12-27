@@ -765,6 +765,32 @@ export const EnterDoesNotSave: Story = {
   },
 };
 
+// オブジェクト形式には一覧がないので、コレクションを開いて確かめてもらう。すでに作られていたら、入力を控えてもらう
+export const ObjectCreateFailed: Story = {
+  args: { collection: { ...collection, kind: "object" }, content: "new" },
+  play: async ({ canvasElement, args }) => {
+    const { canvas, title, saveDraft } = getForm(canvasElement);
+    await userEvent.type(title, "題名");
+    mocked(args.onSave).mockRejectedValueOnce(
+      new NetworkError(new TypeError("Failed to fetch")),
+    );
+    await userEvent.click(saveDraft);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "別のタブでこのコレクションを開き、作られていないかを確かめてから",
+    );
+    mocked(args.onSave).mockRejectedValueOnce(
+      new ApiError(409, "content_exists", "x"),
+    );
+    await userEvent.click(saveDraft);
+    await waitFor(() =>
+      expect(canvas.getByRole("alert")).toHaveTextContent(
+        "すでに作られています。入力した内容を控えてから、ページを読み込み直してください。",
+      ),
+    );
+    await expect(title).toHaveValue("題名");
+  },
+};
+
 // 作成の応答が届かなかったときは、できているかもしれないことを伝える
 export const CreateUnconfirmed: Story = {
   args: { content: "new" },
