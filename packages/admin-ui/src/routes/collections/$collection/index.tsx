@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { collectionQueryOptions } from "@/data/collections";
-import { contentsQueryOptions, lastPageOf } from "@/data/contents";
+import { contentsQueryOptions } from "@/data/contents";
 import { ContentList } from "@/features/content-list";
 import { useMessages } from "@/shared/lib/i18n";
+import { lastPageOf } from "@/shared/lib/last-page";
 import { buttonVariants } from "@/shared/ui/button";
 import { messages } from "../../-messages";
 import { contentListSearchSchema, requireCollectionName } from "./-params";

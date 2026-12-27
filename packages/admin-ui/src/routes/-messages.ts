@@ -14,11 +14,16 @@ export const messages = defineMessages({
     schemaLink: "フィールド",
     /** 同じ文言のリンクが並ぶので、どのコレクションのものかを読み上げで伝える */
     schemaLinkLabel: "「{label}」のフィールド",
+    backToMedia: "メディアの一覧に戻る",
+    /** 送っている途中でほかの画面に移ろうとしたときの確認 */
+    leaveUploading:
+      "画像を送っています。このまま移動すると、送り終えたかどうかをこの画面で確かめられません。移動しますか？",
     backToCollections: "コレクションの一覧に戻る",
     nav: {
       /** ヘッダーのリンクのまとまりの読み上げ用の名前 */
       label: "メイン",
       collections: "コレクション",
+      media: "メディア",
     },
   },
 });

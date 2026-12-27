@@ -1,9 +1,10 @@
 import { type ContentStatus, contentStatuses } from "@kiji/core";
 import type { CollectionDetail } from "@/data/collections";
-import { type ContentPage, lastPageOf } from "@/data/contents";
+import type { ContentPage } from "@/data/contents";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
+import { PageNavigation } from "@/shared/ui/page-navigation";
 import {
   Select,
   SelectContent,
@@ -79,7 +80,7 @@ export function ContentList({
           >
             <Unavailable error={error} onRetry={onRetry} />
           </ContentTable>
-          {page && <Pages page={page} onPageChange={onPageChange} />}
+          {page && <PageNavigation {...page} onPageChange={onPageChange} />}
         </>
       ) : (
         <Unavailable error={error} onRetry={onRetry} />
@@ -140,44 +141,5 @@ function StatusFilter({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-function Pages({
-  page: contents,
-  onPageChange,
-}: Pick<ContentListProps, "onPageChange"> & { page: ContentPage }) {
-  const text = useMessages(messages);
-  const { page, totalCount } = contents;
-  const pageCount = lastPageOf(contents);
-  if (pageCount === 1 && page === 1) {
-    return null;
-  }
-  return (
-    <nav
-      aria-label={text.pages.label}
-      className="flex items-center justify-end gap-3 text-sm"
-    >
-      <span>
-        {formatMessage(text.pages.position, { page, pageCount, totalCount })}
-      </span>
-      <Button
-        variant="outline"
-        disabled={page <= 1}
-        focusableWhenDisabled
-        // なくなったページは、ふつうはルートが移す。渡されたときも、最後のページに戻す
-        onClick={() => onPageChange(Math.min(page - 1, pageCount))}
-      >
-        {text.pages.previous}
-      </Button>
-      <Button
-        variant="outline"
-        disabled={page >= pageCount}
-        focusableWhenDisabled
-        onClick={() => onPageChange(page + 1)}
-      >
-        {text.pages.next}
-      </Button>
-    </nav>
   );
 }

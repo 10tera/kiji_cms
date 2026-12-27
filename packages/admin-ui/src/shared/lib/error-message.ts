@@ -1,5 +1,6 @@
 import { ApiError, NetworkError } from "./api-error";
 import { messagesFor } from "./i18n";
+import { ImageFileError } from "./image-file-error";
 import { messages } from "./messages";
 
 // エラーを画面の文言に変える、管理画面でただ 1 つの場所（ADR 0017 の論点 4）。API の code（ADR 0015 の表）から決め、
@@ -19,6 +20,9 @@ const byCode: ReadonlyMap<string, MessageKey> = new Map([
   ["name_taken", "nameTaken"],
   ["media_in_use", "mediaInUse"],
   ["media_not_found", "mediaNotFound"],
+  ["file_too_large", "fileTooLarge"],
+  ["unsupported_media_type", "unsupportedMediaType"],
+  ["length_required", "lengthRequired"],
   ["content_exists", "contentExists"],
   ["no_draft", "noDraft"],
   ["not_published", "notPublished"],
@@ -46,6 +50,9 @@ function messageKey(error: unknown): MessageKey {
       byStatus.get(error.status) ??
       "unknown"
     );
+  }
+  if (error instanceof ImageFileError) {
+    return error.reason;
   }
   // 通信の失敗は、管理 API のクライアントが fetch の失敗を包んだ NetworkError だけで見分ける（TypeError はプログラムの不具合でも起きる）
   if (error instanceof NetworkError) {
