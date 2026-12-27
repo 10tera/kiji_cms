@@ -685,9 +685,11 @@ test("保存を待つ確認が出ている間に保存が済み、もう一度�
   await expect(page).toHaveURL(/\/collections$/);
 });
 
+const COLLECTIONS_SCREEN = /routes\/collections\/index\.tsx\?.*tsr-split/;
+
 /** コレクションの一覧の画面のコードを、`finish` を呼ぶまで返さない。リンクを押しても、今の画面が残る */
 const holdCollectionsScreen = (page: Page) =>
-  holdRequests(page, /routes\/collections\/index\.tsx\?.*tsr-split/, "GET");
+  holdRequests(page, COLLECTIONS_SCREEN, "GET");
 
 test("移動を選び、移動先を読み込んでいる間に作り終えても、編集の画面に引き戻さない。読み込み中に戻れば、編集の画面に移る", async ({
   page,
@@ -726,7 +728,117 @@ test("移動を選び、移動先を読み込んでいる間に作り終えて�
   }
 });
 
-test("移動先を読み込んでいる間に戻り、作り終えてから残ることを選んだら、編集の画面に移る", async ({
+test("移動を選び、移動先を読み込んでいる間に「戻る」を押したら、聞かずに入力を残して戻り、次に離れるときはまた確認する", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  const body = page.getByLabel("本文");
+  await body.fill("書きかけ");
+  const screen = await holdCollectionsScreen(page);
+  const link = page.getByRole("link", { name: "コレクション", exact: true });
+  const dialog = page.getByRole("alertdialog");
+  await link.click();
+  await dialog.getByRole("button", { name: "保存せずに移動" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/0194a000-/);
+  // 先に選んだ移動先の読み込みが済んでも、編集の画面のままにする
+  const loaded = page.waitForResponse(COLLECTIONS_SCREEN);
+  screen.finish();
+  await (await loaded).finished();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(body).toHaveValue("書きかけ");
+
+  await link.click();
+  await dialog.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(body).toHaveValue("書きかけ");
+});
+
+test("移動先を読み込んでいる間に、別のリンクで出た確認で残っても、「戻る」では聞かずに入力を残して戻る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await page.getByLabel("本文").fill("書きかけ");
+  await holdCollectionsScreen(page);
+  const dialog = page.getByRole("alertdialog");
+  await page.getByRole("link", { name: "コレクション", exact: true }).click();
+  await dialog.getByRole("button", { name: "保存せずに移動" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  await page.getByRole("link", { name: "メディア" }).click();
+  await dialog.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+});
+
+test("「戻る」で移動を選び、移動先を読み込んでいる間に「進む」を押したら、聞かずに入力を残して戻る", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.route("**/api/collections", (route) =>
+    route.fulfill({ json: { collections: [collection] } }),
+  );
+  await page.goto("/collections");
+  await page.getByRole("link", { name: "「ブログ」のコンテンツ" }).click();
+  await page.getByRole("link", { name: "はじめまして" }).click();
+  await expect(page.getByLabel("本文")).toBeVisible();
+  // 読み込み済みの画面のコードを捨てる
+  await page.reload();
+  await page.getByLabel("本文").fill("書きかけ");
+  await holdCollectionsScreen(page);
+  const dialog = page.getByRole("alertdialog");
+  await page.evaluate("history.go(-2)");
+  await dialog.getByRole("button", { name: "保存せずに移動" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate("history.go(2)");
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+});
+
+test("移動先を読み込んでいる間に出た確認に答えずに「戻る」を押したら、確認を閉じ、作り終えていれば編集の画面に移る", async ({
+  page,
+}) => {
+  await serveBlogs(page);
+  await page.goto("/collections/blogs/new");
+  await page.getByLabel("タイトル").fill("題名");
+  await holdCollectionsScreen(page);
+  const creating = await holdRequests(
+    page,
+    "**/api/collections/blogs/contents",
+    "POST",
+  );
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  const dialog = page.getByRole("alertdialog");
+  const media = page.getByRole("link", { name: "メディア" });
+  await page.getByRole("link", { name: "コレクション", exact: true }).click();
+  await dialog.getByRole("button", { name: "移動する" }).click();
+  await expect(page).toHaveURL(/\/collections$/);
+  await media.click();
+  await dialog.getByRole("button", { name: "この画面で待つ" }).click();
+  await expect(dialog).toHaveCount(0);
+  await media.click();
+  await expect(dialog).toBeVisible();
+  creating.finish();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/0194a000-/);
+  await expect(page.getByLabel("タイトル")).toBeEnabled();
+});
+
+test("作成を送っている間に移動を選び、読み込み中に「戻る」を押したら、聞かずに戻り、作り終えたら編集の画面に移る", async ({
   page,
 }) => {
   await serveBlogs(page);
@@ -740,17 +852,13 @@ test("移動先を読み込んでいる間に戻り、作り終えてから残�
   );
   await page.getByRole("button", { name: "下書きを保存" }).click();
   await page.getByRole("link", { name: "コレクション", exact: true }).click();
-  const dialog = page.getByRole("alertdialog", {
-    name: "まだ保存が終わっていません",
-  });
-  await dialog.getByRole("button", { name: "移動する" }).click();
+  await page.getByRole("button", { name: "移動する" }).click();
   await expect(page).toHaveURL(/\/collections$/);
-  await expect(dialog).toBeHidden();
   await page.goBack();
-  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/new$/);
+  await expect(page.getByLabel("タイトル")).toHaveValue("題名");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   creating.finish();
-  await expect(page.getByText("下書きを保存しました")).toBeVisible();
-  await dialog.getByRole("button", { name: "この画面で待つ" }).click();
   await expect(page).toHaveURL(/0194a000-/);
   await expect(page.getByLabel("タイトル")).toBeEnabled();
 });
