@@ -12,6 +12,7 @@ import {
 } from "@/features/content-editor";
 import { useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
+import { ImagePicker, type ImagePickerHandle } from "./-ImagePicker";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
 import {
   contentListSearchSchema,
@@ -46,6 +47,7 @@ function EditContent() {
   const unpublishContent = useUnpublishContent();
   const deleteContent = useDeleteContent();
   const editorRef = useRef<ContentEditorHandle>(null);
+  const pickerRef = useRef<ImagePickerHandle>(null);
   const guardRef = useRef<LeaveGuardHandle>(null);
   // フォームは開いたときの中身と版で始めるので、前に取った古いもので始めると、保存で必ず競合する。取り直しの成功を待つ
   // （isFetchedAfterMount は失敗でも true になる）
@@ -67,6 +69,7 @@ function EditContent() {
       <LeaveGuard
         ref={guardRef}
         editorRef={editorRef}
+        pickerRef={pickerRef}
         saveFailed={saveContent.isError}
       />
       <ContentEditor
@@ -79,6 +82,9 @@ function EditContent() {
           void content.refetch();
         }}
         onSave={saveContent.mutateAsync}
+        renderImagePicker={(props) => (
+          <ImagePicker ref={pickerRef} {...props} />
+        )}
         actions={{
           onUnpublish: unpublishContent.mutateAsync,
           onDelete: deleteContent.mutateAsync,
@@ -91,6 +97,8 @@ function EditContent() {
                   search,
                   // 戻るボタンで、消したものの画面に戻らないようにする
                   replace: true,
+                  // 続けて送っている画像があっても、済んだ操作のあとの移動は止めない
+                  ignoreBlocker: true,
                 }),
             ),
         }}

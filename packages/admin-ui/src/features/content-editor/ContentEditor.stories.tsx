@@ -71,6 +71,11 @@ const content: ContentDetail = {
   revisedAt: null,
 };
 
+const imageIds = {
+  sea: "0194a000-0000-7000-8000-0000000000f1",
+  sky: "0194a000-0000-7000-8000-0000000000f2",
+};
+
 const meta = {
   title: "features/content-editor/ContentEditor",
   component: ContentEditor,
@@ -85,6 +90,12 @@ const meta = {
       }),
     ),
     onCreated: fn(),
+    renderImagePicker: ({ open, onSelect }) =>
+      open && (
+        <button type="button" onClick={() => onSelect(imageIds.sky)}>
+          空の画像
+        </button>
+      ),
   },
   render: (args) => (
     <>
@@ -249,6 +260,153 @@ export const OtherTypes: Story = {
         }),
       ),
     );
+  },
+};
+
+let rejectSave: (error: unknown) => void = () => {};
+
+const imageCollection: CollectionDetail = {
+  ...collection,
+  fields: [
+    {
+      id: "hero",
+      label: "メイン画像",
+      type: "image",
+      required: true,
+      description: "記事の上に出します",
+    },
+    {
+      id: "thumbnail",
+      label: "サムネイル",
+      type: "image",
+      required: false,
+      description: "",
+    },
+  ],
+};
+
+export const Images: Story = {
+  args: {
+    collection: imageCollection,
+    content: {
+      ...content,
+      draft: { hero: { mediaId: imageIds.sea, alt: "海" }, thumbnail: null },
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const hero = within(
+      canvas.getByRole("group", { name: "メイン画像（必須）" }),
+    );
+    await expect(hero.getByRole("img", { name: "海" })).toBeVisible();
+    const alt = hero.getByLabelText("代替テキスト");
+    await userEvent.type(alt, "と砂浜");
+    await expect(alt).toHaveValue("海と砂浜");
+
+    // 違う画像に変えても、代替テキストは残す
+    await userEvent.click(hero.getByRole("button", { name: /画像を変える$/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "空の画像" }));
+    await expect(alt).toHaveValue("海と砂浜");
+    await expect(hero.getByRole("img", { name: "海と砂浜" })).toHaveAttribute(
+      "src",
+      `/api/media/${imageIds.sky}/file`,
+    );
+    // 空にもできる
+    await userEvent.clear(alt);
+    await expect(hero.getByRole("img", { name: "選んだ画像" })).toBeVisible();
+    await userEvent.type(alt, "空");
+    await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          data: { hero: { mediaId: imageIds.sky, alt: "空" }, thumbnail: null },
+        }),
+      ),
+    );
+
+    // 必須の画像を外すと、公開できない
+    await userEvent.click(hero.getByRole("button", { name: /画像を外す$/ }));
+    const select = hero.getByRole("button", {
+      name: "「メイン画像（必須）」の画像を選ぶ",
+    });
+    await expect(select).toHaveFocus();
+    await expect(hero.queryByRole("img")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "公開" }));
+    await waitFor(() =>
+      expect(select).toHaveAccessibleDescription(
+        "記事の上に出します 画像を選んでください。",
+      ),
+    );
+    // 選び直せば、誤りは消える
+    await userEvent.click(select);
+    await userEvent.click(canvas.getByRole("button", { name: "空の画像" }));
+    await waitFor(() =>
+      expect(select).toHaveAccessibleDescription("記事の上に出します"),
+    );
+  },
+};
+
+// 選んだあとで画像が消されていたら、どの欄の画像かを伝える
+export const ImageGone: Story = {
+  args: {
+    ...Images.args,
+    onSave: fn(async () => {
+      throw new ApiError(422, "media_not_found", "x", {
+        mediaIds: [imageIds.sea],
+      });
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+    const hero = within(
+      canvas.getByRole("group", { name: "メイン画像（必須）" }),
+    );
+    await expect(await hero.findByRole("alert")).toHaveTextContent(
+      "この画像は見つかりませんでした。",
+    );
+    // 選び直すまでは消えない
+    await userEvent.type(hero.getByLabelText("代替テキスト"), "辺");
+    await expect(hero.getByRole("alert")).toBeVisible();
+    // 必須の欄の誤りで公開が止まっても、残す
+    await userEvent.click(canvas.getByRole("button", { name: "公開" }));
+    await expect(hero.getByRole("alert")).toBeVisible();
+    await expect(
+      within(canvas.getByRole("group", { name: "サムネイル" })).queryByRole(
+        "alert",
+      ),
+    ).toBeNull();
+  },
+};
+
+// 送っている間に選び直した画像には、前の画像がなくなっていたことを出さない
+export const ImageGoneAfterChange: Story = {
+  args: {
+    ...ImageGone.args,
+    onSave: fn(
+      () =>
+        new Promise<SaveContentResult>((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const hero = within(
+      canvas.getByRole("group", { name: "メイン画像（必須）" }),
+    );
+    const save = canvas.getByRole("button", { name: "下書きを保存" });
+    await userEvent.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    await userEvent.click(hero.getByRole("button", { name: /画像を変える$/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "空の画像" }));
+    rejectSave(
+      new ApiError(422, "media_not_found", "x", { mediaIds: [imageIds.sea] }),
+    );
+    await expect(
+      await canvas.findByText(/^選んだ画像が見つかりませんでした。/),
+    ).toBeVisible();
+    await expect(hero.queryByRole("alert")).toBeNull();
   },
 };
 

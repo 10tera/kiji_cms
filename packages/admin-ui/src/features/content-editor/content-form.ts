@@ -1,4 +1,8 @@
-import { type ContentStage, createContentDataSchema } from "@kiji/core";
+import {
+  type ContentStage,
+  createContentDataSchema,
+  type ImageValue,
+} from "@kiji/core";
 import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
@@ -11,23 +15,44 @@ import { messages } from "./messages";
 // ここでは issue の種類から日本語の文言を決めるだけにする
 
 type Field = CollectionDetail["fields"][number];
-type EditableField = Exclude<Field, { type: "datetime" | "image" }>;
+type EditableField = Exclude<Field, { type: "datetime" }>;
 type ContentData = NonNullable<ContentDetail["draft"]>;
 
-/** 入力欄の値。必須の真偽値（チェックボックス）のほかは文字列で持ち、数は打ったままの文字列にする */
-export type FormValues = Record<string, string | boolean>;
+/**
+ * 入力欄の値。必須の真偽値（チェックボックス）と画像のほかは文字列で持ち、数は打ったままの文字列にする。
+ * 画像は、選んでいなければ null
+ */
+export type FormValues = Record<string, string | boolean | ImageValue | null>;
 
 /** 欄の値が違うか。どちらも同じ定義から作ったもので、欄の数と名前は同じ */
 export function hasChanges(
   values: Readonly<FormValues>,
   saved: Readonly<FormValues>,
 ): boolean {
-  return Object.keys(values).some((id) => values[id] !== saved[id]);
+  return Object.keys(values).some((id) => {
+    const value = toImage(values[id]);
+    const before = toImage(saved[id]);
+    return value && before
+      ? value.mediaId !== before.mediaId || value.alt !== before.alt
+      : values[id] !== saved[id];
+  });
 }
 
-/** 入力欄のある種類か。日時はタイムゾーンの設定の読み取りが、画像はメディアができてから足す（TODO.md） */
+/** 画像の欄の値。画像でなければ null */
+export function toImage(value: unknown): ImageValue | null {
+  return typeof value === "object" &&
+    value !== null &&
+    "mediaId" in value &&
+    typeof value.mediaId === "string" &&
+    "alt" in value &&
+    typeof value.alt === "string"
+    ? { mediaId: value.mediaId, alt: value.alt }
+    : null;
+}
+
+/** 入力欄のある種類か。日時は、タイムゾーンの設定を読み取れるようになってから足す（TODO.md） */
 export function isEditable(field: Field): field is EditableField {
-  return field.type !== "datetime" && field.type !== "image";
+  return field.type !== "datetime";
 }
 
 /** 編集を始める中身。下書きがあれば下書き、なければ公開中のもの */
@@ -60,6 +85,9 @@ export function toFormValues(
             : toChoice(value),
         ];
       }
+      if (field.type === "image") {
+        return [field.id, toImage(value)];
+      }
       return [
         field.id,
         typeof value === "string" || typeof value === "number"
@@ -82,7 +110,8 @@ export function toContentData(
   const numbers = fields
     .filter(({ type }) => type === "number")
     .map(({ id }) => {
-      const text = String(values[id] ?? "");
+      const value = values[id];
+      const text = typeof value === "string" ? value : "";
       const saved = original?.[id];
       // 触っていない値は読み直さない。API から入れた大きな数や `1e-7` は、欄の文字列からは同じ値に戻せない
       return [
@@ -121,7 +150,8 @@ export function findProblems(
     const id = issue.path?.[0].key;
     // 同じ欄に誤りがいくつもあれば、最初のものを残す
     if (!messageById.has(id)) {
-      messageById.set(id, issueMessage(issue));
+      const type = fields.find((field) => field.id === id)?.type;
+      messageById.set(id, issueMessage(issue, type));
     }
   }
   return {
@@ -137,12 +167,15 @@ export function findProblems(
   };
 }
 
-function issueMessage(issue: v.BaseIssue<unknown>): string {
+function issueMessage(
+  issue: v.BaseIssue<unknown>,
+  type: Field["type"] | undefined,
+): string {
   const text = messagesFor(sharedMessages).validation;
   const { problems } = messagesFor(messages);
   switch (issue.type) {
     case "non_nullable":
-      return text.required;
+      return type === "image" ? problems.image : text.required;
     case "max_length":
       return formatMessage(text.maxLength, { max: String(issue.requirement) });
     case "number":

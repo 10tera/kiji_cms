@@ -4,11 +4,14 @@ import { ApiError, isUnauthenticated } from "@/shared/lib/api-error";
 
 declare module "@tanstack/react-query" {
   interface Register {
-    mutationMeta: {
-      /** 401 でもページを読み込み直さない。呼ぶ側が、ログインし直すよう案内する（ADR 0030） */
-      keepPageOnUnauthenticated?: boolean;
-    };
+    queryMeta: UnauthenticatedMeta;
+    mutationMeta: UnauthenticatedMeta;
   }
+}
+
+interface UnauthenticatedMeta extends Record<string, unknown> {
+  /** 401 でもページを読み込み直さない。呼ぶ側が、ログインし直すよう案内する（ADR 0030） */
+  keepPageOnUnauthenticated?: boolean;
 }
 
 interface QueryClientOptions {
@@ -21,19 +24,18 @@ export function createQueryClient({
 }: QueryClientOptions = {}) {
   // 401 は Access のセッションが切れたということなので、どの取得・保存で受けても同じに扱う（ADR 0015 の論点 5）。
   // 入力の多い画面（コンテンツの編集）の操作だけは、meta で外す（ADR 0030）
-  const handleError = (error: unknown) => {
-    if (isUnauthenticated(error)) {
+  const handleError = (error: unknown, meta?: UnauthenticatedMeta) => {
+    if (isUnauthenticated(error) && !meta?.keepPageOnUnauthenticated) {
       onUnauthenticated();
     }
   };
   return new QueryClient({
-    queryCache: new QueryCache({ onError: handleError }),
+    queryCache: new QueryCache({
+      onError: (error, { meta }) => handleError(error, meta),
+    }),
     mutationCache: new MutationCache({
-      onError: (error, _variables, _onMutateResult, { meta }) => {
-        if (!meta?.keepPageOnUnauthenticated) {
-          handleError(error);
-        }
-      },
+      onError: (error, _variables, _onMutateResult, { meta }) =>
+        handleError(error, meta),
     }),
     defaultOptions: {
       queries: {

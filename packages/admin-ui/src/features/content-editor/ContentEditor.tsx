@@ -10,6 +10,7 @@ import {
   NetworkError,
 } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
+import { fieldErrorView } from "@/shared/lib/field-error";
 import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
@@ -26,7 +27,9 @@ import {
   selectOptions,
   toContentData,
   toFormValues,
+  toImage,
 } from "./content-form";
+import { ImageField } from "./ImageField";
 import type { SendingKind } from "./LeaveDialog";
 import { messages } from "./messages";
 import type { SaveContentInput, SaveContentResult } from "./save-content";
@@ -43,10 +46,19 @@ export interface ContentEditorHandle {
   sending: () => SendingKind | undefined;
 }
 
+/** 画像を選ぶダイアログに渡すもの */
+export interface ImagePickerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelect: (mediaId: string) => void;
+}
+
 interface SaveProps {
   ref?: React.Ref<ContentEditorHandle>;
   /** 保存か公開をする。失敗したら例外を投げる */
   onSave: (input: SaveContentInput) => Promise<SaveContentResult>;
+  /** 画像を選ぶダイアログ。画像の機能を知っているルートが作る */
+  renderImagePicker: (props: ImagePickerProps) => React.ReactNode;
   /** 新しく作り終えたとき。使う側は、作ったものの編集の画面に移る */
   onCreated?: (id: string) => void;
   /** 今あるものへの操作。編集の画面でだけ渡す */
@@ -117,6 +129,7 @@ function ContentForm({
   collection: latestCollection,
   content,
   onSave,
+  renderImagePicker,
   onCreated,
   actions,
   ref,
@@ -160,6 +173,13 @@ function ContentForm({
       actingRef.current = false;
     }
   };
+  /** 画像を選んでいる欄。閉じる動きの間も、選んだ先が変わらないように残す */
+  const [pickingId, setPickingId] = useState("");
+  /** 保存しようとして、見つからなかった画像。その画像を選んでいる間だけ、欄に誤りを出す */
+  const [missingMediaIds, setMissingMediaIds] = useState<readonly unknown[]>(
+    [],
+  );
+  const [pickerOpen, setPickerOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { fields } = collection;
 
@@ -218,6 +238,7 @@ function ContentForm({
         });
       } catch (error) {
         setSubmitError(saveErrorMessage(error, base === undefined));
+        setMissingMediaIds((previous) => missingMediaIdsOf(error) ?? previous);
         return;
       }
       if (result.publishError === undefined) {
@@ -232,6 +253,7 @@ function ContentForm({
         );
       }
       setBase(result.saved);
+      setMissingMediaIds([]);
       savedValuesRef.current = value;
       // 送っている間にほかの画面へ移っていたら、引き戻さない（移った先で入力中のものが消える）
       if (!base && mountedRef.current) {
@@ -393,6 +415,30 @@ function ContentForm({
                           options={booleanOptions()}
                         />
                       );
+                    case "image": {
+                      const image = toImage(field.state.value);
+                      return (
+                        <ImageField
+                          {...common}
+                          value={image}
+                          onChange={field.handleChange}
+                          onPick={() => {
+                            setPickingId(definition.id);
+                            setPickerOpen(true);
+                          }}
+                          error={
+                            image && missingMediaIds.includes(image.mediaId)
+                              ? {
+                                  invalid: true,
+                                  errors: [
+                                    { message: text.problems.imageGone },
+                                  ],
+                                }
+                              : fieldErrorView(field.state.meta)
+                          }
+                        />
+                      );
+                    }
                     default:
                       // 種類を足して書き忘れたら、型チェックで気づけるようにする
                       return definition satisfies never;
@@ -480,8 +526,32 @@ function ContentForm({
           )}
         </div>
       </fieldset>
+      {fields.some(({ type }) => type === "image") &&
+        renderImagePicker({
+          open: pickerOpen,
+          onOpenChange: setPickerOpen,
+          onSelect: (mediaId) => {
+            // 画像を変えても、代替テキストは残す（2026-12-27 に人間が決定）
+            form.setFieldValue(`fields.${pickingId}`, (previous) => ({
+              mediaId,
+              alt: toImage(previous)?.alt ?? "",
+            }));
+            setPickerOpen(false);
+          },
+        })}
     </form>
   );
+}
+
+/** 保存の失敗が、選んだ画像がなくなっていたためなら、その画像の ID を返す。ほかの失敗なら undefined */
+function missingMediaIdsOf(error: unknown): readonly unknown[] | undefined {
+  if (!(error instanceof ApiError) || error.code !== "media_not_found") {
+    return undefined;
+  }
+  const { details } = error;
+  return "mediaIds" in details && Array.isArray(details.mediaIds)
+    ? details.mediaIds
+    : [];
 }
 
 /** 非公開と削除の失敗の文言 */

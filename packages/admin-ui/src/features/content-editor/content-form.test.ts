@@ -47,8 +47,10 @@ const fields: CollectionDetail["fields"] = [
     default: true,
   },
   { ...common, id: "featured", type: "boolean", label: "おすすめ" },
+  { ...common, id: "hero", type: "image", label: "画像" },
   { ...common, id: "startsAt", type: "datetime", label: "開始" },
 ];
+const hero = { mediaId: "0194a000-0000-7000-8000-0000000000f1", alt: "海" };
 const startsAt = "2026-12-24T03:00:00.000Z";
 const empty = {
   title: "",
@@ -57,6 +59,7 @@ const empty = {
   day: "",
   category: "",
   featured: "",
+  hero: null,
 };
 
 describe("toFormValues", () => {
@@ -70,6 +73,7 @@ describe("toFormValues", () => {
         category: "ブログ",
         pinned: false,
         featured: false,
+        hero,
         startsAt,
       }),
     ).toEqual({
@@ -80,6 +84,7 @@ describe("toFormValues", () => {
       category: "ブログ",
       pinned: false,
       featured: "false",
+      hero,
     });
   });
 
@@ -184,6 +189,19 @@ describe("findProblems", () => {
     expect(findProblems(fields, {}, "draft").errors).toEqual({});
   });
 
+  it("必須の画像がなければ、選ぶように伝える", () => {
+    const required = fields.map((field) =>
+      field.type === "image" ? { ...field, required: true } : field,
+    );
+    const data = toContentData(required, undefined, { ...valid, hero: null });
+    expect(findProblems(required, data, "publish").errors).toEqual({
+      hero: "画像を選んでください。",
+    });
+    // 飾りの画像では、代替テキストは空でよい
+    const decorative = { ...data, hero: { ...hero, alt: "" } };
+    expect(findProblems(required, decorative, "publish").errors).toEqual({});
+  });
+
   it("入力欄のない種類の誤りは、欄の誤りと分けて返す", () => {
     const { errors, blockedBy } = findProblems(
       fields.map((field) =>
@@ -206,6 +224,7 @@ describe("fieldHint", () => {
       "3 文字以内",
       "",
       "0 以上 100 以下 整数のみ",
+      "",
       "",
       "",
       "",
@@ -263,5 +282,14 @@ describe("hasChanges", () => {
     expect(hasChanges({ ...saved, title: "題名" }, saved)).toBe(true);
     expect(hasChanges({ ...saved, pinned: true }, saved)).toBe(true);
     expect(hasChanges({ ...saved }, saved)).toBe(false);
+  });
+
+  it("画像は、画像か代替テキストが違うときだけ true", () => {
+    const before = { hero };
+    expect(hasChanges({ hero: { ...hero } }, before)).toBe(false);
+    expect(hasChanges({ hero: { ...hero, alt: "空" } }, before)).toBe(true);
+    expect(hasChanges({ hero: { ...hero, mediaId: "x" } }, before)).toBe(true);
+    expect(hasChanges({ hero: null }, before)).toBe(true);
+    expect(hasChanges(before, { hero: null })).toBe(true);
   });
 });

@@ -6,33 +6,54 @@ import { Button } from "@/shared/ui/button";
 import { PageNavigation } from "@/shared/ui/page-navigation";
 import { messages } from "./messages";
 
-interface MediaListProps {
+interface MediaBrowserProps {
   /** 一覧の 1 ページ。取れていなければ undefined（読み込み中か、取得に失敗した） */
   page: MediaPage | undefined;
   /** 取得の失敗。なければ null */
   error: unknown;
   onRetry: () => void;
   onPageChange: (page: number) => void;
-  /** 画像の詳細を開くリンク。URL を知っているルートが作る */
+  /** 画像 1 枚を開くリンクか、選ぶボタン。使う側が作る */
   renderMediaLink: (id: string, children: React.ReactNode) => React.ReactNode;
   /** アップロードの部品 */
   uploader: React.ReactNode;
+  /** 取得の失敗の文言。画面に合わせた案内にするときに渡す */
+  describeError?: (error: unknown) => string;
 }
 
 /** メディアの一覧の画面。取得の状態は受け取るだけにして、取得そのものはルートで行う */
-export function MediaList({
+export function MediaList(props: MediaBrowserProps) {
+  return (
+    <div className="grid gap-4">
+      <h1 className="text-xl font-bold">{useMessages(messages).title}</h1>
+      <MediaBrowser {...props} />
+    </div>
+  );
+}
+
+/** 画像の一覧とアップロード。画面と、画像を選ぶダイアログで使う */
+export function MediaBrowser({
   page,
   error,
   onRetry,
   onPageChange,
   renderMediaLink,
   uploader,
-}: MediaListProps) {
+  describeError = errorMessage,
+}: MediaBrowserProps) {
   const text = useMessages(messages);
   return (
     <div className="grid gap-4">
-      <h1 className="text-xl font-bold">{text.title}</h1>
       {uploader}
+      {/* 前に取れた一覧が出ていても、取り直しに失敗したことが分かるようにする */}
+      {error ? (
+        <div role="alert" className="grid justify-items-start gap-3">
+          <p>{describeError(error)}</p>
+          <Button variant="outline" onClick={onRetry}>
+            {text.retry}
+          </Button>
+        </div>
+      ) : null}
       {page ? (
         <>
           {page.media.length === 0 ? (
@@ -60,15 +81,10 @@ export function MediaList({
           )}
           <PageNavigation {...page} onPageChange={onPageChange} />
         </>
-      ) : error ? (
-        <div role="alert" className="grid justify-items-start gap-3">
-          <p>{errorMessage(error)}</p>
-          <Button variant="outline" onClick={onRetry}>
-            {text.retry}
-          </Button>
-        </div>
       ) : (
-        <output className="text-muted-foreground">{text.loading}</output>
+        !error && (
+          <output className="text-muted-foreground">{text.loading}</output>
+        )
       )}
     </div>
   );
