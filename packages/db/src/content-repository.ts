@@ -41,6 +41,10 @@ const OBJECT_COLUMN = "contents.collection_id";
 // D1 は 1 つの文に渡せるパラメータが 100 個まで
 const MEDIA_IDS_PER_STATEMENT = 100;
 
+// 1 つの関数に渡せる引数の上限（2026-12 の D1 の資料では 127 個）に収める。
+// 小さくしすぎると入れ子が深くなり、SQLite の構文解析の上限を超える（1,000 項目を 30 個ずつにすると失敗する）
+const PATHS_PER_CALL = 100;
+
 const columns = {
   id: contents.id,
   collectionId: contents.collectionId,
@@ -67,12 +71,18 @@ export function createContentRepository(database: Database): ContentRepository {
         eq(contentLocales.locale, query.locale),
         query.status && statusCondition(query.status),
       );
+      const omitted = omittedPaths(query.omitFieldIds);
       // 2 つの読み取りの間に書き込みが入って件数が食い違わないように、1 つの batch で読む
       const [rows, totals] = await database.batch([
         db
-          .select(columns)
+          .select({
+            ...columns,
+            draftData: withoutFields(contentLocales.draftData, omitted),
+            publishedData: withoutFields(contentLocales.publishedData, omitted),
+          })
           .from(contents)
           .innerJoin(contentLocales, eq(contentLocales.contentId, contents.id))
+          .innerJoin(omitted.source, sql`true`)
           .where(where)
           .orderBy(...contentOrder(query))
           .limit(query.limit)
@@ -244,7 +254,7 @@ export function createContentRepository(database: Database): ContentRepository {
       ),
     );
     const found = await Promise.all(
-      chunk(mediaIds).map((ids) =>
+      chunk(mediaIds, MEDIA_IDS_PER_STATEMENT).map((ids) =>
         db.select({ id: media.id }).from(media).where(inArray(media.id, ids)),
       ),
     );
@@ -275,10 +285,35 @@ function statusCondition(status: ContentStatus): SQL | undefined {
   }
 }
 
-function chunk(ids: readonly string[]): string[][] {
-  const chunks: string[][] = [];
-  for (let start = 0; start < ids.length; start += MEDIA_IDS_PER_STATEMENT) {
-    chunks.push(ids.slice(start, start + MEDIA_IDS_PER_STATEMENT));
+/**
+ * 中身から省く項目の JSON のパス。項目ごとにパラメータを使うと D1 の上限（1 つの文に 100 個）を超えうるので、
+ * 1 つの JSON の配列にして `source` で結合し、位置で取り出す。文の長さの上限（100 KB）には、2,000 項目ほどまで収まる
+ */
+function omittedPaths(fieldIds: readonly string[]) {
+  const paths = JSON.stringify(fieldIds.map((id) => `$."${id}"`));
+  return {
+    source: sql`(SELECT ${paths} AS paths) AS omitted`,
+    at: fieldIds.map((_, index) => sql.raw(`omitted.paths->>${index}`)),
+  };
+}
+
+/** JSON の列から、項目を除いて読む式。ほかの項目は、保存した JSON の文字のまま変わらない。列が NULL なら NULL になる */
+function withoutFields(
+  column: typeof contentLocales.draftData | typeof contentLocales.publishedData,
+  { at }: ReturnType<typeof omittedPaths>,
+): SQL {
+  return chunk(at, PATHS_PER_CALL)
+    .reduce(
+      (data, paths) => sql`json_remove(${data}, ${sql.join(paths, sql`, `)})`,
+      sql`${column}`,
+    )
+    .mapWith(column);
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
   }
   return chunks;
 }

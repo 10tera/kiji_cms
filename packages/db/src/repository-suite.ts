@@ -230,6 +230,7 @@ export function describeRepositories(
       const page = await opened.repositories.contents.list({
         collectionId: collection().id,
         locale: "ja",
+        omitFieldIds: [],
         orderBy: "createdAt",
         direction: "asc",
         limit: 10,
@@ -704,6 +705,7 @@ export function describeRepositories(
           const page = await contents.list({
             collectionId,
             locale: "ja",
+            omitFieldIds: [],
             orderBy: "createdAt",
             direction: "asc",
             limit: 1,
@@ -714,6 +716,80 @@ export function describeRepositories(
             contents: [await contents.findById(collectionId, id, "ja")],
             totalCount: 3,
           });
+        });
+
+        it("指定した項目を下書きと公開中の中身から省き、ほかの値は変えない", async () => {
+          const { contents } = opened.repositories;
+          const { collectionId, id } = newContent(1);
+          const kept = {
+            title: '改行\nと "引用符" と \\ と 😀 と \ud800',
+            // 桁の多い小数や大きな数が、SQL を通して丸められない
+            ratio: 0.1 + 0.2,
+            huge: 1.7976931348623157e308,
+            flag: true,
+            empty: null,
+            ...cover(1),
+          };
+          const data = { ...kept, body: "本文", old: "消したフィールド" };
+          await opened.repositories.media.insert(mediaItem(1));
+          const list = async () =>
+            (
+              await contents.list({
+                collectionId,
+                locale: "ja",
+                omitFieldIds: ["body", "old", "none"],
+                orderBy: "createdAt",
+                direction: "asc",
+                limit: 1,
+                offset: 0,
+              })
+            ).contents[0];
+
+          await contents.update(id, "ja", contentChanges({ draft: data }), 1);
+          expect(await list()).toMatchObject({ draft: kept, published: null });
+          expect((await list())?.draft).toEqual(kept);
+
+          await contents.update(
+            id,
+            "ja",
+            contentChanges({
+              draft: null,
+              published: data,
+              publishedAt: T2,
+              revisedAt: T2,
+            }),
+            2,
+          );
+          expect(await list()).toMatchObject({ draft: null });
+          expect((await list())?.published).toEqual(kept);
+        });
+
+        // D1 の上限（1 つの文のパラメータは 100 個、関数の引数は 127 個）を超えても失敗しない
+        it("省く項目が多くても、すべて省く", async () => {
+          const { contents } = opened.repositories;
+          const { collectionId, id } = newContent(1);
+          const omitFieldIds = Array.from({ length: 2000 }, (_, i) => `f${i}`);
+          const long = Object.fromEntries(
+            omitFieldIds.map((key) => [key, "x"]),
+          );
+          await contents.update(
+            id,
+            "ja",
+            contentChanges({ draft: { ...long, title: "題名" } }),
+            1,
+          );
+
+          const page = await contents.list({
+            collectionId,
+            locale: "ja",
+            omitFieldIds,
+            orderBy: "createdAt",
+            direction: "asc",
+            limit: 1,
+            offset: 0,
+          });
+
+          expect(page.contents[0]?.draft).toEqual({ title: "題名" });
         });
 
         it("作成日時の昇順・降順に並べる", async () => {
