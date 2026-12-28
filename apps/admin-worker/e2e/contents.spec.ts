@@ -1460,6 +1460,60 @@ test("状態で絞り込むと 1 ページ目から見せ、URL に残し、フ�
   await expect(page.getByText("1 / 2 ページ（全 25 件）")).toBeVisible();
 });
 
+test("画像の列は選ぶまで読み込まず、選ぶと画像を出し、読み込めないものはそう伝える", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page, [
+    ...collection.fields,
+    {
+      id: "cover",
+      label: "メイン画像",
+      type: "image",
+      required: false,
+      description: "",
+    },
+  ]);
+  const seaId = "0194a000-0000-7000-8000-0000000000f1";
+  const goneId = "0194a000-0000-7000-8000-0000000000f2";
+  server.contents = [seaId, goneId].map((mediaId, index) => ({
+    ...saved,
+    id: `0194a000-0000-7000-8000-00000000010${index}`,
+    slug: `s${index}`,
+    draft: { title: `記事${index}`, cover: { mediaId, alt: "海" } },
+    published: null,
+  }));
+  const requested: string[] = [];
+  await page.route("**/api/media/*/file", async (route) => {
+    const url = route.request().url();
+    requested.push(url);
+    await route.fulfill(
+      url.includes(seaId)
+        ? {
+            contentType: "image/svg+xml",
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100"/>',
+          }
+        : { status: 404, json: { error: { code: "not_found", message: "" } } },
+    );
+  });
+  await page.goto("/collections/blogs");
+  await expect(page.getByRole("link", { name: "記事0" })).toBeVisible();
+  await expect(
+    page.getByRole("columnheader", { name: "メイン画像" }),
+  ).toBeHidden();
+  expect(requested).toEqual([]);
+
+  await page.getByRole("button", { name: "表示する列" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "メイン画像" }).click();
+  await page.keyboard.press("Escape");
+  const image = page
+    .getByRole("row", { name: /記事0/ })
+    .getByRole("img", { name: "海" });
+  await expect(image).toHaveJSProperty("naturalWidth", 400);
+  await expect(
+    page.getByRole("row", { name: /記事1/ }).getByText("画像を表示できません"),
+  ).toBeVisible();
+});
+
 test("絞り込んだ一覧の 2 ページ目から開いた編集と作成の画面は、同じ位置の一覧に戻る", async ({
   page,
 }) => {

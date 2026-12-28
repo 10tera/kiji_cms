@@ -1,3 +1,4 @@
+import type { ImageValue } from "@kiji/core";
 import {
   columnVisibilityFeature,
   createColumnHelper,
@@ -9,6 +10,7 @@ import { cn } from "cn";
 import { useState } from "react";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail, ContentPage } from "@/data/contents";
+import { mediaFileUrl } from "@/data/media";
 import { useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
 import {
@@ -30,10 +32,12 @@ import { loadColumns, saveColumns } from "./column-storage";
 import {
   columnFields,
   columnVisibility,
+  fieldCellImage,
   fieldCellText,
   fieldColumnId,
 } from "./content-columns";
 import { contentTitle } from "./content-title";
+import { ImageThumbnail } from "./ImageThumbnail";
 import { messages } from "./messages";
 
 interface ContentTableProps {
@@ -53,7 +57,12 @@ interface ContentTableProps {
 // 並べ替え・絞り込み・ページ分けは API が行うので、表には列の表示だけを任せる（ADR 0029）
 const features = tableFeatures({
   columnVisibilityFeature,
-  columnMeta: metaHelper<{ headClassName?: string; cellClassName?: string }>(),
+  columnMeta: metaHelper<{
+    headClassName?: string;
+    cellClassName?: string;
+    /** 画像の列だけが持つ。セルに出す画像を返す */
+    image?: (content: ContentDetail) => ImageValue | null;
+  }>(),
 });
 const helper = createColumnHelper<typeof features, ContentDetail>();
 
@@ -82,8 +91,8 @@ export function ContentTable({
   const [chosen, setChosen] = useState(() => loadColumns(collection.id));
   const visibility = columnVisibility(collection.fields, chosen);
 
-  // セルはどれも文字列にし、リンクは行を描くところで付ける。ここに部品を書くと、列を作り直したときにリンクも作り直されて、
-  // フォーカスが外れる
+  // ここにセルの部品を書くと、列を作り直したときに部品も作り直されて、リンクのフォーカスが外れたり、画像を読み直したりする。
+  // 列は文字列か画像の値を返すだけにし、リンクと画像は行を描くところで付ける
   const columns = helper.columns([
     helper.accessor(
       (content) => contentTitle(collection.fields, content) ?? text.untitled,
@@ -110,11 +119,20 @@ export function ContentTable({
       header: text.columns.status,
     }),
     ...columnFields(collection.fields).map((field) =>
-      helper.accessor((content) => fieldCellText(field, content), {
-        id: fieldColumnId(field.id),
-        header: field.label,
-        meta: { headClassName: ONE_LINE, cellClassName: ONE_LINE },
-      }),
+      field.type === "image"
+        ? helper.display({
+            id: fieldColumnId(field.id),
+            header: field.label,
+            meta: {
+              headClassName: ONE_LINE,
+              image: (content) => fieldCellImage(field, content),
+            },
+          })
+        : helper.accessor((content) => fieldCellText(field, content), {
+            id: fieldColumnId(field.id),
+            header: field.label,
+            meta: { headClassName: ONE_LINE, cellClassName: ONE_LINE },
+          }),
     ),
   ]);
 
@@ -192,6 +210,10 @@ export function ContentTable({
                       <div className="*:line-clamp-2">
                         {renderContentLink(row.id, String(cell.getValue()))}
                       </div>
+                    ) : cell.column.columnDef.meta?.image ? (
+                      <ImageCell
+                        image={cell.column.columnDef.meta.image(row.original)}
+                      />
                     ) : (
                       String(cell.getValue())
                     )}
@@ -215,5 +237,14 @@ export function ContentTable({
         children
       )}
     </>
+  );
+}
+
+/** 画像の列のセルの中身。画像がなければ空にする */
+function ImageCell({ image }: { image: ImageValue | null }) {
+  return (
+    image && (
+      <ImageThumbnail src={mediaFileUrl(image.mediaId)} alt={image.alt} />
+    )
   );
 }

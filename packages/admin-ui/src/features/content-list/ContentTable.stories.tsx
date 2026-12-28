@@ -191,6 +191,84 @@ export const LongValues: Story = {
   },
 };
 
+const withImage: CollectionDetail = {
+  ...collection,
+  id: "0194a000-0000-7000-8000-0000000000c3",
+  fields: [
+    ...collection.fields,
+    {
+      id: "cover",
+      label: "メイン画像",
+      type: "image",
+      required: false,
+      description: "",
+    },
+    {
+      id: "category",
+      label: "分類",
+      type: "text",
+      required: false,
+      description: "",
+    },
+  ],
+};
+
+// 画像は選ぶまで出さない。選んでも、画像のない記事のセルは空にする
+export const Images: Story = {
+  args: {
+    collection: withImage,
+    contents: [
+      {
+        ...content,
+        draft: {
+          title: "画像あり",
+          cover: { mediaId: "0194a000-0000-7000-8000-0000000000f1", alt: "海" },
+          category: "旅",
+        },
+      },
+      {
+        ...content,
+        id: "0194a000-0000-7000-8000-0000000000d2",
+        draft: { title: "画像なし", cover: null, category: "食" },
+      },
+    ],
+  },
+  beforeEach: () => {
+    localStorage.clear();
+    return () => localStorage.clear();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(headers(canvasElement)).toEqual([
+      "タイトル",
+      "スラッグ",
+      "状態",
+      "分類",
+    ]);
+    await expect(canvas.queryByRole("img")).toBeNull();
+
+    const menu = await chooseColumns(canvasElement);
+    await userEvent.click(
+      menu.getByRole("menuitemcheckbox", { name: "メイン画像" }),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await expect(headers(canvasElement)).toEqual([
+      "タイトル",
+      "スラッグ",
+      "状態",
+      "メイン画像",
+      "分類",
+    ]);
+    const image = canvas.getByRole<HTMLImageElement>("img", { name: "海" });
+    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0));
+    const [, , , empty] = within(
+      canvas.getByRole("row", { name: /画像なし/ }),
+    ).getAllByRole("cell");
+    await expect(empty).toBeEmptyDOMElement();
+  },
+};
+
 // 取れるまでの間も列を選べるように、表の代わりのものだけを差し替える
 export const Pending: Story = {
   args: { contents: undefined, children: <p>読み込んでいます…</p> },

@@ -22,6 +22,12 @@ export const messages = defineMessages({
     /** 真偽値の列の値 */
     on: "オン",
     off: "オフ",
+    /** 画像の列の、読み上げ用の名前 */
+    image: {
+      /** 代替テキストが空のとき */
+      noAlt: "選んだ画像",
+      unavailable: "画像を表示できません",
+    },
     empty: "コンテンツはまだありません",
     emptyStatus: "「{status}」のコンテンツはありません",
     /** 消されて件数が減ったときなど */
