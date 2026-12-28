@@ -4,6 +4,7 @@ import {
   columnFields,
   columnVisibility,
   emptyMessage,
+  fieldCellImage,
   fieldCellText,
 } from "./content-columns";
 
@@ -21,6 +22,7 @@ const fields: CollectionDetail["fields"] = [
 describe("columnFields", () => {
   it("見出しに使うフィールドと、一覧に出せない種類を除く", () => {
     expect(columnFields(fields).map(({ id }) => id)).toEqual([
+      "cover",
       "status",
       "price",
       "day",
@@ -29,10 +31,11 @@ describe("columnFields", () => {
 });
 
 describe("columnVisibility", () => {
-  it("選んでいなければ、フィールドの列は定義の順に 2 つまで出す。ID が状態の列と同じでも区別する", () => {
+  it("選んでいなければ、フィールドの列は定義の順に 2 つまで出し、画像は選ぶまで出さない。ID が状態の列と同じでも区別する", () => {
     expect(columnVisibility(fields, undefined)).toEqual({
       slug: true,
       status: true,
+      "field:cover": false,
       "field:status": true,
       "field:price": true,
       "field:day": false,
@@ -43,12 +46,14 @@ describe("columnVisibility", () => {
     expect(
       columnVisibility(fields, {
         slug: false,
+        "field:cover": true,
         "field:day": true,
         "field:gone": true,
       }),
     ).toEqual({
       slug: false,
       status: true,
+      "field:cover": true,
       "field:status": false,
       "field:price": false,
       "field:day": true,
@@ -103,6 +108,22 @@ describe("fieldCellText", () => {
     expect(
       show({ ...required, type: "number", integer: true, default: 0 }, null),
     ).toBe("0");
+  });
+});
+
+describe("fieldCellImage", () => {
+  const field = { ...common, id: "a", type: "image", label: "A" } as const;
+  const sea = { mediaId: "0194a000-0000-7000-8000-0000000000f1", alt: "海" };
+  const sky = { mediaId: "0194a000-0000-7000-8000-0000000000f2", alt: "" };
+
+  it("下書きがあれば下書きの画像を出し、なくても公開中の画像では補わない", () => {
+    const published = { a: sea };
+    expect(fieldCellImage(field, { draft: null, published })).toEqual(sea);
+    expect(fieldCellImage(field, { draft: { a: sky }, published })).toEqual(
+      sky,
+    );
+    expect(fieldCellImage(field, { draft: { a: null }, published })).toBeNull();
+    expect(fieldCellImage(field, { draft: {}, published })).toBeNull();
   });
 });
 
