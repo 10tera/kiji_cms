@@ -14,6 +14,8 @@ export const messages = defineMessages({
     schemaLink: "フィールド",
     /** 同じ文言のリンクが並ぶので、どのコレクションのものかを読み上げで伝える */
     schemaLinkLabel: "「{label}」のフィールド",
+    /** 読み上げ用 */
+    contentInNewTab: "{title}（新しいタブで開く）",
     backToMedia: "メディアの一覧に戻る",
     /** 送っている途中でほかの画面に移ろうとしたときの確認 */
     leaveUploading:

@@ -86,9 +86,7 @@ export const Text: Story = {
   play: async ({ args }) => {
     const dialog = await findDialog();
     await expect(
-      dialog.getByText(
-        "種類と ID は、追加したあとで変えられません。最大文字数などの設定も、今はまだ変えられません。選択肢は、あとから足すことだけできます。",
-      ),
+      dialog.getByText("種類と ID は、追加したあとで変えられません。"),
     ).toBeVisible();
     await fillCommon(dialog);
     await userEvent.type(dialog.getByLabelText("最大文字数"), "50");

@@ -37,6 +37,14 @@ export const messages = defineMessages({
       maxLength: "{max} 文字以内で入力してください。",
       invalid: "正しい値を入力してください。",
     },
+    /** 日時の欄（shared/ui/date-time-field.tsx）を使う画面で共通の文言 */
+    dateTime: {
+      timeZoneHint: "タイムゾーン: {timeZone}",
+      incomplete: "日付と時刻を最後まで入力するか、空にしてください。",
+      missing:
+        "夏時間の始まりなどで時計が進むため、この時刻はありません。別の時刻を入力してください。",
+      notChosen: "1 回目と 2 回目のどちらかを選んでください。",
+    },
     unsupportedTimeZone:
       "このブラウザは、CMS のタイムゾーンに対応していません。ブラウザを新しくしてから、もう一度開いてください。",
     network: "通信できませんでした。ネットワークの状態を確かめてください。",

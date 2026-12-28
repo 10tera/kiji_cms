@@ -1,11 +1,11 @@
-import { fieldDescriptionSchema, labelSchema } from "@kiji/core";
-import { useId, useState } from "react";
+import type { SchemaChangeConflicts } from "@kiji/core";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
-import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
+import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -18,13 +18,15 @@ import {
 } from "@/shared/ui/dialog";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
+import { ConflictList, type RenderContentLink } from "./ConflictList";
+import { buildField, fieldEditErrors, toFieldDraft } from "./field-draft";
 import { editField } from "./field-edits";
+import { FieldSettings } from "./FieldSettings";
 import { messages } from "./messages";
-import { optionsError, parseOptions } from "./select-options";
+import { rejectedConflicts } from "./rejection";
+import { RequiredSettings } from "./RequiredSettings";
+import type { RenderWithTimeZone, TimeZoneState } from "./time-zone";
 import type { SaveFieldsInput } from "./use-save-fields";
-
-const validateLabel = fieldValidator(labelSchema);
-const validateDescription = fieldValidator(fieldDescriptionSchema);
 
 interface EditFieldDialogProps {
   /**
@@ -38,29 +40,82 @@ interface EditFieldDialogProps {
   onOpenChange: (open: boolean) => void;
   /** 保存する。失敗したら例外を投げる */
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
+  /** 保存を断られたときに見せる記事の、編集画面を開くリンク */
+  renderContentLink: RenderContentLink;
+  /** 日時のフィールドのときだけ使う */
+  renderWithTimeZone: RenderWithTimeZone;
 }
 
-/** フィールドの表示名と説明文を変え、セレクトの選択肢を足すダイアログ。ID と種類は変えられないので、見せるだけにする（ADR 0011 の論点 2） */
+/** フィールドの設定を変えるダイアログ。ID と種類は変えられないので、見せるだけにする（ADR 0011 の論点 2） */
 export function EditFieldDialog({
+  renderWithTimeZone,
+  ...props
+}: EditFieldDialogProps) {
+  const render = (timeZone: TimeZoneState) => (
+    <EditFieldForm {...props} timeZone={timeZone} />
+  );
+  return props.field.type === "datetime"
+    ? renderWithTimeZone(render)
+    : render({ status: "loading" });
+}
+
+function EditFieldForm({
   collection,
   field: original,
   open,
   onOpenChange,
   onSave,
-}: EditFieldDialogProps) {
+  renderContentLink,
+  timeZone,
+}: Omit<EditFieldDialogProps, "renderWithTimeZone"> & {
+  /** 日時のフィールドのときだけ使う */
+  timeZone: TimeZoneState;
+}) {
   const text = useMessages(messages);
-  const optionsId = useId();
+  const { incomplete } = useMessages(sharedMessages).dateTime;
+  /** 既定値の欄の名前 */
+  const defaultName =
+    original.type === "datetime" ? "defaultDateTime" : "default";
   /** 欄に結び付かない失敗（同時の更新、通信の失敗など） */
   const [submitError, setSubmitError] = useState<string>();
+  /** タイムゾーンを読めていないために、保存を止めたか */
+  const [waitsForTimeZone, setWaitsForTimeZone] = useState(false);
+  /** 公開中の記事と食い違って断られたときの、合わない記事 */
+  const [conflicts, setConflicts] = useState<SchemaChangeConflicts>();
+  /** 既定値の日付や日時が途中までか。空として届くので、空にしたと取り違えて保存しないようにする */
+  const incompleteRef = useRef(false);
   const form = useAppForm({
-    defaultValues: {
-      label: original.label,
-      description: original.description,
-      newOptions: "",
+    defaultValues: toFieldDraft(original),
+    validators: {
+      onChange: ({ value }) => {
+        const fields = fieldEditErrors(value, original);
+        return fields && { fields };
+      },
+      onSubmit: ({ value }) =>
+        value.required && incompleteRef.current
+          ? {
+              fields: {
+                [defaultName]:
+                  original.type === "datetime"
+                    ? incomplete
+                    : text.required.defaultIncomplete,
+              },
+            }
+          : undefined,
     },
     onSubmit: async ({ value }) => {
-      setSubmitError(undefined);
-      const fields = editField(collection.fields, original.id, value);
+      // 既定値を決める機会がないまま、既定値なしの必須にしない。ほかの設定の変更は止めない
+      if (
+        original.type === "datetime" &&
+        !original.required &&
+        value.required &&
+        timeZone.status !== "ready"
+      ) {
+        setWaitsForTimeZone(true);
+        return;
+      }
+      const edited = buildField(value, original);
+      const fields = editField(collection.fields, edited);
       if (!fields) {
         onOpenChange(false);
         return;
@@ -69,6 +124,11 @@ export function EditFieldDialog({
       try {
         await onSave({ id, name, version, fields });
       } catch (error) {
+        const rejected = rejectedConflicts(error);
+        if (rejected) {
+          setConflicts(rejected);
+          return;
+        }
         const code = error instanceof ApiError ? error.code : undefined;
         setSubmitError(
           code === "version_conflict"
@@ -79,9 +139,7 @@ export function EditFieldDialog({
         );
         return;
       }
-      toast.success(
-        formatMessage(text.edit.saved, { label: value.label.trim() }),
-      );
+      toast.success(formatMessage(text.edit.saved, { label: edited.label }));
       onOpenChange(false);
     },
   });
@@ -102,6 +160,20 @@ export function EditFieldDialog({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
+            // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
+            setSubmitError(undefined);
+            setConflicts(undefined);
+            setWaitsForTimeZone(false);
+            incompleteRef.current = [
+              ...event.currentTarget.querySelectorAll("input"),
+            ].some(({ validity }) => validity.badInput);
+            // 前に見つかった誤りが残っていると、直しても送れない。欄を出していなければ、状態もない
+            if (form.getFieldMeta(defaultName)) {
+              form.setFieldMeta(defaultName, (fieldMeta) => ({
+                ...fieldMeta,
+                errorMap: { ...fieldMeta.errorMap, onSubmit: undefined },
+              }));
+            }
             void form.handleSubmit();
           }}
         >
@@ -115,10 +187,7 @@ export function EditFieldDialog({
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            <form.AppField
-              name="label"
-              validators={{ onChange: validateLabel }}
-            >
+            <form.AppField name="label">
               {(field) => (
                 <field.TextField
                   label={text.columns.label}
@@ -127,10 +196,7 @@ export function EditFieldDialog({
                 />
               )}
             </form.AppField>
-            <form.AppField
-              name="description"
-              validators={{ onChange: validateDescription }}
-            >
+            <form.AppField name="description">
               {(field) => (
                 <field.TextareaField
                   label={text.edit.description}
@@ -138,40 +204,28 @@ export function EditFieldDialog({
                 />
               )}
             </form.AppField>
-            {original.type === "select" && (
-              <>
-                <div className="grid gap-2 text-sm">
-                  <p id={optionsId} className="font-medium">
-                    {text.edit.options}
-                  </p>
-                  <ul aria-labelledby={optionsId} className="list-disc pl-5">
-                    {original.options.map((option) => (
-                      <li key={option}>{option}</li>
-                    ))}
-                  </ul>
-                </div>
-                <form.AppField
-                  name="newOptions"
-                  validators={{
-                    // 今ある選択肢との重複と、合わせた数の上限も確かめる
-                    onChange: ({ value }) =>
-                      optionsError([
-                        ...original.options,
-                        ...parseOptions(value),
-                      ]),
-                  }}
-                >
-                  {(field) => (
-                    <field.TextareaField
-                      label={text.edit.newOptions}
-                      description={text.edit.newOptionsHint}
-                    />
-                  )}
-                </form.AppField>
-              </>
-            )}
+            <FieldSettings
+              form={form}
+              type={original.type}
+              optionsHint={text.edit.optionsHint}
+            />
+            <RequiredSettings
+              form={form}
+              type={original.type}
+              original={original}
+              timeZone={timeZone}
+            />
           </FieldGroup>
           <FieldError>{submitError}</FieldError>
+          {waitsForTimeZone && timeZone.status !== "ready" && (
+            <FieldError>{text.required.timeZoneNotReady}</FieldError>
+          )}
+          {conflicts && (
+            <ConflictList
+              conflicts={conflicts}
+              renderContentLink={renderContentLink}
+            />
+          )}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
               {text.cancel}

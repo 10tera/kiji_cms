@@ -39,7 +39,6 @@ export const messages = defineMessages({
     minHint: "{min} 以上",
     maxHint: "{max} 以下",
     integerHint: "整数のみ",
-    timeZoneHint: "タイムゾーン: {timeZone}",
     /** 任意の真偽値の選択肢。未設定は、値がない状態 */
     unset: "未設定",
     on: "オン",
@@ -48,13 +47,6 @@ export const messages = defineMessages({
     noSelection: "（選択なし）",
     /** 今の選択肢にない値が保存されているとき */
     removedOption: "{value}（今の選択肢にありません）",
-    dateTime: {
-      /** 時計が戻って 2 回ある時刻を入れたとき */
-      repeated:
-        "夏時間の終わりなどで時計が戻るため、この時刻は 2 回あります。どちらの時刻かを選んでください。",
-      earlier: "1 回目（UTC{offset}）",
-      later: "2 回目（UTC{offset}）",
-    },
     image: {
       select: "画像を選ぶ",
       change: "画像を変える",
@@ -80,10 +72,6 @@ export const messages = defineMessages({
       imageGone:
         "この画像は見つかりませんでした。削除された可能性があります。選び直してください。",
       incompleteDate: "日付を最後まで入力するか、空にしてください。",
-      incompleteDateTime: "日付と時刻を最後まで入力するか、空にしてください。",
-      missingTime:
-        "夏時間の始まりなどで時計が進むため、この時刻はありません。別の時刻を入力してください。",
-      notChosen: "1 回目と 2 回目のどちらかを選んでください。",
     },
     noFields:
       "このコレクションには、まだフィールドがありません。先にフィールドを追加してください。",

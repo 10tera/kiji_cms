@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { DateTimeField } from "./DateTimeField";
+import { DateTimeField } from "./date-time-field";
 
 const meta = {
-  title: "features/content-editor/DateTimeField",
+  title: "shared/ui/DateTimeField",
   component: DateTimeField,
   args: {
     name: "startsAt",
