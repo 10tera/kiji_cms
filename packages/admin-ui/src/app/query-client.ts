@@ -44,6 +44,11 @@ export function createQueryClient({
         refetchOnWindowFocus: false,
         retry: shouldRetry,
       },
+      mutations: {
+        // 既定ではオフラインの間は始まらず、理由も出ないまま、つながったときに黙って送られる。公開や削除があとから実行されないように、
+        // すぐに失敗させる
+        networkMode: "always",
+      },
     },
   });
 }
