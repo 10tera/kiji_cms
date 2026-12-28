@@ -48,6 +48,7 @@ const meta = {
     error: null,
     onRetry: fn(),
     onSave: fn<(input: SaveFieldsInput) => Promise<void>>(async () => {}),
+    renderContentLink: ({ id, title }) => <a href={`#${id}`}>{title}</a>,
   },
 } satisfies Meta<typeof SchemaEditor>;
 

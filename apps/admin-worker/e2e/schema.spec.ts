@@ -350,3 +350,64 @@ test("ほかの人が先に同じフィールドを消していたら、もう�
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   expect(server.collection.version).toBe(2);
 });
+
+test("公開中の記事と合わない変更を断られたら、入力を残したまま別のタブで記事を開き、もう一度保存できる", async ({
+  context,
+  page,
+}) => {
+  await serveBlogs(page);
+  const contentId = "0194a000-0000-7000-8000-0000000000d1";
+  let isRejected = true;
+  // あとから足した差し替えが先に呼ばれる
+  await page.route("**/api/collections/blogs", async (route) => {
+    if (route.request().method() === "PATCH" && isRejected) {
+      await route.fulfill({
+        status: 422,
+        json: {
+          error: {
+            code: "schema_change_rejected",
+            message: "x",
+            details: {
+              contents: [
+                {
+                  id: contentId,
+                  slug: "hello",
+                  locale: "ja",
+                  status: "published",
+                  title: "はじめまして",
+                  problems: [{ fieldId: "body", reason: "required" }],
+                },
+              ],
+              contentCount: 1,
+            },
+          },
+        },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.getByRole("button", { name: "「本文」を編集" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "必須にする" }).click();
+  await dialog.getByLabel("既定値").fill("準備中");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("公開中の記事 1 件が");
+
+  const opened = context.waitForEvent("page");
+  await dialog
+    .getByRole("link", { name: "はじめまして（新しいタブで開く）" })
+    .click();
+  expect(new URL((await opened).url()).pathname).toBe(
+    `/collections/blogs/${contentId}`,
+  );
+
+  isRejected = false;
+  await expect(dialog.getByLabel("既定値")).toHaveValue("準備中");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("row", { name: "本文 body テキストエリア 必須" }),
+  ).toBeVisible();
+});

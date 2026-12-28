@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/shared/ui/table";
 import { AddFieldDialog } from "./AddFieldDialog";
+import type { RenderContentLink } from "./ConflictList";
 import { DeleteFieldDialog } from "./DeleteFieldDialog";
 import { EditFieldDialog } from "./EditFieldDialog";
 import type { MoveDirection } from "./field-edits";
@@ -32,6 +33,8 @@ interface SchemaEditorProps {
   onRetry: () => void;
   /** フィールド定義を保存する。失敗したら例外を投げる */
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
+  /** 保存を断られたときに見せる記事の、編集画面を開くリンク。URL はルートが決める */
+  renderContentLink: RenderContentLink;
 }
 
 /** コレクションのフィールドの定義の画面。取得の状態は受け取るだけにして、取得そのものはルートで行う */
@@ -40,6 +43,7 @@ export function SchemaEditor({
   error,
   onRetry,
   onSave,
+  renderContentLink,
 }: SchemaEditorProps) {
   const text = useMessages(messages);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -61,6 +65,7 @@ export function SchemaEditor({
         <FieldTable
           collection={collection}
           onSave={onSave}
+          renderContentLink={renderContentLink}
           headingRef={headingRef}
         />
       </SchemaEditorFrame>
@@ -109,10 +114,12 @@ function SchemaEditorFrame({
 function FieldTable({
   collection,
   onSave,
+  renderContentLink,
   headingRef,
 }: {
   collection: CollectionDetail;
   onSave: SchemaEditorProps["onSave"];
+  renderContentLink: RenderContentLink;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const text = useMessages(messages);
@@ -166,7 +173,7 @@ function FieldTable({
               <TableCell className="font-mono">{field.id}</TableCell>
               <TableCell>{text.types[field.type]}</TableCell>
               <TableCell>
-                {field.required ? text.required : text.optional}
+                {field.required ? text.isRequired : text.optional}
               </TableCell>
               <TableCell className="text-right">
                 <MoveButton
@@ -251,6 +258,7 @@ function FieldTable({
           open={editDialog.open}
           onOpenChange={editDialog.setOpen}
           onSave={onSave}
+          renderContentLink={renderContentLink}
         />
       )}
       {deleteDialog.target && (

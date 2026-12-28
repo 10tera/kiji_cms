@@ -1,68 +1,70 @@
 import { describe, expect, it } from "vitest";
 import type { CollectionDetail } from "@/data/collections";
+import { buildField, type FieldDraft, toFieldDraft } from "./field-draft";
 import { editField, moveField, removeField } from "./field-edits";
 
-const fields: CollectionDetail["fields"] = [
-  {
-    id: "title",
-    type: "text",
-    label: "タイトル",
-    required: true,
-    description: "",
-    maxLength: 50,
-  },
-  {
-    id: "body",
-    type: "textarea",
-    label: "本文",
-    required: false,
-    description: "記事の中身",
-  },
-];
+type Field = CollectionDetail["fields"][number];
+
+const title = {
+  id: "title",
+  type: "text",
+  label: "タイトル",
+  required: true,
+  description: "",
+  maxLength: 50,
+} satisfies Field;
+const body = {
+  id: "body",
+  type: "textarea",
+  label: "本文",
+  required: false,
+  description: "記事の中身",
+} satisfies Field;
+const fields: readonly Field[] = [title, body];
+
+// 欄の値から作った定義は、省いた設定に undefined が入る
+const rebuilt = (field: Field, values: Partial<FieldDraft> = {}) =>
+  buildField({ ...toFieldDraft(field), ...values }, field);
 
 describe("editField", () => {
-  it("表示名と説明文だけを変え、ほかの設定・ほかのフィールド・並びはそのままにする", () => {
+  it("変えたフィールドだけを置き換え、ほかのフィールドと並びはそのままにする", () => {
     expect(
-      editField(fields, "title", {
-        label: "題名",
-        description: "短めに",
-        newOptions: "",
-      }),
-    ).toEqual([
-      { ...fields[0], label: "題名", description: "短めに" },
-      fields[1],
-    ]);
+      editField(
+        fields,
+        rebuilt(title, { label: "題名", description: "短めに" }),
+      ),
+    ).toEqual([{ ...title, label: "題名", description: "短めに" }, body]);
   });
 
   it("説明文は空にできる", () => {
-    expect(
-      editField(fields, "body", {
-        label: "本文",
-        description: "",
-        newOptions: "",
-      }),
-    ).toEqual([fields[0], { ...fields[1], description: "" }]);
+    expect(editField(fields, rebuilt(body, { description: "" }))).toEqual([
+      title,
+      { ...body, description: "" },
+    ]);
   });
 
   it("前後の空白は取り、空白を足しただけなら undefined を返す", () => {
     expect(
-      editField(fields, "body", {
-        label: " 本文 ",
-        description: "記事の中身\n",
-        newOptions: "",
-      }),
+      editField(
+        fields,
+        rebuilt(body, { label: " 本文 ", description: "記事の中身\n" }),
+      ),
     ).toBeUndefined();
     expect(
-      editField(fields, "title", {
-        label: " 題名 ",
-        description: " ",
-        newOptions: "",
-      }),
-    ).toEqual([{ ...fields[0], label: "題名" }, fields[1]]);
+      editField(fields, rebuilt(title, { label: " 題名 ", description: " " })),
+    ).toEqual([{ ...title, label: "題名" }, body]);
+  });
+
+  it("設定を外したことも、変わったとみなす", () => {
+    const { maxLength: _, ...unlimited } = title;
+    expect(editField(fields, rebuilt(title, { maxLength: "" }))).toEqual([
+      unlimited,
+      body,
+    ]);
   });
 
   describe("セレクトの選択肢", () => {
-    const category: CollectionDetail["fields"][number] = {
+    const category: Field = {
       id: "category",
       type: "select",
       label: "分類",
@@ -70,30 +72,40 @@ describe("editField", () => {
       description: "",
       options: ["お知らせ", "日記"],
     };
-    const edit = { label: "分類", description: "" };
 
-    it("今ある選択肢をそのまま残し、最後に足す", () => {
+    it("足す・消す・並べ替えることができる", () => {
       expect(
-        editField([category, ...fields], "category", {
-          ...edit,
-          newOptions: " 告知 \n\nコラム\n",
-        }),
+        editField(
+          [category, ...fields],
+          rebuilt(category, { options: "日記\n 告知 \n\nお知らせ\n" }),
+        ),
       ).toEqual([
-        { ...category, options: ["お知らせ", "日記", "告知", "コラム"] },
+        { ...category, options: ["日記", "告知", "お知らせ"] },
         ...fields,
       ]);
+      expect(
+        editField([category], rebuilt(category, { options: "日記" })),
+      ).toEqual([{ ...category, options: ["日記"] }]);
     });
 
-    it("空の行だけなら、変わっていないとみなす", () => {
+    it("空の行を足しただけなら、変わっていないとみなす", () => {
       expect(
-        editField([category], "category", { ...edit, newOptions: " \n" }),
+        editField(
+          [category],
+          rebuilt(category, { options: "お知らせ\n日記\n \n" }),
+        ),
       ).toBeUndefined();
     });
+  });
+
+  it("もうないフィールドなら undefined を返す", () => {
+    expect(
+      editField([body], rebuilt(title, { label: "題名" })),
+    ).toBeUndefined();
   });
 });
 
 describe("moveField", () => {
-  const [title, body] = fields;
   const cover: CollectionDetail["fields"][number] = {
     id: "cover",
     type: "image",
