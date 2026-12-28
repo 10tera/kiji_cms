@@ -47,6 +47,7 @@ type Story = StoryObj<typeof meta>;
 
 // 必須にしたときだけ、既定値の欄を出す
 export const Optional: Story = {
+  args: { original: { ...common, type: "text", required: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const required = canvas.getByRole("checkbox", { name: "必須にする" });
@@ -124,7 +125,11 @@ export const DateTime: Story = {
 };
 
 export const OptionalDateTime: Story = {
-  args: { type: "datetime", timeZone: newYork },
+  args: {
+    type: "datetime",
+    original: { ...common, type: "datetime", required: false },
+    timeZone: newYork,
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const required = canvas.getByRole("checkbox", { name: "必須にする" });
@@ -153,6 +158,7 @@ const onRetry = fn();
 export const TimeZoneFailedToRequire: Story = {
   args: {
     type: "datetime",
+    original: { ...common, type: "datetime", required: false },
     timeZone: { status: "failed", error: new Error("x"), onRetry: () => {} },
   },
   play: async ({ canvasElement }) => {
@@ -185,5 +191,17 @@ export const TimeZoneFailed: Story = {
       canvas.getByRole("button", { name: "もう一度読み込む" }),
     );
     await expect(onRetry).toHaveBeenCalledOnce();
+  },
+};
+
+// 追加するときの画像。既定値を持てないので、別の案内にする
+export const NewImage: Story = {
+  args: { type: "image" },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("checkbox", { name: "必須にする" }),
+    ).toHaveAccessibleDescription(
+      "公開中の記事があると、必須では追加できません。",
+    );
   },
 };

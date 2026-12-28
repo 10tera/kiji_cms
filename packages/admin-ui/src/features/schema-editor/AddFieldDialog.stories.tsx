@@ -1,5 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
+import {
+  expect,
+  fireEvent,
+  fn,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "storybook/test";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
 import { Toaster } from "@/shared/ui/sonner";
@@ -35,6 +43,8 @@ const meta = {
     open: true,
     onOpenChange: fn(),
     onSave: fn<(input: SaveFieldsInput) => Promise<void>>(async () => {}),
+    renderWithTimeZone: (render) =>
+      render({ status: "ready", timeZone: "America/New_York" }),
   },
   render: (args) => (
     <>
@@ -158,13 +168,16 @@ export const SelectType: Story = {
   },
 };
 
-// 既定値は必須のフィールドだけが持つ（ADR 0033）。ここで足すのは任意のフィールドなので、設定の欄を出さない
+// 既定値は必須のフィールドだけが持つ（ADR 0033）ので、任意のままなら欄を出さない
 export const BooleanType: Story = {
   play: async ({ args }) => {
     const dialog = await findDialog();
     await fillCommon(dialog);
     await chooseType(dialog, "真偽値");
-    await expect(dialog.queryByRole("checkbox")).toBeNull();
+    await expect(
+      dialog.getByRole("checkbox", { name: "必須にする" }),
+    ).not.toBeChecked();
+    await expect(dialog.queryByLabelText("既定値")).toBeNull();
     await submit(dialog);
     await waitFor(() =>
       expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
@@ -276,5 +289,223 @@ export const NotFound: Story = {
     await expect(await dialog.findByRole("alert")).toHaveTextContent(
       "コレクションが見つかりませんでした。",
     );
+  },
+};
+
+const requireField = (dialog: Dialog) =>
+  userEvent.click(dialog.getByRole("checkbox", { name: "必須にする" }));
+
+export const RequiredWithDefault: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await expect(
+      dialog.getByRole("checkbox", { name: "必須にする" }),
+    ).toHaveAccessibleDescription(
+      "公開中の記事があるときは、既定値も決めてください。",
+    );
+    await requireField(dialog);
+    const input = dialog.getByLabelText("既定値");
+    await expect(input).toHaveAccessibleDescription(
+      /前からある公開中の記事では、公開 API がこの値を返します。/,
+    );
+    await userEvent.type(input, "無題");
+    await submit(dialog);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        added({ type: "text", required: true, default: "無題" }),
+      ),
+    );
+  },
+};
+
+// 記事がなければ既定値は要らないので、なくても送る（ADR 0033 の論点 2）
+export const RequiredWithoutDefault: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await requireField(dialog);
+    await submit(dialog);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        added({ type: "text", required: true }),
+      ),
+    );
+  },
+};
+
+// 前の種類の既定値を引き継ぐと、「abc」が真偽値のオフとして保存されてしまう
+export const SwitchTypeWithDefault: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await requireField(dialog);
+    await userEvent.type(dialog.getByLabelText("既定値"), "abc");
+    // 同じ種類を選び直しただけなら消えない
+    await chooseType(dialog, "テキスト");
+    await expect(dialog.getByLabelText("既定値")).toHaveValue("abc");
+    await chooseType(dialog, "真偽値");
+    await submit(dialog);
+    const choice = dialog.getByRole("combobox", { name: "既定値" });
+    await waitFor(() =>
+      expect(choice).toHaveAccessibleDescription(/既定値を選んでください。/),
+    );
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    await userEvent.click(choice);
+    await userEvent.click(await screen.findByRole("option", { name: "オン" }));
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await submit(dialog);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        added({ type: "boolean", required: true, default: true }),
+      ),
+    );
+  },
+};
+
+export const RequiredDateTime: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await requireField(dialog);
+    await chooseType(dialog, "日時");
+    const input = dialog.getByLabelText<HTMLInputElement>("既定値");
+    // 途中の入力は、ブラウザの外からは作れないので、その状態だけをまねる
+    Object.defineProperty(input, "validity", {
+      configurable: true,
+      value: { badInput: true },
+    });
+    await submit(dialog);
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(
+        /日付と時刻を最後まで入力するか、空にしてください。/,
+      ),
+    );
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    Object.defineProperty(input, "validity", { value: { badInput: false } });
+    await fireEvent.change(input, { target: { value: "2026-12-24T12:00" } });
+    await submit(dialog);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        added({
+          type: "datetime",
+          required: true,
+          default: "2026-12-24T17:00:00.000Z",
+        }),
+      ),
+    );
+  },
+};
+
+// 途中まで打った日付の誤りが、種類を変えたあとの追加を止めない
+export const SwitchTypeWithIncompleteDate: Story = {
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await requireField(dialog);
+    await chooseType(dialog, "日付");
+    Object.defineProperty(dialog.getByLabelText("既定値"), "validity", {
+      value: { badInput: true },
+    });
+    await submit(dialog);
+    await dialog.findByText("日付を最後まで入力するか、空にしてください。");
+    await chooseType(dialog, "画像");
+    await submit(dialog);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        added({ type: "image", required: true }),
+      ),
+    );
+  },
+};
+
+// 既定値を決める機会がないまま、必須の日時を足さない。任意なら足せる
+export const DateTimeWithoutTimeZone: Story = {
+  args: {
+    renderWithTimeZone: (render) =>
+      render({ status: "failed", error: new Error("x"), onRetry: () => {} }),
+  },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await chooseType(dialog, "日時");
+    await requireField(dialog);
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      /読み込めるまで、必須では追加できません。/,
+    );
+    await submit(dialog);
+    await dialog.findByText(/読めていないため、追加しませんでした。/);
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    await requireField(dialog);
+    await submit(dialog);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledExactlyOnceWith(
+        added({ type: "datetime" }),
+      ),
+    );
+  },
+};
+
+const rejectRequired = fn(async () => {
+  throw new ApiError(422, "schema_change_rejected", "x", {
+    contents: [
+      {
+        id: "0194a000-0000-7000-8000-0000000000d1",
+        slug: "hello",
+        locale: "ja",
+        status: "published",
+        title: "はじめまして",
+        problems: [{ fieldId: "item", reason: "required" }],
+      },
+    ],
+    contentCount: 12,
+  });
+});
+
+// まだないフィールドの値は記事の側で入れられないので、記事の一覧ではなく、足し方を伝える
+export const Rejected: Story = {
+  args: { onSave: rejectRequired },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await requireField(dialog);
+    await submit(dialog);
+    await expect(await dialog.findByRole("alert")).toHaveTextContent(
+      /公開中の記事が 12 件あるため、.*既定値を決めるか、任意で追加して/,
+    );
+    await expect(dialog.queryByText("はじめまして")).toBeNull();
+    await expect(args.onOpenChange).not.toHaveBeenCalled();
+    await expect(dialog.getByLabelText("表示名")).toHaveValue("項目");
+  },
+};
+
+export const ImageRejected: Story = {
+  args: { onSave: rejectRequired },
+  play: async () => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await chooseType(dialog, "画像");
+    await requireField(dialog);
+    await expect(dialog.queryByLabelText("既定値")).toBeNull();
+    await submit(dialog);
+    await expect(await dialog.findByRole("alert")).toHaveTextContent(
+      /必須の画像は追加できません。任意で追加して/,
+    );
+  },
+};
+
+export const DateTimeWhileLoadingTimeZone: Story = {
+  args: { renderWithTimeZone: (render) => render({ status: "loading" }) },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await fillCommon(dialog);
+    await chooseType(dialog, "日時");
+    await requireField(dialog);
+    await submit(dialog);
+    await dialog.findByText(/読めていないため、追加しませんでした。/);
+    await expect(args.onSave).not.toHaveBeenCalled();
   },
 };

@@ -509,3 +509,63 @@ test("日時の既定値は、開くたびにタイムゾーンを読み、読�
   await page.getByRole("button", { name: "「開始日時」を編集" }).click();
   await expect(dialog.getByLabel("既定値")).toHaveValue("2026-12-25T02:00");
 });
+
+test("既定値のない必須のフィールドの追加を断られたら、既定値を決めてもう一度追加できる", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  // あとから足した差し替えが先に呼ばれる
+  await page.route("**/api/collections/blogs", async (route) => {
+    if (
+      route.request().method() === "PATCH" &&
+      !route.request().postData()?.includes("準備中")
+    ) {
+      await route.fulfill({
+        status: 422,
+        json: {
+          error: {
+            code: "schema_change_rejected",
+            message: "x",
+            details: {
+              contents: [
+                {
+                  id: "0194a000-0000-7000-8000-0000000000d1",
+                  slug: "hello",
+                  locale: "ja",
+                  status: "published",
+                  title: "はじめまして",
+                  problems: [{ fieldId: "summary", reason: "required" }],
+                },
+              ],
+              contentCount: 1,
+            },
+          },
+        },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.getByRole("button", { name: "フィールドを追加" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("表示名").fill("概要");
+  await dialog.getByLabel("ID", { exact: true }).fill("summary");
+  await dialog.getByRole("checkbox", { name: "必須にする" }).click();
+  await dialog.getByRole("button", { name: "追加" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "公開中の記事が 1 件あるため",
+  );
+  expect(server.patches).toEqual([]);
+
+  await dialog.getByLabel("既定値").fill("準備中");
+  await dialog.getByRole("button", { name: "追加" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("row", { name: "概要 summary テキスト 必須" }),
+  ).toBeVisible();
+  expect(server.patches[0]?.fields.at(-1)).toMatchObject({
+    required: true,
+    default: "準備中",
+  });
+});

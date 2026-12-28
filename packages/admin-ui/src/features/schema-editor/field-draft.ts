@@ -25,7 +25,7 @@ import { optionsError, parseOptions } from "./select-options";
 // フィールドを追加・編集する欄の値と、そこからフィールド定義を作る計算。規則は API と同じ core のスキーマのもので、
 // ここでは欄の文字列を値に直すことと、どの欄に何を出すかだけを決める
 
-/** 追加と編集の欄の値。種類や必須を切り替えても入力を失わないように、すべての種類の設定を持つ */
+/** 追加と編集の欄の値。種類や必須を切り替えても入力を失わないように、すべての種類の設定を持つ（既定値だけは、種類を変えたら捨てる。AddFieldDialog） */
 export interface FieldDraft {
   type: FieldType;
   id: string;

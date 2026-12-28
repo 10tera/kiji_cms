@@ -1,5 +1,5 @@
 import { fieldTypes, maxFields } from "@kiji/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
@@ -17,9 +17,18 @@ import {
 } from "@/shared/ui/dialog";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
+import {
+  defaultNames,
+  hasIncompleteInput,
+  incompleteDefaultErrors,
+  lacksTimeZone,
+} from "./default-input";
 import { buildField, emptyFieldDraft, fieldDraftErrors } from "./field-draft";
 import { FieldSettings } from "./FieldSettings";
 import { messages } from "./messages";
+import { rejectedConflicts } from "./rejection";
+import { RequiredSettings } from "./RequiredSettings";
+import type { RenderWithTimeZone, TimeZoneState } from "./time-zone";
 import type { SaveFieldsInput } from "./use-save-fields";
 
 interface AddFieldDialogProps {
@@ -34,19 +43,37 @@ interface AddFieldDialogProps {
   onOpenChange: (open: boolean) => void;
   /** 保存する。失敗したら例外を投げる */
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
+  /** 日時の既定値の入力に使う。種類は開いたあとで選ぶので、いつも取り始めておく */
+  renderWithTimeZone: RenderWithTimeZone;
 }
 
 /** フィールドを最後に足すダイアログ。使う側は、開くたびに key を変えて新しく始める */
 export function AddFieldDialog({
+  renderWithTimeZone,
+  ...props
+}: AddFieldDialogProps) {
+  return renderWithTimeZone((timeZone) => (
+    <AddFieldForm {...props} timeZone={timeZone} />
+  ));
+}
+
+function AddFieldForm({
   collection,
   collectionId,
   open,
   onOpenChange,
   onSave,
-}: AddFieldDialogProps) {
+  timeZone,
+}: Omit<AddFieldDialogProps, "renderWithTimeZone"> & {
+  timeZone: TimeZoneState;
+}) {
   const text = useMessages(messages);
   /** 欄に結び付かない失敗（同時の更新、通信の失敗など） */
   const [submitError, setSubmitError] = useState<string>();
+  /** タイムゾーンを読めていないために、追加を止めたか */
+  const [waitsForTimeZone, setWaitsForTimeZone] = useState(false);
+  /** 既定値の日付や日時が途中までか */
+  const incompleteRef = useRef(false);
   const form = useAppForm({
     defaultValues: emptyFieldDraft,
     validators: {
@@ -54,10 +81,18 @@ export function AddFieldDialog({
         const fields = fieldDraftErrors(value, collection);
         return fields && { fields };
       },
+      onSubmit: ({ value }) =>
+        value.required && incompleteRef.current
+          ? { fields: incompleteDefaultErrors(value) }
+          : undefined,
     },
     onSubmit: async ({ value }) => {
       if (collection.fields.length >= maxFields) {
         setSubmitError(formatMessage(text.add.tooMany, { max: maxFields }));
+        return;
+      }
+      if (lacksTimeZone(value, undefined, timeZone)) {
+        setWaitsForTimeZone(true);
         return;
       }
       const field = buildField(value);
@@ -69,6 +104,19 @@ export function AddFieldDialog({
           fields: [...collection.fields, field],
         });
       } catch (error) {
+        const rejected = rejectedConflicts(error);
+        if (rejected) {
+          // まだないフィールドの値は記事の側で入れられないので、記事の一覧ではなく、足し方を伝える
+          setSubmitError(
+            formatMessage(
+              field.type === "image"
+                ? text.add.imageRejected
+                : text.add.requiredRejected,
+              { count: rejected.contentCount },
+            ),
+          );
+          return;
+        }
         const code = error instanceof ApiError ? error.code : undefined;
         setSubmitError(
           code === "version_conflict"
@@ -102,6 +150,17 @@ export function AddFieldDialog({
             event.preventDefault();
             // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
             setSubmitError(undefined);
+            setWaitsForTimeZone(false);
+            incompleteRef.current = hasIncompleteInput(event.currentTarget);
+            // 前に見つかった誤りが残っていると、直しても送れない。欄を出していなければ、状態もない
+            for (const name of defaultNames) {
+              if (form.getFieldMeta(name)) {
+                form.setFieldMeta(name, (fieldMeta) => ({
+                  ...fieldMeta,
+                  errorMap: { ...fieldMeta.errorMap, onSubmit: undefined },
+                }));
+              }
+            }
             void form.handleSubmit();
           }}
         >
@@ -110,7 +169,17 @@ export function AddFieldDialog({
             <DialogDescription>{text.add.fixed}</DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            <form.AppField name="type">
+            <form.AppField
+              name="type"
+              listeners={{
+                // 前の種類の既定値は、別の種類では意味が変わる（「abc」が真偽値のオフになるなど）ので、引き継がない
+                onChange: () => {
+                  for (const name of defaultNames) {
+                    form.resetField(name);
+                  }
+                },
+              }}
+            >
               {(field) => (
                 <field.SelectField
                   label={text.columns.type}
@@ -151,15 +220,26 @@ export function AddFieldDialog({
             </form.AppField>
             <form.Subscribe selector={(state) => state.values.type}>
               {(type) => (
-                <FieldSettings
-                  form={form}
-                  type={type}
-                  optionsHint={text.add.optionsHint}
-                />
+                <>
+                  <FieldSettings
+                    form={form}
+                    type={type}
+                    optionsHint={text.add.optionsHint}
+                  />
+                  <RequiredSettings
+                    form={form}
+                    type={type}
+                    original={undefined}
+                    timeZone={timeZone}
+                  />
+                </>
               )}
             </form.Subscribe>
           </FieldGroup>
           <FieldError>{submitError}</FieldError>
+          {waitsForTimeZone && timeZone.status !== "ready" && (
+            <FieldError>{text.add.timeZoneNotReady}</FieldError>
+          )}
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>
               {text.cancel}
