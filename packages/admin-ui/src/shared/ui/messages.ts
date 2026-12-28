@@ -20,6 +20,13 @@ export const messages = defineMessages({
       /** トーストを閉じるボタンの読み上げ用の名前 */
       close: "通知を閉じる",
     },
+    /** 描画の途中で想定外の例外が起きたとき */
+    errorScreen: {
+      title: "画面を表示できませんでした",
+      description:
+        "再読み込みしても直らないときは、管理者に連絡してください。入力中の内容があった場合は、残っていません。",
+      reload: "再読み込み",
+    },
     loading: {
       loading: "読み込んでいます…",
       offline:

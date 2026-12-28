@@ -5,12 +5,14 @@ import {
 } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/router";
 import { useMessages } from "@/shared/lib/i18n";
+import { ErrorScreen } from "@/shared/ui/error-screen";
 import { Toaster } from "@/shared/ui/sonner";
 import { messages } from "./-messages";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
   notFoundComponent: NotFound,
+  errorComponent: RootError,
 });
 
 function RootLayout() {
@@ -48,6 +50,15 @@ function RootLayout() {
       {/* どの画面からでも toast() で出せるように、表示の場所はルートのレイアウトに 1 つだけ置く */}
       <Toaster />
     </div>
+  );
+}
+
+/** ヘッダーなど、レイアウトそのものの描画に失敗したとき。ページ全体に出す */
+function RootError() {
+  return (
+    <main className="min-h-screen bg-background px-6 py-4 text-foreground">
+      <ErrorScreen />
+    </main>
   );
 }
 

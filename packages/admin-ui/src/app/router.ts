@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
+import { ErrorScreen } from "@/shared/ui/error-screen";
 import { routeTree } from "./routeTree.gen";
 
 export interface RouterContext {
@@ -19,6 +20,9 @@ export function createAppRouter(options: {
     // Router 側では loader の結果をキャッシュしない
     defaultPreloadStaleTime: 0,
     scrollRestoration: true,
+    // 描画に失敗した画面の中身だけを置き換え、ヘッダーのメニューは残す。ないと、__root.tsx の
+    // errorComponent がページ全体を置き換え、メニューも消える
+    defaultErrorComponent: ErrorScreen,
   });
 }
 
