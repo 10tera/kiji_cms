@@ -12,6 +12,7 @@ import {
   maxContentDataBytes,
   type Media,
   type NewContent,
+  type NewFieldCondition,
   toErrorLog,
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
@@ -224,6 +225,43 @@ export function describeRepositories(
         1,
       );
     };
+
+    /** `n` 番目の記事を、この中身で公開する */
+    const addPublished = async (
+      n: number,
+      data: NewContent["draft"],
+      at = T2,
+      keepsDraft = false,
+    ) => {
+      await opened.repositories.contents.insert(newContent(n, { draft: data }));
+      await opened.repositories.contents.update(
+        newContent(n).id,
+        "ja",
+        contentChanges({
+          draft: keepsDraft ? { title: "下書きの題名" } : null,
+          published: data,
+          updatedAt: at,
+          publishedAt: at,
+          revisedAt: at,
+        }),
+        1,
+      );
+    };
+    /** 新しい条件を付けて、コレクションを変える */
+    const changeSchema = (...conditions: NewFieldCondition[]) =>
+      opened.repositories.collections.update(
+        collection().id,
+        {
+          name: "blogs",
+          label: "変えた",
+          fields: [],
+          retiredFieldIds: [],
+          deletesFields: false,
+          check: { conditions, titleFieldId: "title" },
+          updatedAt: T3,
+        },
+        1,
+      );
 
     /** 一覧のスラッグの並びと総件数 */
     const listContents = async (overrides: Partial<ContentListQuery> = {}) => {
@@ -528,6 +566,202 @@ export function describeRepositories(
 
         expect(await collections.findByName("blogs")).toBeNull();
         expect(await collections.findByName("news")).toEqual(otherCollection());
+      });
+    });
+
+    describe("公開中の記事と食い違うスキーマの変更（ADR 0033）", () => {
+      beforeEach(async () => {
+        await opened.repositories.editors.insertIfAbsent(editor());
+        await opened.repositories.collections.insert(collection());
+      });
+
+      it.each<
+        [
+          string,
+          Omit<NewFieldCondition, "fieldId">,
+          NewContent["draft"][string][],
+          NewContent["draft"][string][],
+        ]
+      >([
+        ["required", { required: true }, [null], ["a", 0, false]],
+        [
+          "max_length",
+          { maxLength: 3 },
+          // 絵文字は 2 文字と数える。NUL のあとも数える
+          ["あいうえ", "😀😀", "a\u0000bc"],
+          ["あいう", "😀a", "a\u0000b", "\\u0", null],
+        ],
+        ["min", { min: 0.5 }, [0.4, -1], [0.5, 1, null]],
+        ["max", { max: 1e-7 }, [1, 2e-7], [1e-7, 0, null]],
+        ["integer", { integer: true }, [0.5, -1.5], [1, 0, 1e21, null]],
+        ["options", { options: ["x", "y"] }, ["z", "X"], ["x", "y", null]],
+      ])(
+        "%s の条件を、満たさない記事があれば断り、満たす記事だけなら変える",
+        async (reason, condition, bad, good) => {
+          const values = [...bad, ...good];
+          for (const [index, value] of values.entries()) {
+            // oxlint-disable-next-line no-await-in-loop -- 1 つの接続に順に書く
+            await addPublished(index + 1, { a: value });
+          }
+
+          const rejected = await changeSchema({ fieldId: "a", ...condition });
+
+          expect(rejected).toMatchObject({
+            ok: false,
+            error: {
+              code: "schema_change_rejected",
+              details: {
+                // 更新日時が同じなので、ID の逆の順
+                contents: bad.map((_, index) => ({
+                  id: newContent(bad.length - index).id,
+                  problems: [{ fieldId: "a", reason }],
+                })),
+                contentCount: bad.length,
+              },
+            },
+          });
+          for (const index of bad.keys()) {
+            // oxlint-disable-next-line no-await-in-loop -- 1 つの接続に順に書く
+            await opened.repositories.contents.delete(newContent(index + 1).id);
+          }
+          expect(
+            await changeSchema({ fieldId: "a", ...condition }),
+          ).toMatchObject({
+            ok: true,
+            value: { label: "変えた", version: 2 },
+          });
+        },
+      );
+
+      it("合わない記事を、公開中の題名・スラッグ・状態・すべての理由と一緒に、更新が新しい順に返す。何も変えない", async () => {
+        await addPublished(1, { title: "古い記事", b: 2 }, T2);
+        await addPublished(2, { b: 9 }, T3, true);
+        await addPublished(3, { title: "合う記事", a: "x", b: 1 }, T3);
+
+        const result = await changeSchema(
+          { fieldId: "a", required: true },
+          { fieldId: "b", max: 5 },
+        );
+
+        expect(result).toEqual({
+          ok: false,
+          error: {
+            code: "schema_change_rejected",
+            details: {
+              contents: [
+                {
+                  id: newContent(2).id,
+                  slug: "post-2",
+                  locale: "ja",
+                  status: "published_with_draft",
+                  title: null,
+                  problems: [
+                    { fieldId: "a", reason: "required" },
+                    { fieldId: "b", reason: "max" },
+                  ],
+                },
+                {
+                  id: newContent(1).id,
+                  slug: "post-1",
+                  locale: "ja",
+                  status: "published",
+                  title: "古い記事",
+                  problems: [{ fieldId: "a", reason: "required" }],
+                },
+              ],
+              contentCount: 2,
+            },
+          },
+        });
+        expect(
+          await opened.repositories.collections.findByName("blogs"),
+        ).toEqual(collection());
+      });
+
+      it("下書きだけの記事と、ほかのコレクションの記事は確かめない", async () => {
+        const { collections, contents } = opened.repositories;
+        await contents.insert(newContent(1, { draft: { title: "下書き" } }));
+        await collections.insert(otherCollection());
+        await addPublished(2, { title: "公開中" });
+        await opened.query(
+          `UPDATE contents SET collection_id = '${otherCollection().id}' WHERE id = '${newContent(2).id}'`,
+        );
+
+        expect(
+          await changeSchema({ fieldId: "a", required: true }),
+        ).toMatchObject({
+          ok: true,
+        });
+      });
+
+      it("一覧は 100 件までを返し、総件数は全部を数える。SQL だけでは決められない文字数でも同じ", async () => {
+        // 決められない記事は 500 件ずつ読むので、2 回に分かれる件数にする。最初と最後の記事だけが条件を満たす
+        const numbers =
+          "WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 503)";
+        const at = "2026-12-24T00:00:00.000Z";
+        await opened.query(
+          `${numbers} INSERT INTO contents (id, collection_id, slug, created_at, created_by) SELECT printf('a%04d', n), '${collection().id}', 'post-' || n, '${at}', '${editor().id}' FROM numbers`,
+        );
+        await opened.query(
+          `${numbers} INSERT INTO content_locales (content_id, locale, published_data, updated_at, updated_by, published_at, revised_at) SELECT printf('a%04d', n), 'ja', json_object('a', iif(n IN (1, 503), '😀', '😀😀')), '${at}', '${editor().id}', '${at}', '${at}' FROM numbers`,
+        );
+
+        const result = await changeSchema({ fieldId: "a", maxLength: 3 });
+
+        if (result.ok || result.error.code !== "schema_change_rejected") {
+          throw new Error("断られていない");
+        }
+        expect(result.error.details).toMatchObject({ contentCount: 501 });
+        expect(result.error.details).toHaveProperty("contents.length", 100);
+      });
+
+      it("条件がフィールドの数の上限まであっても確かめられる", async () => {
+        await addPublished(1, { f99: "z" });
+        const conditions = Array.from({ length: 100 }, (_, index) => ({
+          fieldId: `f${index}`,
+          options: ["x", "y"],
+        }));
+
+        expect(await changeSchema(...conditions)).toMatchObject({
+          error: { details: { contentCount: 1 } },
+        });
+      });
+
+      it("先にほかの人が更新していれば、記事が満たしていても version_conflict を返す", async () => {
+        await setFields([titleField]);
+
+        expect(await changeSchema({ fieldId: "a", required: true })).toEqual({
+          ok: false,
+          error: { code: "version_conflict" },
+        });
+      });
+
+      it("公開は、検証したあとでコレクションが変わっていれば collection_changed、記事が変わっていれば version_conflict を返し、何も変えない", async () => {
+        const { contents } = opened.repositories;
+        const { id } = newContent();
+        await contents.insert(newContent());
+        await setFields([titleField]);
+        const changes = contentChanges({
+          draft: null,
+          published: { title: "公開" },
+          publishedAt: T2,
+          revisedAt: T2,
+        });
+
+        expect(await contents.publish(id, "ja", changes, 1, 1)).toEqual({
+          ok: false,
+          error: { code: "collection_changed" },
+        });
+        expect(await contents.publish(id, "ja", changes, 2, 2)).toEqual({
+          ok: false,
+          error: { code: "version_conflict" },
+        });
+        expect(
+          await contents.findById(collection().id, id, "ja"),
+        ).toMatchObject({ published: null, version: 1 });
+        expect(await contents.publish(id, "ja", changes, 1, 2)).toMatchObject({
+          ok: true,
+        });
       });
     });
 
