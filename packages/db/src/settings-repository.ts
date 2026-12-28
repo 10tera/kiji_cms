@@ -1,4 +1,9 @@
-import { localeSchema, timeZoneSchema } from "@kiji/core";
+import {
+  formatInstant,
+  localeSchema,
+  maxMediaSizeSchema,
+  timeZoneSchema,
+} from "@kiji/core";
 import type { SettingsRepository } from "@kiji/core/admin";
 import { eq } from "drizzle-orm";
 import * as v from "valibot";
@@ -11,12 +16,22 @@ export function createSettingsRepository({ db }: Database): SettingsRepository {
   return {
     getDefaultLocale: () => read("defaultLocale", localeSchema),
     getTimeZone: () => read("timeZone", timeZoneSchema),
+    getMaxMediaSize: () => read("maxMediaSize", maxMediaSizeSchema),
+
+    async setMaxMediaSize(value, updatedAt) {
+      const changes = { value, updatedAt: formatInstant(updatedAt) };
+      // 行が消えていても、保存し直せば直るようにする
+      await db
+        .insert(settings)
+        .values({ key: "maxMediaSize", ...changes })
+        .onConflictDoUpdate({ target: settings.key, set: changes });
+    },
   };
 
-  async function read(
+  async function read<T>(
     key: string,
-    schema: v.GenericSchema<unknown, string>,
-  ): Promise<string> {
+    schema: v.GenericSchema<unknown, T>,
+  ): Promise<T> {
     const row = await db
       .select({ value: settings.value })
       .from(settings)

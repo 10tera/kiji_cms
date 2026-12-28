@@ -139,7 +139,7 @@ apps/
   - JSON 関数（JSON1）は D1 / libSQL / SQLite で共通なので、移植性も損なわない
 - **予約公開は Cron がなくても成り立たせる**。`status = 'scheduled' AND publish_at <= 現在時刻` を公開済みとして扱う条件を `core` に置き、公開 API は常にこの条件で絞り込む。Cron Triggers は「予約時刻を迎えたら Webhook を送り、キャッシュを削除する」補助としてだけ使う
 - **日時は UTC で保存する**。形式は ISO 8601 の文字列で、ミリ秒 3 桁・末尾 `Z` に固定する（[ADR 0014](decisions/0014-db-design.md)）。管理画面での表示と入力は、CMS 全体で 1 つ持つタイムゾーンの設定（既定は `Asia/Tokyo`）に合わせて変換する。日付・時刻の扱いには Temporal を使う
-- **多言語のコンテンツはロケールごとに持つ**。中身（下書き・公開中・`version`・公開日時）は `content_locales` にロケールごとに持ち、ID とスラッグはロケールで共通にする。MVP は既定のロケールの 1 行だけを使う。使えるロケール・既定のロケール・タイムゾーンは `settings` テーブルに持つ（[ADR 0018](decisions/0018-i18n-and-timezone.md)）
+- **多言語のコンテンツはロケールごとに持つ**。中身（下書き・公開中・`version`・公開日時）は `content_locales` にロケールごとに持ち、ID とスラッグはロケールで共通にする。MVP は既定のロケールの 1 行だけを使う。使えるロケール・既定のロケール・タイムゾーン・画像 1 枚の上限は `settings` テーブルに持つ（[ADR 0018](decisions/0018-i18n-and-timezone.md)、[ADR 0034](decisions/0034-upload-limit-setting.md)）
 - **日付だけの値と日時は、フィールドの種類を分ける**。「日付」はタイムゾーンを持たない日付の文字列（`PlainDate`）、「日時」は UTC で保存する（[ADR 0018](decisions/0018-i18n-and-timezone.md)）
 - TypeScript の型はスキーマ定義から CLI で生成する
 - 同時編集の衝突は、連番の `version` による楽観ロックで防ぐ。保存のときは「読んだときの版 + 1」を書き込み、版が「元の版 + 1」にならなければトリガーがエラーにして、`batch` 全体を取り消す（[ADR 0014](decisions/0014-db-design.md)）
@@ -155,7 +155,7 @@ apps/
 - **Access 以外の入口を塞ぐ**: `workers_dev: false`、`preview_urls: false` を設定し、カスタムドメインからしか到達できないようにする
 - Worker 側でも `Cf-Access-Jwt-Assertion` の JWT を検証する（設定ミスへの多層防御、編集者の記録）。検証には `jose` を使う。ローカル開発（`wrangler dev`）では、環境変数 `KIJI_DEV_AUTH=1` が指定され、かつホスト名が `localhost`・`127.0.0.1` のときだけ、決まった編集者を返す開発用の `Auth` を使う（[ADR 0009](decisions/0009-access-jwt-verification.md)）
 - 権限チェックは Worker 側で行う。画面でボタンを隠すだけにしない
-- 管理画面は CMS の設定（タイムゾーン）を `GET /api/settings` で読む。権限は `settings:read`（[ADR 0032](decisions/0032-read-settings.md)）
+- 管理画面は CMS の設定（タイムゾーンと、画像 1 枚の上限）を `GET /api/settings` で読み、`PATCH /api/settings` に変える項目だけを送って変える。権限は、読むのが `settings:read`、変えるのが `settings:update`（[ADR 0032](decisions/0032-read-settings.md)、[ADR 0034](decisions/0034-upload-limit-setting.md)）。タイムゾーンの変更は Phase 2 で足す
 - 管理画面の画像は、公開 API ではなく管理 API（`GET /api/media/:id/file`）から読む。ブラウザにはキャッシュさせない（[ADR 0028](decisions/0028-admin-media-url.md)）
 - 役割は決まった 3 つ（管理者・編集者・閲覧者）にし、使い分けは Phase 3 で始める。MVP から `editors.role`（全員が管理者）と、サービスが必ず呼ぶ判定の関数 `can()` を持っておく（[ADR 0020](decisions/0020-permissions.md)）
 
@@ -175,7 +175,7 @@ apps/
 - アップロードはサイズとファイル種別を Worker で検証する。SVG はスクリプトを埋め込めるので拒否または無害化する
 - 管理 API の CORS は自オリジンのみ許可する
 - 管理 API は REST と JSON。エラーは `{ error: { code, message, details } }` の形で返し、管理画面は `code` から i18n で文言を出す。401 を受けたら管理画面はページを読み込み直して Access のログインに戻す（[ADR 0015](decisions/0015-admin-api.md)）。ただし、記事の作成・保存・公開・非公開・削除・スラッグの変更と、編集画面で画像を選ぶとき（一覧の取得とアップロード）は読み込み直さず、入力を残して、ログインし直すよう案内する（[ADR 0030](decisions/0030-unauthenticated-on-save.md)）
-- 画像のアップロードは、1 枚につき 1 回、管理 API を通して送る（Worker が検証して R2 のバインディングで保存する）。署名付き URL は MVP では使わない（[ADR 0015](decisions/0015-admin-api.md)）
+- 画像のアップロードは、1 枚につき 1 回、管理 API を通して送る（Worker が検証して R2 のバインディングで保存する）。署名付き URL は MVP では使わない（[ADR 0015](decisions/0015-admin-api.md)）。1 枚の上限は既定で 10 MB とし、設定で 1〜50 MB の範囲で変えられる。Worker が受け取れる本文の大きさ（Free・Pro のドメインで 100 MB）に収めるため、50 MB を最大にする（[ADR 0034](decisions/0034-upload-limit-setting.md)）
 - シークレットは Worker の環境変数に置き、管理画面の JS には含めない
 
 ## スケーリングの方針

@@ -7,7 +7,6 @@ import {
 } from "../domain/image-type";
 import {
   createMediaKey,
-  MAX_MEDIA_SIZE,
   type Media,
   type MediaListParams,
   type MediaPage,
@@ -130,11 +129,9 @@ export async function uploadMedia(
   if (!can(editor, "media:upload")) {
     return err({ code: "forbidden" });
   }
-  if (file.size > MAX_MEDIA_SIZE) {
-    return err({
-      code: "file_too_large",
-      details: { maxSize: MAX_MEDIA_SIZE },
-    });
+  const maxSize = await repositories.settings.getMaxMediaSize();
+  if (file.size > maxSize) {
+    return err({ code: "file_too_large", details: { maxSize } });
   }
 
   // 全体をメモリに載せずに先頭だけを確かめるため、ストリームを 2 つに分け、片方で先頭を読んでもう片方を保存する

@@ -54,7 +54,12 @@ vi.mock(import("@kiji/adapter-cloudflare"), async (importOriginal) => ({
         insert: notCalled,
         delete: notCalled,
       },
-      settings: { getDefaultLocale: notCalled, getTimeZone: notCalled },
+      settings: {
+        getDefaultLocale: notCalled,
+        getTimeZone: notCalled,
+        getMaxMediaSize: notCalled,
+        setMaxMediaSize: notCalled,
+      },
     };
   },
 }));

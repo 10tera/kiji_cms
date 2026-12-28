@@ -4,8 +4,24 @@ import { pageParamsEntries } from "./page-params";
 import { positiveIntegerText } from "./positive-integer-text";
 import { toRandomText } from "./random-text";
 
-/** 1 ファイルの上限（10 MB。ADR 0011 の論点 7） */
-export const MAX_MEDIA_SIZE = 10 * 1024 * 1024;
+const MEGABYTE = 1024 * 1024;
+
+/**
+ * 1 ファイルの上限の既定値（10 MB。ADR 0011 の論点 7）。サーバーは設定の値を使う（ADR 0034）。
+ * 管理画面も設定の値を使うようにしたら消す
+ */
+export const MAX_MEDIA_SIZE = 10 * MEGABYTE;
+
+/**
+ * 1 ファイルの上限の設定（バイト。ADR 0034）。1〜50 MB で、1 MB の倍数に限る。
+ * 最大は、Cloudflare の Free・Pro のドメインで Worker が受け取れる本文（100 MB）に、余裕をもって収まる大きさ
+ */
+export const maxMediaSizeSchema = v.pipe(
+  v.number(),
+  v.minValue(MEGABYTE),
+  v.maxValue(50 * MEGABYTE),
+  v.multipleOf(MEGABYTE),
+);
 
 const MAX_FILENAME_LENGTH = 255;
 // JPEG と GIF が表せる最大の幅と高さ

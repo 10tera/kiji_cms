@@ -2,7 +2,9 @@ import { testClient } from "hono/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestAdminApp, TEST_NOW, type TestAdminApp } from "../testing";
 
-const MAX_SIZE = 10 * 1024 * 1024;
+const MEGABYTE = 1024 * 1024;
+// 既定の上限
+const MAX_SIZE = 10 * MEGABYTE;
 const PNG_HEAD = "\x89PNG\r\n\x1a\n";
 
 const bytes = (text: string) =>
@@ -121,6 +123,24 @@ describe("POST /api/media", () => {
     body.set(png);
 
     expect((await upload({ body })).status).toBe(201);
+  });
+
+  it("上限を設定で変えると、次のアップロードから新しい上限で確かめる", async () => {
+    const { settings } = opened.adapters.repositories;
+    const body = new Uint8Array(MAX_SIZE + 1);
+    body.set(png);
+
+    await settings.setMaxMediaSize(MAX_SIZE + MEGABYTE, TEST_NOW);
+    expect((await upload({ body })).status).toBe(201);
+
+    await settings.setMaxMediaSize(MEGABYTE, TEST_NOW);
+    const res = await upload({ body: new Uint8Array(MEGABYTE + 1) });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({
+      error: { code: "file_too_large", details: { maxSize: MEGABYTE } },
+    });
+    // 上限を下げても、前からある画像は残る
+    expect((await registered()).totalCount).toBe(1);
   });
 
   it.each<

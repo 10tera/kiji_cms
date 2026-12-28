@@ -76,6 +76,7 @@ const guardedRoutes: {
     path: "/api/collections/missing/contents/missing",
   },
   { route: "GET /api/settings" },
+  { route: "PATCH /api/settings", body: { maxMediaSize: 1_048_576 } },
   { route: "GET /api/media" },
   { route: "GET /api/media/:id", path: "/api/media/missing" },
   { route: "GET /api/media/:id/file", path: "/api/media/missing/file" },
