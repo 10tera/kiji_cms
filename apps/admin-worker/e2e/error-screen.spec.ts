@@ -19,6 +19,11 @@ test("画面の描画に失敗したら、メニューを残して中身だけ�
   await page.route("**/api/collections", (route) =>
     route.fulfill({ json: { collections } }),
   );
+  await page.route("**/api/settings", (route) =>
+    route.fulfill({
+      json: { timeZone: "Asia/Tokyo", maxMediaSize: 10_485_760 },
+    }),
+  );
   await page.route("**/api/media?**", (route) =>
     route.fulfill({ json: { media: [], totalCount: 0, page: 1, limit: 20 } }),
   );

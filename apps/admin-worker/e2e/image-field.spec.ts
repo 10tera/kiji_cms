@@ -84,6 +84,14 @@ async function openEditor(page: Page, id = content.id) {
   await page.route("**/api/collections/blogs", (route) =>
     route.fulfill({ json: collection }),
   );
+  // 画像を選ぶダイアログを開くたびに、設定の上限を取り直す
+  await page.route("**/api/settings", (route) =>
+    route.fulfill(
+      server.loggedIn
+        ? { json: { timeZone: "Asia/Tokyo", maxMediaSize: 1_048_576 } }
+        : unauthenticated,
+    ),
+  );
   await page.route(/\/contents(\?.*)?$/, async (route) => {
     if (route.request().method() === "POST") {
       await expect.poll(() => server.settled).toBe(true);
@@ -186,6 +194,7 @@ test("選ぶときにログインが切れていても、読み込み直さず�
   server.loggedIn = true;
   await picker.getByRole("button", { name: "もう一度読み込む" }).click();
   await expect(picker.getByRole("button", { name: "海.png" })).toBeVisible();
+  await expect(picker.getByText(/1 枚 1 MB まで送れます/)).toBeVisible();
 
   // 一度開いたあとに切れても、前の一覧と一緒に伝える
   await page.keyboard.press("Escape");

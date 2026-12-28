@@ -1,4 +1,4 @@
-import { imageTypes, MAX_MEDIA_SIZE } from "@kiji/core";
+import { imageTypes } from "@kiji/core";
 import { useRef } from "react";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
@@ -10,6 +10,8 @@ import { messages } from "./messages";
 import type { Upload } from "./use-upload-media";
 
 interface MediaUploaderProps {
+  /** 1 枚の上限（バイト）。分からなければ undefined で、案内から省く */
+  maxSize: number | undefined;
   uploads: readonly Upload[];
   isUploading: boolean;
   onUpload: (files: readonly File[]) => void;
@@ -21,6 +23,7 @@ interface MediaUploaderProps {
 
 /** 画像を選んで送るボタンと、ファイルごとの結果 */
 export function MediaUploader({
+  maxSize,
   uploads,
   isUploading,
   onUpload,
@@ -52,7 +55,9 @@ export function MediaUploader({
       <Button onClick={() => inputRef.current?.click()}>{text.open}</Button>
       <div className="text-sm text-muted-foreground">
         <p>
-          {formatMessage(text.hint, { max: formatFileSize(MAX_MEDIA_SIZE) })}
+          {maxSize === undefined
+            ? text.hintWithoutMax
+            : formatMessage(text.hint, { max: formatFileSize(maxSize) })}
         </p>
         <p>{text.metadataNotice}</p>
       </div>

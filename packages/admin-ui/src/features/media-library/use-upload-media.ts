@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { mediaListKey } from "@/data/media";
 import { prepareImage } from "@/data/prepare-image";
+import { maxMediaSizeQueryOptions } from "@/data/settings";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { createLimiter } from "@/shared/lib/create-limiter";
 import { refetchLatest } from "@/shared/lib/refetch-latest";
@@ -41,18 +42,31 @@ async function confirmUnloadWhile(sending: Promise<unknown>) {
 interface UseUploadMediaOptions {
   /** 401 でもページを読み込み直さない。入力の多い画面から送るときに使う（ADR 0030） */
   keepPageOnUnauthenticated?: boolean;
+  /** 画像を選べる状態か。なるたびに、設定の上限を取り直す */
+  enabled?: boolean;
 }
 
 /** 画像を 3 枚ずつ送り、ファイルごとの結果を持つ。1 枚が失敗しても、ほかは送り続ける */
 export function useUploadMedia({
   keepPageOnUnauthenticated = false,
+  enabled = true,
 }: UseUploadMediaOptions = {}) {
   const queryClient = useQueryClient();
   const [uploads, setUploads] = useState<readonly Upload[]>([]);
+  const maxSizeQuery = useQuery({
+    ...maxMediaSizeQueryOptions(),
+    enabled,
+    meta: { keepPageOnUnauthenticated },
+  });
+  // 前に取った値は古いかもしれない。上限が上がっていたら、送れる画像を断ってしまうので、取り直せるまで使わない
+  const maxSize =
+    maxSizeQuery.isSuccess && maxSizeQuery.fetchStatus === "idle"
+      ? maxSizeQuery.data
+      : undefined;
   const { mutateAsync } = useMutation({
     meta: { keepPageOnUnauthenticated },
     mutationFn: async (file: File) =>
-      uploadMedia(adminApi, await prepareImage(file)),
+      uploadMedia(adminApi, await prepareImage(file, maxSize)),
   });
 
   const setState = (id: string, state: Upload["state"]) =>
@@ -83,6 +97,10 @@ export function useUploadMedia({
   };
 
   return {
+    /** 1 枚の上限（バイト）。読み込み中か、読めなければ undefined */
+    maxSize,
+    /** 上限を読み直す。一覧の「もう一度読み込む」で、一緒に失敗した上限も直すために使う */
+    refetchMaxSize: () => void maxSizeQuery.refetch(),
     uploads,
     isUploading: uploads.some(
       ({ state }) => state.status === "waiting" || state.status === "uploading",

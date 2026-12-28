@@ -41,7 +41,7 @@ export function ImagePicker({
   ) {
     setPage(lastPage);
   }
-  const uploading = useUploadMedia(meta);
+  const uploading = useUploadMedia({ ...meta, enabled: open });
   const { isUploading } = uploading;
   useImperativeHandle(ref, () => ({ isUploading: () => isUploading }));
   return (
@@ -50,7 +50,10 @@ export function ImagePicker({
       open={open}
       page={isWaitingForNetwork ? undefined : data}
       error={error}
-      onRetry={() => void refetch()}
+      onRetry={() => {
+        void refetch();
+        uploading.refetchMaxSize();
+      }}
       onPageChange={setPage}
       uploading={{
         ...uploading,

@@ -1,4 +1,4 @@
-import { detectImageType, IMAGE_HEAD_LENGTH, MAX_MEDIA_SIZE } from "@kiji/core";
+import { detectImageType, IMAGE_HEAD_LENGTH } from "@kiji/core";
 import { ImageFileError } from "@/shared/lib/image-file-error";
 
 /** 送れる画像の拡張子（2026-12-26 に人間が決定） */
@@ -26,16 +26,18 @@ const measureInBrowser: MeasureImage = async (blob) => {
 /**
  * 選んだファイルが送れる画像かを確かめ、送るのに要る種類・幅・高さを調べる。中身は変えず、撮影場所などの
  * メタデータ（EXIF）も消さない（2026-12-26 に人間が決定）。送れなければ `ImageFileError` を投げる。
+ * `maxSize` は設定の上限（バイト）。分からなければ undefined を渡し、大きさの確認はサーバーに任せる（ADR 0034）。
  * `measure` はテストで差し替えるためのもの
  */
 export async function prepareImage(
   file: File,
+  maxSize: number | undefined,
   measure: MeasureImage = measureInBrowser,
 ): Promise<PreparedImage> {
   if (!IMAGE_EXTENSION.test(file.name)) {
     throw new ImageFileError("unsupportedMediaType");
   }
-  if (file.size > MAX_MEDIA_SIZE) {
+  if (maxSize !== undefined && file.size > maxSize) {
     throw new ImageFileError("fileTooLarge");
   }
   // ブラウザが拡張子から決める file.type は、中身と食い違うことがある。食い違うと API が断るので、中身から見分ける

@@ -14,6 +14,7 @@ export const messages = defineMessages({
     upload: {
       open: "画像をアップロード",
       hint: "JPEG・PNG・WebP・GIF・AVIF を、1 枚 {max} まで送れます。",
+      hintWithoutMax: "JPEG・PNG・WebP・GIF・AVIF を送れます。",
       metadataNotice:
         "写真に含まれる撮影場所などの情報も、そのまま公開されます。",
       resultsLabel: "アップロードの結果",

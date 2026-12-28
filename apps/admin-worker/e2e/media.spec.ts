@@ -21,10 +21,15 @@ const toJson = ({ file, usages: _, ...media }: Media) => ({
 });
 
 async function serveMedia(page: Page) {
-  const server = { media: [] as Media[] };
+  const server = { media: [] as Media[], maxMediaSize: 10_485_760 };
   // 移った先のコレクションの一覧。差し替えないと 401 になり、ログインのための読み込み直しで送信が中断される
   await page.route("**/api/collections", (route) =>
     route.fulfill({ json: { collections: [] } }),
+  );
+  await page.route("**/api/settings", (route) =>
+    route.fulfill({
+      json: { timeZone: "Asia/Tokyo", maxMediaSize: server.maxMediaSize },
+    }),
   );
   await page.route("**/api/media?**", async (route) => {
     const request = route.request();
@@ -212,6 +217,63 @@ test("同時に送るのは 3 枚までで、送っている途中でほかの�
 
   released = true;
   await expect.poll(() => server.media.length).toBe(4);
+});
+
+/** 写真のうしろに余分なバイトを足して、決まった大きさにする（写真としては開ける） */
+const createPhotoOf = async (page: Page, size: number) => ({
+  name: "海.jpg",
+  mimeType: "image/jpeg",
+  buffer: Buffer.concat([await createPhoto(page)], size),
+});
+
+test("設定の上限を超える画像は送らずに断り、開き直すと新しい上限を使う", async ({
+  page,
+}) => {
+  const server = await serveMedia(page);
+  server.maxMediaSize = 1_048_576;
+  await page.goto("/media");
+  await expect(page.getByText(/1 枚 1 MB まで送れます/)).toBeVisible();
+  const photo = await createPhotoOf(page, 1_048_577);
+  await page.getByLabel("画像をアップロード").setInputFiles(photo);
+  await expect(page.getByText("ファイルが大きすぎます。")).toBeVisible();
+  expect(server.media).toHaveLength(0);
+
+  server.maxMediaSize = 2_097_152;
+  await page.getByRole("link", { name: "コレクション" }).click();
+  await page.getByRole("link", { name: "メディア" }).click();
+  await expect(page.getByText(/1 枚 2 MB まで送れます/)).toBeVisible();
+  await page.getByLabel("画像をアップロード").setInputFiles(photo);
+  await expect(page.getByRole("link", { name: "海.jpg" })).toBeVisible();
+});
+
+test("設定の上限を読めなければ、案内から省き、大きさの確認をサーバーに任せる", async ({
+  page,
+}) => {
+  await serveMedia(page);
+  await page.route("**/api/settings", (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: "forbidden", message: "x" } },
+    }),
+  );
+  await page.route("**/api/media?filename=**", (route) =>
+    route.fulfill({
+      status: 413,
+      json: { error: { code: "file_too_large", message: "x" } },
+    }),
+  );
+  await page.goto("/media");
+  await expect(
+    page.getByText("JPEG・PNG・WebP・GIF・AVIF を送れます。"),
+  ).toBeVisible();
+  const sent = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().includes("media"),
+  );
+  await page
+    .getByLabel("画像をアップロード")
+    .setInputFiles(await createPhotoOf(page, 10_485_761));
+  await sent;
+  await expect(page.getByText("ファイルが大きすぎます。")).toBeVisible();
 });
 
 const disconnect = (route: Route) => route.abort("internetdisconnected");

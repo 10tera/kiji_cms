@@ -38,7 +38,15 @@ function Media() {
   const lastPage = data && lastPageOf(data);
   // 画像を消したあとで「戻る」で開いたときなど、件数が減ってなくなったページ
   const pageGone = lastPage !== undefined && page > lastPage;
-  const { uploads, isUploading, upload, retry, clear } = useUploadMedia();
+  const {
+    maxSize,
+    refetchMaxSize,
+    uploads,
+    isUploading,
+    upload,
+    retry,
+    clear,
+  } = useUploadMedia();
   useBlocker({
     // ページ送りでは画面が残るので、聞かない
     shouldBlockFn: ({ current, next }) =>
@@ -62,7 +70,10 @@ function Media() {
       <MediaList
         page={pageGone ? undefined : data}
         error={error}
-        onRetry={() => void refetch()}
+        onRetry={() => {
+          void refetch();
+          refetchMaxSize();
+        }}
         onPageChange={(next) => void navigate({ search: { page: next } })}
         renderMediaLink={(id, children) => (
           <Link
@@ -75,6 +86,7 @@ function Media() {
         )}
         uploader={
           <MediaUploader
+            maxSize={maxSize}
             uploads={uploads}
             isUploading={isUploading}
             onUpload={upload}
