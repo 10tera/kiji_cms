@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./admin": "./src/admin.ts",
-    "./public": "./src/public.ts"
+    "./public": "./src/public.ts",
+    "./testing/dates": "./src/date-suite.ts"
   },
   "dependencies": {
     "valibot": "catalog:"
