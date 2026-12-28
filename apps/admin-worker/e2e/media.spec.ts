@@ -238,6 +238,26 @@ test("通信に失敗した画像は、理由を出し、やり直せる", async
   expect(server.media).toHaveLength(1);
 });
 
+test("オフラインで、まだ開いていない画面に移っても開き、つながると自動で読み込む", async ({
+  page,
+}) => {
+  await serveMedia(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "ダッシュボード" }),
+  ).toBeVisible();
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "メディア" }).click();
+  await expect(page.getByRole("heading", { name: "メディア" })).toBeVisible();
+  await expect(
+    page.getByText(
+      "オフラインのため、読み込めません。つながると自動で読み込みます。",
+    ),
+  ).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText("画像はまだありません")).toBeVisible();
+});
+
 /** 登録済みの画像を 1 枚置いて、その画面の削除の確認を開く */
 async function openDeleteDialog(page: Page) {
   const server = await serveMedia(page);

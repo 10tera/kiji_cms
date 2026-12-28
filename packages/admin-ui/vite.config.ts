@@ -17,7 +17,9 @@ export default defineConfig({
     // react() より前に置く必要がある（ルートのファイルを先に変換するため）
     tanstackRouter({
       target: "react",
-      autoCodeSplitting: true,
+      // 画面ごとに分けると、オフラインでまだ開いていない画面に移ったときにファイルを取れず、ルーターがページごと読み込み直して
+      // ブラウザのエラーページになる。最初に全部読み込む
+      autoCodeSplitting: false,
       routesDirectory: resolve(import.meta.dirname, "src/routes"),
       generatedRouteTree: resolve(
         import.meta.dirname,
