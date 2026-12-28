@@ -484,6 +484,103 @@ describe("/api/collections", () => {
       });
     });
 
+    it("公開中の記事が新しい条件を満たさなければ、422 の schema_change_rejected で記事と理由を返し、何も変えない。直して公開すれば変えられる", async () => {
+      const { client, created } = await openWithBlogs();
+      const api = client.api.collections[":collection"];
+      const posted = await api.contents.$post({
+        ...blogsParam,
+        json: {
+          collectionId: created.id,
+          slug: "hello",
+          data: { title: "はじめまして" },
+        },
+      });
+      const content = await posted.json();
+      if (!("id" in content)) throw new Error("作れない");
+      const param = { ...blogsParam.param, id: content.id };
+      await api.contents[":id"].publish.$post({ param, json: { version: 1 } });
+      const patch = () =>
+        api.$patch({
+          ...blogsParam,
+          json: {
+            id: created.id,
+            version: 1,
+            fields: blogs.fields.map((title) => ({ ...title, maxLength: 3 })),
+          },
+        });
+
+      const res = await patch();
+
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({
+        error: {
+          code: "schema_change_rejected",
+          message: "Some published contents do not satisfy the new schema.",
+          details: {
+            contents: [
+              {
+                id: content.id,
+                slug: "hello",
+                locale: "ja",
+                status: "published",
+                title: "はじめまして",
+                problems: [{ fieldId: "title", reason: "max_length" }],
+              },
+            ],
+            contentCount: 1,
+          },
+        },
+      });
+      expect(await (await api.$get(blogsParam)).json()).toEqual(created);
+
+      await api.contents[":id"].publish.$post({
+        param,
+        json: { version: 2, data: { title: "挨拶" } },
+      });
+      expect((await patch()).status).toBe(200);
+    });
+
+    it("必須のフィールドを足すとき、値のない公開中の記事があれば既定値を求め、下書きだけなら求めない", async () => {
+      const { client, created } = await openWithBlogs();
+      const api = client.api.collections[":collection"];
+      const posted = await api.contents.$post({
+        ...blogsParam,
+        json: { collectionId: created.id, data: { title: "題名" } },
+      });
+      const content = await posted.json();
+      if (!("id" in content)) throw new Error("作れない");
+      const add = async (id: string, version: number, value?: string) => {
+        const current = await (await api.$get(blogsParam)).json();
+        if (!("fields" in current)) throw new Error("取れない");
+        const res = await api.$patch({
+          ...blogsParam,
+          json: {
+            id: created.id,
+            version,
+            fields: [
+              ...current.fields,
+              {
+                id,
+                label: "足した欄",
+                type: "text",
+                required: true,
+                ...(value !== undefined && { default: value }),
+              },
+            ],
+          },
+        });
+        return res.status;
+      };
+      expect(await add("lead", 1)).toBe(200);
+      await api.contents[":id"].publish.$post({
+        param: { ...blogsParam.param, id: content.id },
+        json: { version: 1, data: { title: "題名", lead: "前書き" } },
+      });
+
+      expect(await add("author", 2)).toBe(422);
+      expect(await add("author", 2, "編集部")).toBe(200);
+    });
+
     it("形式を変えようとしたら 400 にする", async () => {
       const { app, created } = await openWithBlogs();
 

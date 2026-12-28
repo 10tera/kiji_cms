@@ -245,24 +245,53 @@ export async function changeContentSlug(
     : updated;
 }
 
+// 公開している間にコレクションが変わったときに、検証し直す回数の上限。続けて何度も変わることはまずない
+const MAX_PUBLISH_ATTEMPTS = 5;
+
 /**
  * 公開する。`data` があれば、下書きの保存と公開を 1 回で行い、失敗したら下書きも変えない（ADR 0015 の論点 3）。
  * 省けば今の下書きを公開し、下書きがなければ `no_draft` を返す
  */
 export async function publishContent(
+  adapters: { repositories: Repositories; clock: Clock },
+  editor: Editor,
+  collectionName: string,
+  id: string,
+  input: PublishInput,
+): Promise<Result<Content, ServiceError<SaveErrorCode | "no_draft">>> {
+  // 中身を送るのは編集でもあるので、公開だけを許された人が中身を書き換えられないように、両方の権限を求める
+  if (
+    !can(editor, "content:publish") ||
+    (input.data !== undefined && !can(editor, "content:update"))
+  ) {
+    return err({ code: "forbidden" });
+  }
+  for (let attempt = 0; attempt < MAX_PUBLISH_ATTEMPTS; attempt++) {
+    const result = await tryPublish(
+      adapters,
+      editor,
+      collectionName,
+      id,
+      input,
+    );
+    if (result !== "collection_changed") {
+      return result;
+    }
+  }
+  return err({ code: "version_conflict" });
+}
+
+/** 今のフィールド定義で検証して公開する。検証と書き込みの間にコレクションが変わっていれば、何も変えずに `collection_changed` を返す */
+async function tryPublish(
   { repositories, clock }: { repositories: Repositories; clock: Clock },
   editor: Editor,
   collectionName: string,
   id: string,
   { version, data }: PublishInput,
-): Promise<Result<Content, ServiceError<SaveErrorCode | "no_draft">>> {
-  // 中身を送るのは編集でもあるので、公開だけを許された人が中身を書き換えられないように、両方の権限を求める
-  if (
-    !can(editor, "content:publish") ||
-    (data !== undefined && !can(editor, "content:update"))
-  ) {
-    return err({ code: "forbidden" });
-  }
+): Promise<
+  | Result<Content, ServiceError<SaveErrorCode | "no_draft">>
+  | "collection_changed"
+> {
   const found = await findContentAt(repositories, collectionName, id, version);
   if (!found.ok) {
     return found;
@@ -283,11 +312,24 @@ export async function publishContent(
   if (!published.ok) {
     return published;
   }
-  return writeChanges(
-    repositories,
-    found.value,
-    toPublished(content, published.value, { at: clock.now(), by: editor.id }),
+  const changes = toPublished(content, published.value, {
+    at: clock.now(),
+    by: editor.id,
+  });
+  const written = await repositories.contents.publish(
+    content.id,
+    content.locale,
+    changes,
+    content.version,
+    collection.version,
   );
+  if (written.ok) {
+    return ok(applyChanges(found.value, changes));
+  }
+  const { code, details } = written.error;
+  return code === "collection_changed"
+    ? code
+    : err({ code, ...(details && { details }) });
 }
 
 /** 非公開にする。編集中の下書きがあれば下書きを残し、公開中だった中身は捨てる。公開していなければ `not_published` を返す */
@@ -370,7 +412,7 @@ async function findContentAt(
 /** 書き込んで、書き込んだあとのコンテンツを返す。引いたあとで先に更新されていれば、リポジトリが `version_conflict` を返す */
 async function writeChanges(
   repositories: Repositories,
-  { collection, content }: FoundContent,
+  found: FoundContent,
   changes: ContentChanges,
 ): Promise<
   Result<
@@ -378,22 +420,26 @@ async function writeChanges(
     ServiceError<"version_conflict" | "not_found" | "media_not_found">
   >
 > {
+  const { content } = found;
   const updated = await repositories.contents.update(
     content.id,
     content.locale,
     changes,
     content.version,
   );
-  return updated.ok
-    ? ok(
-        fitToFields(collection, {
-          ...content,
-          ...changes,
-          version: content.version + 1,
-        }),
-      )
-    : updated;
+  return updated.ok ? ok(applyChanges(found, changes)) : updated;
 }
+
+/** 書き込んだあとのコンテンツ */
+const applyChanges = (
+  { collection, content }: FoundContent,
+  changes: ContentChanges,
+): Content =>
+  fitToFields(collection, {
+    ...content,
+    ...changes,
+    version: content.version + 1,
+  });
 
 /**
  * 送られてきた中身の大きさと、フィールド定義に沿っているかを確かめる（必須などは `stage` が `publish` のときだけ）。定義にない項目は、黙って捨てると入力が消えたことに気づけないので拒否する

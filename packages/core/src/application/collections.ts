@@ -10,8 +10,12 @@ import {
 } from "../domain/collection";
 import type { Editor } from "../domain/editor";
 import { can } from "../domain/permissions";
-import type { Repositories } from "../domain/repositories";
+import type {
+  Repositories,
+  SchemaChangeRejection,
+} from "../domain/repositories";
 import { err, ok, type Result, type ServiceError } from "../domain/result";
+import { createSchemaChangeCheck } from "../domain/schema-change";
 import { createUuidV7 } from "../domain/uuid-v7";
 
 // コレクションの管理用のサービス（ADR 0013・0015）。どの操作も最初に `can()` を呼び、許されていなければ `forbidden` を返す（ADR 0020）
@@ -70,7 +74,8 @@ export async function createCollection(
  * 表示名・名前・フィールド定義を変える。入力は `collectionUpdateSchema` を通したものを渡す。
  * 名前で引いたものが、`id` のコレクションでなければ（名前が付け替えられていれば）`not_found` を返す。
  * フィールドの種類を変えようとしたときと、前に消したフィールドの ID を使おうとしたときは、入力の誤りとして
- * `invalid_request` を返す（ADR 0011 の論点 2・5）
+ * `invalid_request` を返す（ADR 0011 の論点 2・5）。公開中の記事が新しい条件を満たさなければ、
+ * `schema_change_rejected` を返す（ADR 0033）
  */
 export async function updateCollection(
   { repositories, clock }: { repositories: Repositories; clock: Clock },
@@ -80,13 +85,14 @@ export async function updateCollection(
 ): Promise<
   Result<
     Collection,
-    ServiceError<
-      | "forbidden"
-      | "not_found"
-      | "version_conflict"
-      | "name_taken"
-      | "invalid_request"
-    >
+    | ServiceError<
+        | "forbidden"
+        | "not_found"
+        | "version_conflict"
+        | "name_taken"
+        | "invalid_request"
+      >
+    | SchemaChangeRejection
   >
 > {
   if (!can(editor, "collection:update")) {
@@ -124,6 +130,7 @@ export async function updateCollection(
       fields,
       retiredFieldIds: [...current.retiredFieldIds, ...deletedFieldIds],
       deletesFields: deletedFieldIds.length > 0,
+      check: createSchemaChangeCheck(current.fields, fields),
       updatedAt: clock.now(),
     },
     version,

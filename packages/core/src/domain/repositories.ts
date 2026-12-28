@@ -12,6 +12,7 @@ import type {
 import type { Editor } from "./editor";
 import type { Media, MediaPage, MediaUsages } from "./media";
 import type { Result, ServiceError } from "./result";
+import type { SchemaChangeConflicts } from "./schema-change";
 
 /**
  * 管理用のリポジトリの束（ADR 0013）。サービスは DB に直接触れず、ここにあるリポジトリを通して読み書きする。
@@ -42,6 +43,11 @@ export interface ApiKeyRepository {
   ): Promise<Result<void, ServiceError<"not_found">>>;
 }
 
+/** 公開中の記事と食い違うので、スキーマを変えられない（ADR 0033） */
+export interface SchemaChangeRejection extends ServiceError<"schema_change_rejected"> {
+  readonly details: SchemaChangeConflicts;
+}
+
 /** コレクションのリポジトリ（ADR 0011・0013・0014） */
 export interface CollectionRepository {
   /** すべてのコレクションを、作った順に返す */
@@ -55,6 +61,8 @@ export interface CollectionRepository {
   /**
    * 名前・表示名・フィールド定義を変える。版は `readVersion` + 1 にする。
    * - 読んだあとで、ほかの人が先に更新していれば `version_conflict`
+   * - `changes.check` の条件を満たさない公開中の記事があれば `schema_change_rejected`（`details` にその一覧と総件数）。
+   *   確かめている間に公開された記事も見落とさない
    * - 変えた名前がほかのコレクションと重なれば `name_taken`
    * - 読んだあとで消されていれば `not_found`
    */
@@ -65,7 +73,8 @@ export interface CollectionRepository {
   ): Promise<
     Result<
       Collection,
-      ServiceError<"version_conflict" | "name_taken" | "not_found">
+      | ServiceError<"version_conflict" | "name_taken" | "not_found">
+      | SchemaChangeRejection
     >
   >;
   /** 中身（コンテンツ）ごと消す（ADR 0011）。なければ何もしない */
@@ -118,6 +127,27 @@ export interface ContentRepository {
     Result<
       void,
       ServiceError<"version_conflict" | "not_found" | "media_not_found">
+    >
+  >;
+  /**
+   * `update` と同じ書き込みで公開する。`collectionVersion` は、公開する中身を検証したときのコレクションの版。
+   * 検証したあとでコレクションが変わっていれば、何も変えずに `collection_changed` を返す（検証し直してもらう。ADR 0033）
+   */
+  publish(
+    id: string,
+    locale: string,
+    changes: ContentChanges,
+    readVersion: number,
+    collectionVersion: number,
+  ): Promise<
+    Result<
+      void,
+      ServiceError<
+        | "version_conflict"
+        | "not_found"
+        | "media_not_found"
+        | "collection_changed"
+      >
     >
   >;
   /**

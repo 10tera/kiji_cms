@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { collectionNameSchema } from "./collection-name";
 import { type Field, fieldsSchema, labelSchema } from "./field";
+import type { SchemaChangeCheck } from "./schema-change";
 
 /** コレクションの形式（ADR 0010）。作ったあとは変えられない（ADR 0011） */
 export const collectionKinds = ["list", "object"] as const;
@@ -33,6 +34,8 @@ export interface CollectionChanges {
   readonly retiredFieldIds: readonly string[];
   /** この更新でフィールドを消すか。消すなら、今の定義にないフィールドの画像の使用箇所を一緒に消す（ADR 0026） */
   readonly deletesFields: boolean;
+  /** 公開中の記事が満たすかを確かめる、新しい条件。条件が増えない変更では省く（ADR 0033） */
+  readonly check?: SchemaChangeCheck | undefined;
   readonly updatedAt: Temporal.Instant;
 }
 

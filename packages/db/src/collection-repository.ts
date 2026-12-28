@@ -1,22 +1,32 @@
 import {
   type Collection,
+  type CollectionChanges,
   err,
   formatInstant,
   ok,
   parseInstant,
+  type Result,
+  type ServiceError,
   storedFieldsSchema,
 } from "@kiji/core";
 import type { CollectionRepository } from "@kiji/core/admin";
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
 import * as v from "valibot";
 import { selectCurrentFieldIds } from "./current-field-ids";
 import type { Database } from "./database";
 import { collections, contents, mediaUsages } from "./schema";
+import {
+  findSchemaChangeConflicts,
+  hasUncheckedConflict,
+} from "./schema-change-conflicts";
 import { storedValueError } from "./stored-value-error";
 import { isUniqueViolation } from "./unique-violation";
 import { isVersionConflictError } from "./version-conflict";
 
 const NAME_COLUMN = "collections.name";
+
+// 確かめている間に記事が変わったときに、確かめ直す回数の上限。続けて何度も重なることはまずない
+const MAX_CHECK_ATTEMPTS = 5;
 
 const retiredFieldIdsSchema = v.array(v.string());
 
@@ -68,34 +78,36 @@ export function createCollectionRepository(
     },
 
     async update(id, changes, readVersion) {
-      try {
-        // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
-        // 競合と「消されていた」を見分けられない。版は「読んだ版 + 1」にし、食い違いはトリガーが弾く（ADR 0014）
-        const update = db
-          .update(collections)
-          .set({
-            name: changes.name,
-            label: changes.label,
-            fields: changes.fields,
-            retiredFieldIds: changes.retiredFieldIds,
-            version: readVersion + 1,
-            updatedAt: formatInstant(changes.updatedAt),
-          })
-          .where(eq(collections.id, id))
-          .returning();
-        const [[row]] = changes.deletesFields
-          ? await database.batch([update, deleteUsagesOfMissingFields(id)])
-          : [await update];
-        return row ? ok(toCollection(row)) : err({ code: "not_found" });
-      } catch (error) {
-        if (isVersionConflictError(error)) {
-          return err({ code: "version_conflict" });
-        }
-        if (isUniqueViolation(error, NAME_COLUMN)) {
-          return err({ code: "name_taken" });
-        }
-        throw error;
+      const { check } = changes;
+      if (!check) {
+        return write(id, changes, readVersion);
       }
+      for (let attempt = 0; attempt < MAX_CHECK_ATTEMPTS; attempt++) {
+        const found = await findSchemaChangeConflicts(database, id, check);
+        if (!found) continue;
+        const { conflicts, clearedKeys } = found;
+        if (conflicts.contentCount > 0) {
+          return err({ code: "schema_change_rejected", details: conflicts });
+        }
+        const written = await write(
+          id,
+          changes,
+          readVersion,
+          hasUncheckedConflict(id, check, clearedKeys),
+        );
+        if (written.ok || written.error.code !== "version_conflict") {
+          return written;
+        }
+        // 版が読んだときのままなら、弾いたのはほかの人の更新ではなく、確かめたあとで公開された記事。確かめ直す
+        const version = await currentVersion(id);
+        if (version === undefined) {
+          return err({ code: "not_found" });
+        }
+        if (version !== readVersion) {
+          return written;
+        }
+      }
+      return err({ code: "version_conflict" });
     },
 
     async delete(id) {
@@ -103,6 +115,60 @@ export function createCollectionRepository(
       await db.delete(collections).where(eq(collections.id, id));
     },
   };
+
+  /** 定義を書き換える。`isBlocked` を渡すと、書き換えるときにそれが真なら、何も変えずに `version_conflict` を返す */
+  async function write(
+    id: string,
+    changes: CollectionChanges,
+    readVersion: number,
+    isBlocked?: SQL,
+  ): Promise<
+    Result<
+      Collection,
+      ServiceError<"version_conflict" | "name_taken" | "not_found">
+    >
+  > {
+    try {
+      // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
+      // 競合と「消されていた」を見分けられない。版は「読んだ版 + 1」にし、食い違いはトリガーが弾く（ADR 0014）
+      const update = db
+        .update(collections)
+        .set({
+          name: changes.name,
+          label: changes.label,
+          fields: changes.fields,
+          retiredFieldIds: changes.retiredFieldIds,
+          // `isBlocked` のときは、トリガーが必ず弾く版にして取り消す
+          version: isBlocked
+            ? sql`CASE WHEN ${isBlocked} THEN 0 ELSE ${readVersion + 1} END`
+            : readVersion + 1,
+          updatedAt: formatInstant(changes.updatedAt),
+        })
+        .where(eq(collections.id, id))
+        .returning();
+      const [[row]] = changes.deletesFields
+        ? await database.batch([update, deleteUsagesOfMissingFields(id)])
+        : [await update];
+      return row ? ok(toCollection(row)) : err({ code: "not_found" });
+    } catch (error) {
+      if (isVersionConflictError(error)) {
+        return err({ code: "version_conflict" });
+      }
+      if (isUniqueViolation(error, NAME_COLUMN)) {
+        return err({ code: "name_taken" });
+      }
+      throw error;
+    }
+  }
+
+  async function currentVersion(id: string): Promise<number | undefined> {
+    const row = await db
+      .select({ version: collections.version })
+      .from(collections)
+      .where(eq(collections.id, id))
+      .get();
+    return row?.version;
+  }
 
   /**
    * コレクションの全記事から、今の定義にないフィールドの画像の使用箇所を消す文（ADR 0026）。`batch` の中で、定義の更新の
