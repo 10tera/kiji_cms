@@ -184,8 +184,8 @@ function SelectField({ label, description, options }: SelectFieldProps) {
         name={name}
         value={value}
         onValueChange={(next) => {
-          // 選択を外す操作は置いていないので、null は来ない
-          if (next !== null) {
+          // 選択を外す操作は置いていないので、null は来ない。同じものを選び直したときも届くが、変更として扱わない
+          if (next !== null && next !== value) {
             frame.field.handleChange(next);
           }
         }}

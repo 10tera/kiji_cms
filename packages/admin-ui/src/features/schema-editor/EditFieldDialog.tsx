@@ -5,7 +5,6 @@ import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
-import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -19,6 +18,12 @@ import {
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import { ConflictList, type RenderContentLink } from "./ConflictList";
+import {
+  defaultNames,
+  hasIncompleteInput,
+  incompleteDefaultErrors,
+  lacksTimeZone,
+} from "./default-input";
 import { buildField, fieldEditErrors, toFieldDraft } from "./field-draft";
 import { editField } from "./field-edits";
 import { FieldSettings } from "./FieldSettings";
@@ -72,17 +77,13 @@ function EditFieldForm({
   timeZone: TimeZoneState;
 }) {
   const text = useMessages(messages);
-  const { incomplete } = useMessages(sharedMessages).dateTime;
-  /** 既定値の欄の名前 */
-  const defaultName =
-    original.type === "datetime" ? "defaultDateTime" : "default";
   /** 欄に結び付かない失敗（同時の更新、通信の失敗など） */
   const [submitError, setSubmitError] = useState<string>();
   /** タイムゾーンを読めていないために、保存を止めたか */
   const [waitsForTimeZone, setWaitsForTimeZone] = useState(false);
   /** 公開中の記事と食い違って断られたときの、合わない記事 */
   const [conflicts, setConflicts] = useState<SchemaChangeConflicts>();
-  /** 既定値の日付や日時が途中までか。空として届くので、空にしたと取り違えて保存しないようにする */
+  /** 既定値の日付や日時が途中までか */
   const incompleteRef = useRef(false);
   const form = useAppForm({
     defaultValues: toFieldDraft(original),
@@ -93,24 +94,12 @@ function EditFieldForm({
       },
       onSubmit: ({ value }) =>
         value.required && incompleteRef.current
-          ? {
-              fields: {
-                [defaultName]:
-                  original.type === "datetime"
-                    ? incomplete
-                    : text.required.defaultIncomplete,
-              },
-            }
+          ? { fields: incompleteDefaultErrors(value) }
           : undefined,
     },
     onSubmit: async ({ value }) => {
-      // 既定値を決める機会がないまま、既定値なしの必須にしない。ほかの設定の変更は止めない
-      if (
-        original.type === "datetime" &&
-        !original.required &&
-        value.required &&
-        timeZone.status !== "ready"
-      ) {
+      // ほかの設定の変更は止めない
+      if (lacksTimeZone(value, original, timeZone)) {
         setWaitsForTimeZone(true);
         return;
       }
@@ -164,15 +153,15 @@ function EditFieldForm({
             setSubmitError(undefined);
             setConflicts(undefined);
             setWaitsForTimeZone(false);
-            incompleteRef.current = [
-              ...event.currentTarget.querySelectorAll("input"),
-            ].some(({ validity }) => validity.badInput);
+            incompleteRef.current = hasIncompleteInput(event.currentTarget);
             // 前に見つかった誤りが残っていると、直しても送れない。欄を出していなければ、状態もない
-            if (form.getFieldMeta(defaultName)) {
-              form.setFieldMeta(defaultName, (fieldMeta) => ({
-                ...fieldMeta,
-                errorMap: { ...fieldMeta.errorMap, onSubmit: undefined },
-              }));
+            for (const name of defaultNames) {
+              if (form.getFieldMeta(name)) {
+                form.setFieldMeta(name, (fieldMeta) => ({
+                  ...fieldMeta,
+                  errorMap: { ...fieldMeta.errorMap, onSubmit: undefined },
+                }));
+              }
             }
             void form.handleSubmit();
           }}

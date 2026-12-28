@@ -7,6 +7,7 @@ import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
 import { DateTimeField } from "@/shared/ui/date-time-field";
 import { withForm } from "@/shared/ui/form";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import { currentOptions, emptyFieldDraft } from "./field-draft";
 import { messages } from "./messages";
 import { parseOptions } from "./select-options";
@@ -14,7 +15,7 @@ import type { TimeZoneState } from "./time-zone";
 
 const props: {
   type: FieldType;
-  /** 今の定義。まだなければ undefined */
+  /** 今の定義。追加するときは undefined */
   original: Field | undefined;
   /** 日時の既定値の入力に使う。ほかの種類では使わない */
   timeZone: TimeZoneState;
@@ -25,7 +26,7 @@ export const RequiredSettings = withForm({
   defaultValues: emptyFieldDraft,
   props,
   render: function RequiredSettings({ form, type, original, timeZone }) {
-    const text = useMessages(messages).required;
+    const { add, required: text } = useMessages(messages);
     const wasRequired = original?.required ?? false;
     const hadDefault =
       original !== undefined &&
@@ -33,6 +34,9 @@ export const RequiredSettings = withForm({
       original.default !== undefined;
     /** 今の定義から変えると起きること */
     const hint = (required: boolean) => {
+      if (!original) {
+        return type === "image" ? add.requiredImageHint : add.requiredHint;
+      }
       if (!wasRequired) {
         return text.hint;
       }
@@ -69,8 +73,11 @@ const DefaultSetting = withForm({
   defaultValues: emptyFieldDraft,
   props,
   render: function DefaultSetting({ form, type, original, timeZone }) {
-    const text = useMessages(messages).required;
-    const label = { label: text.default, description: text.defaultHint };
+    const { add, required: text } = useMessages(messages);
+    const label = {
+      label: text.default,
+      description: original ? text.defaultHint : add.defaultHint,
+    };
     /** `selected` は今の既定値。選択肢から消えても残す（一覧にないと、部品が値を黙って「なし」に戻してしまう） */
     const defaultOptions = (options: string, selected: string) => [
       { value: "", label: text.noDefault },
@@ -158,9 +165,9 @@ const DefaultDateTime = withForm({
     const { timeZoneHint } = useMessages(sharedMessages).dateTime;
     if (state.status === "loading") {
       return (
-        <output className="text-sm text-muted-foreground">
-          {text.required.timeZoneLoading}
-        </output>
+        <div className="text-sm">
+          <LoadingMessage />
+        </div>
       );
     }
     // ずれた日時を見せたり保存したりしないように、タイムゾーンが分かるまで欄を出さない
@@ -170,7 +177,9 @@ const DefaultDateTime = withForm({
           <p>
             {original?.required
               ? text.required.timeZoneFailed
-              : text.required.timeZoneFailedToRequire}
+              : original
+                ? text.required.timeZoneFailedToRequire
+                : text.add.timeZoneFailed}
           </p>
           <p>{errorMessage(state.error)}</p>
           <Button variant="outline" size="sm" onClick={state.onRetry}>
@@ -191,7 +200,7 @@ const DefaultDateTime = withForm({
           <DateTimeField
             name={field.name}
             label={text.required.default}
-            description={`${text.required.defaultHint} ${formatMessage(timeZoneHint, { timeZone })}`}
+            description={`${original ? text.required.defaultHint : text.add.defaultHint} ${formatMessage(timeZoneHint, { timeZone })}`}
             timeZone={timeZone}
             value={field.state.value ?? initial}
             onChange={(value) => field.handleChange({ ...value, timeZone })}

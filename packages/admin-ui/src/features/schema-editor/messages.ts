@@ -54,6 +54,19 @@ export const messages = defineMessages({
       optionsTooMany: "選択肢は {max} 個までです。",
       optionTooLong: "選択肢は 1 つ {max} 文字以内で入力してください。",
       tooMany: "フィールドは {max} 個までです。",
+      requiredHint: "公開中の記事があるときは、既定値も決めてください。",
+      /** 画像は既定値を持てない（ADR 0033 の論点 5） */
+      requiredImageHint: "公開中の記事があると、必須では追加できません。",
+      defaultHint:
+        "新しい記事に、最初から入れる値です。前からある公開中の記事では、公開 API がこの値を返します。",
+      requiredRejected:
+        "公開中の記事が {count} 件あるため、既定値のない必須のフィールドは追加できません。既定値を決めるか、任意で追加して、公開中のすべての記事に値を入れて公開してから、編集で必須にしてください。",
+      imageRejected:
+        "公開中の記事が {count} 件あるため、必須の画像は追加できません。任意で追加して、公開中のすべての記事に画像を入れて公開してから、編集で必須にしてください。",
+      timeZoneFailed:
+        "CMS のタイムゾーンを読めないため、既定値を入力できません。読み込めるまで、必須では追加できません。",
+      timeZoneNotReady:
+        "CMS のタイムゾーンを読めていないため、追加しませんでした。読み込めてから、もう一度「追加」を押してください。",
       versionConflict:
         "ほかの人が先に更新したため、追加しませんでした。入力はそのままなので、もう一度「追加」を押してください。",
       submit: "追加",
@@ -94,7 +107,6 @@ export const messages = defineMessages({
       defaultMax: "最大値（{max}）以下で入力してください。",
       defaultNotInOptions: "選択肢にありません。選び直してください。",
       defaultNotChosen: "既定値を選んでください。",
-      timeZoneLoading: "タイムゾーンを読み込んでいます…",
       timeZoneFailed:
         "CMS のタイムゾーンを読めないため、既定値を変えられません。このまま保存しても、既定値は変わりません。",
       /** 任意から必須にするとき。既定値を決める機会がないまま必須にしない */

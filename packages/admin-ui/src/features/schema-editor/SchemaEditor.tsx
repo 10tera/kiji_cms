@@ -37,7 +37,7 @@ interface SchemaEditorProps {
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
   /** 保存を断られたときに見せる記事の、編集画面を開くリンク。URL はルートが決める */
   renderContentLink: RenderContentLink;
-  /** 日時のフィールドを編集するときに使う、CMS のタイムゾーンの取得 */
+  /** 日時のフィールドを追加・編集するときに使う、CMS のタイムゾーンの取得 */
   renderWithTimeZone: RenderWithTimeZone;
 }
 
@@ -127,7 +127,7 @@ function FieldTable({
   collection: CollectionDetail;
   onSave: SchemaEditorProps["onSave"];
   renderContentLink: RenderContentLink;
-  /** 日時のフィールドを編集するときに使う、CMS のタイムゾーンの取得 */
+  /** 日時のフィールドを追加・編集するときに使う、CMS のタイムゾーンの取得 */
   renderWithTimeZone: RenderWithTimeZone;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
@@ -257,6 +257,7 @@ function FieldTable({
           open={addDialog.open}
           onOpenChange={addDialog.setOpen}
           onSave={onSave}
+          renderWithTimeZone={renderWithTimeZone}
         />
       )}
       {editDialog.target && (
