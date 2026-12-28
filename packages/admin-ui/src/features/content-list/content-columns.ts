@@ -1,4 +1,4 @@
-import { fieldDefault } from "@kiji/core";
+import { fieldDefault, type ImageValue } from "@kiji/core";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
 import { formatMessage, messagesFor } from "@/shared/lib/i18n";
@@ -8,8 +8,9 @@ import { messages } from "./messages";
 type Field = CollectionDetail["fields"][number];
 type ColumnField = Extract<
   Field,
-  { type: "text" | "number" | "date" | "select" | "boolean" }
+  { type: "text" | "number" | "date" | "select" | "boolean" | "image" }
 >;
+type ImageField = Extract<Field, { type: "image" }>;
 
 /** 表示する列を選んでいないときに出す、フィールドの列の数（ADR 0029） */
 const DEFAULT_FIELD_COLUMNS = 2;
@@ -19,16 +20,13 @@ export const fieldColumnId = (fieldId: string) => `field:${fieldId}`;
 
 /**
  * 一覧の列にできるフィールド。見出しに使うものは除く。テキストエリアは一覧の API が値を省く。日時はタイムゾーンの設定の
- * 読み取りが、画像はメディアの表示ができてから足す（ADR 0029）
+ * 読み取りができてから足す（ADR 0029）
  */
 export function columnFields(fields: readonly Field[]): ColumnField[] {
   const title = titleField(fields);
   return fields.filter(
     (field): field is ColumnField =>
-      field !== title &&
-      field.type !== "textarea" &&
-      field.type !== "datetime" &&
-      field.type !== "image",
+      field !== title && field.type !== "textarea" && field.type !== "datetime",
   );
 }
 
@@ -37,21 +35,26 @@ export type ColumnVisibility = Record<string, boolean>;
 
 /**
  * 今の定義での、列ごとの表示するか。選んだもの（`chosen`）がなければ、フィールドの列は定義の順に 2 つまで出す。
- * 選んだあとで増えたフィールドは、選んだ表示を変えないように出さない
+ * 選んだあとで増えたフィールドは、選んだ表示を変えないように出さない。画像は元の大きさのファイルを読むので、選ぶまで出さず、
+ * 2 つにも数えない
  */
 export function columnVisibility(
   fields: readonly Field[],
   chosen: Readonly<ColumnVisibility> | undefined,
 ): ColumnVisibility {
+  const columns = columnFields(fields);
+  const defaults = columns
+    .filter(({ type }) => type !== "image")
+    .slice(0, DEFAULT_FIELD_COLUMNS);
   return {
     slug: chosen?.slug ?? true,
     status: chosen?.status ?? true,
     ...Object.fromEntries(
-      columnFields(fields).map(({ id }, index) => {
-        const columnId = fieldColumnId(id);
+      columns.map((field) => {
+        const columnId = fieldColumnId(field.id);
         return [
           columnId,
-          chosen ? (chosen[columnId] ?? false) : index < DEFAULT_FIELD_COLUMNS,
+          chosen ? (chosen[columnId] ?? false) : defaults.includes(field),
         ];
       }),
     ),
@@ -60,7 +63,7 @@ export function columnVisibility(
 
 /** フィールドの列に出す値。見出しと同じく、下書きがあれば下書きのほうを見る。値がなければ、公開 API と同じく既定値とみなす（ADR 0033）。既定値もなければ空文字 */
 export function fieldCellText(
-  field: ColumnField,
+  field: Exclude<ColumnField, ImageField>,
   { draft, published }: Pick<ContentDetail, "draft" | "published">,
 ): string {
   const value = (draft ?? published)?.[field.id] ?? fieldDefault(field);
@@ -71,6 +74,15 @@ export function fieldCellText(
   return typeof value === "string" || typeof value === "number"
     ? String(value)
     : "";
+}
+
+/** 画像の列に出す画像。ほかの列と同じく、下書きがあれば下書きのほうを見る。なければ null */
+export function fieldCellImage(
+  field: ImageField,
+  { draft, published }: Pick<ContentDetail, "draft" | "published">,
+): ImageValue | null {
+  const value = (draft ?? published)?.[field.id];
+  return typeof value === "object" ? value : null;
 }
 
 /** 当てはまるものがないときの文言 */
