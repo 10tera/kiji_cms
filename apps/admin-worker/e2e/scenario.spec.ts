@@ -90,6 +90,7 @@ test("リスト形式のスキーマを作って入稿し、公開したもの�
   await createCollection(page, { name, label, kind: "リスト形式" });
   await addField(page, { id: "title", label: "タイトル", type: "テキスト" });
   await addField(page, { id: "cover", label: "画像", type: "画像" });
+  await addField(page, { id: "startsAt", label: "開始日時", type: "日時" });
 
   await openContents(page, label);
   await page.getByRole("link", { name: "コンテンツを作成" }).click();
@@ -103,6 +104,7 @@ test("リスト形式のスキーマを作って入稿し、公開したもの�
     .setInputFiles({ name: filename, mimeType: "image/png", buffer: png });
   await picker.getByRole("button", { name: filename }).click();
   await page.getByLabel("代替テキスト").fill("海の写真");
+  await page.getByLabel("開始日時").fill("2026-12-24T12:00");
   await page.getByRole("button", { name: "下書きを保存" }).click();
   await expect(page.getByText("下書きを保存しました")).toBeVisible();
   // 編集の画面に移るのを待つ
@@ -126,6 +128,8 @@ test("リスト形式のスキーマを作って入稿し、公開したもの�
     slug: "hello",
     title: "はじめまして",
     cover: { alt: "海の写真", width: 1, height: 1 },
+    // 既定のタイムゾーン（Asia/Tokyo）で入れたものが、UTC で返る
+    startsAt: "2026-12-24T03:00:00.000Z",
   };
   const content = await (await get(`${list}/hello`)).json();
   expect(content).toMatchObject(published);

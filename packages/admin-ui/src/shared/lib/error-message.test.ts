@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError, NetworkError } from "./api-error";
 import { errorMessage } from "./error-message";
 import { ImageFileError } from "./image-file-error";
+import { UnsupportedTimeZoneError } from "./time-zone-error";
 
 describe("errorMessage", () => {
   it("API の code から文言を決める", () => {
@@ -21,6 +22,12 @@ describe("errorMessage", () => {
   it("送る前に見つけた画像の問題も、文言にする", () => {
     expect(errorMessage(new ImageFileError("unreadableImage"))).toContain(
       "画像を読み取れなかったため、送りませんでした。",
+    );
+  });
+
+  it("ブラウザが知らないタイムゾーンは、ブラウザを新しくするよう伝える", () => {
+    expect(errorMessage(new UnsupportedTimeZoneError("Mars/Olympus"))).toBe(
+      "このブラウザは、CMS のタイムゾーンに対応していません。ブラウザを新しくしてから、もう一度開いてください。",
     );
   });
 
