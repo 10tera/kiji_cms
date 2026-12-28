@@ -25,7 +25,7 @@ interface MediaPickerDialogProps {
   error: unknown;
   onRetry: () => void;
   onPageChange: (page: number) => void;
-  uploading: ReturnType<typeof useUploadMedia>;
+  uploading: Omit<ReturnType<typeof useUploadMedia>, "refetchMaxSize">;
 }
 
 /** メディアの一覧から画像を 1 枚選ぶダイアログ。その場でアップロードもできる */
@@ -58,6 +58,7 @@ export function MediaPickerDialog({
           )}
           uploader={
             <MediaUploader
+              maxSize={uploading.maxSize}
               uploads={uploading.uploads}
               isUploading={uploading.isUploading}
               onUpload={uploading.upload}

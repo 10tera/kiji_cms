@@ -20,6 +20,7 @@ const meta = {
   title: "features/media-library/MediaUploader",
   component: MediaUploader,
   args: {
+    maxSize: 20 * 1024 * 1024,
     uploads: [],
     isUploading: false,
     onUpload: fn(),
@@ -34,7 +35,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/1 枚 10 MB まで送れます/)).toBeVisible();
+    await expect(canvas.getByText(/1 枚 20 MB まで送れます/)).toBeVisible();
     await expect(
       canvas.getByText(
         "写真に含まれる撮影場所などの情報も、そのまま公開されます。",
@@ -49,6 +50,17 @@ export const Default: Story = {
     await userEvent.upload(input, files);
     await expect(args.onUpload).toHaveBeenCalledExactlyOnceWith(files);
     await expect(canvas.queryByRole("region")).toBeNull();
+  },
+};
+
+export const UnknownMaxSize: Story = {
+  args: { maxSize: undefined },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        "JPEG・PNG・WebP・GIF・AVIF を送れます。",
+      ),
+    ).toBeVisible();
   },
 };
 

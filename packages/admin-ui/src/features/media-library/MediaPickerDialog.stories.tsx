@@ -34,6 +34,7 @@ const meta = {
     onRetry: fn(),
     onPageChange: fn(),
     uploading: {
+      maxSize: 20 * 1024 * 1024,
       uploads: [],
       isUploading: false,
       upload: fn(),

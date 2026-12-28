@@ -119,7 +119,6 @@ export type {
 } from "./domain/media";
 export {
   MAX_LISTED_USAGES,
-  MAX_MEDIA_SIZE,
   maxMediaSizeSchema,
   mediaListParamsSchema,
   mediaUploadParamsSchema,

@@ -7,12 +7,6 @@ import { toRandomText } from "./random-text";
 const MEGABYTE = 1024 * 1024;
 
 /**
- * 1 ファイルの上限の既定値（10 MB。ADR 0011 の論点 7）。サーバーは設定の値を使う（ADR 0034）。
- * 管理画面も設定の値を使うようにしたら消す
- */
-export const MAX_MEDIA_SIZE = 10 * MEGABYTE;
-
-/**
  * 1 ファイルの上限の設定（バイト。ADR 0034）。1〜50 MB で、1 MB の倍数に限る。
  * 最大は、Cloudflare の Free・Pro のドメインで Worker が受け取れる本文（100 MB）に、余裕をもって収まる大きさ
  */

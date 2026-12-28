@@ -1,6 +1,7 @@
-import { MAX_MEDIA_SIZE } from "@kiji/core";
 import { describe, expect, it, vi } from "vitest";
 import { prepareImage } from "./prepare-image";
+
+const MAX_SIZE = 1000;
 
 const measure = vi.fn<
   (blob: Blob) => Promise<{ width: number; height: number }>
@@ -17,7 +18,7 @@ const createGif = (name: string, size = 20, type = "image/gif") =>
 describe("prepareImage", () => {
   it("中身を変えずに、幅と高さを測る", async () => {
     const file = createGif("a.gif");
-    const { blob, ...rest } = await prepareImage(file, measure);
+    const { blob, ...rest } = await prepareImage(file, MAX_SIZE, measure);
 
     expect(rest).toEqual({ filename: "a.gif", width: 3, height: 4 });
     expect(blob.type).toBe("image/gif");
@@ -28,7 +29,7 @@ describe("prepareImage", () => {
 
   it("拡張子と中身が食い違っていたら、中身の種類にする", async () => {
     const file = createGif("a.jpg", 20, "image/jpeg");
-    const { filename, blob } = await prepareImage(file, measure);
+    const { filename, blob } = await prepareImage(file, MAX_SIZE, measure);
     expect(filename).toBe("a.jpg");
     expect(blob.type).toBe("image/gif");
   });
@@ -37,14 +38,20 @@ describe("prepareImage", () => {
     "%s は送れる",
     async (name) => {
       await expect(
-        prepareImage(createGif(name), measure),
+        prepareImage(createGif(name), MAX_SIZE, measure),
       ).resolves.toMatchObject({ filename: name });
     },
   );
 
   it("上限ちょうどの大きさは送れる", async () => {
     await expect(
-      prepareImage(createGif("a.gif", MAX_MEDIA_SIZE), measure),
+      prepareImage(createGif("a.gif", MAX_SIZE), MAX_SIZE, measure),
+    ).resolves.toMatchObject({ filename: "a.gif" });
+  });
+
+  it("上限が分からなければ、大きさでは断らない", async () => {
+    await expect(
+      prepareImage(createGif("a.gif", MAX_SIZE + 1), undefined, measure),
     ).resolves.toMatchObject({ filename: "a.gif" });
   });
 
@@ -57,13 +64,9 @@ describe("prepareImage", () => {
       "unsupportedMediaType",
     ],
     ["空のもの", new File([], "a.png"), "unsupportedMediaType"],
-    [
-      "上限を超えるもの",
-      createGif("a.gif", MAX_MEDIA_SIZE + 1),
-      "fileTooLarge",
-    ],
+    ["上限を超えるもの", createGif("a.gif", MAX_SIZE + 1), "fileTooLarge"],
   ])("%s は断る", async (_, file, reason) => {
-    await expect(prepareImage(file, measure)).rejects.toMatchObject({
+    await expect(prepareImage(file, MAX_SIZE, measure)).rejects.toMatchObject({
       name: "ImageFileError",
       reason,
     });
@@ -71,7 +74,7 @@ describe("prepareImage", () => {
 
   it("ブラウザで開けない画像は断る", async () => {
     await expect(
-      prepareImage(createGif("a.gif"), failToMeasure),
+      prepareImage(createGif("a.gif"), MAX_SIZE, failToMeasure),
     ).rejects.toMatchObject({ reason: "unreadableImage" });
   });
 });
