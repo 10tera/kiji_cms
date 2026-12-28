@@ -632,6 +632,10 @@
 - [x] 管理画面: 複数の画像を選んだら、同時に 3 本程度までにして 1 枚ずつ送り、ファイルごとに成功・失敗を見せる（[ADR 0015](docs/decisions/0015-admin-api.md)）
 - [x] アップロードは画像だけ（JPEG・PNG・WebP・GIF・AVIF）。SVG は受け付けない。1 ファイルの上限は 10 MB（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 1 ファイルの上限（今は `core/domain/media.ts` の定数）を、設定で変えられるようにする（[ADR 0011](docs/decisions/0011-domain-model.md)）
+  > 対応方針: [ADR 0034](docs/decisions/0034-upload-limit-setting.md)（2026-12-28 に人間が承認）
+  - [ ] 1. API: 上限の検証（1〜50 MB、1 MB 単位）、既定の行（10 MB）を入れるマイグレーション、`GET /api/settings` への `maxMediaSize` の追加、`PATCH /api/settings`、アップロードでの設定の参照
+  - [ ] 2. 管理画面: 送る前の確認と案内で、設定の上限を使う。読めないときは案内から上限を省き、大きさの確認をサーバーに任せる
+  - [ ] 3. 管理画面: `/settings` の画面を作り、上限を変えられるようにする。ヘッダーの「API キー」の隣にリンクを置く
 - [x] 使われているメディアは削除できないようにし、どこで使われているかを返す
 - [x] 画像の使用箇所を、今あるフィールドの分だけ数える（`media_usages` に `field_id` を足す。マイグレーション・記事の保存・フィールドの削除・公開 API の画像の読み取りを直す）。コレクションから消した画像のフィールドの値が記事に残っていても、「使用中」と数えない（人間が決定済み: 2026-12-26）
   > 対応方針: [ADR 0026](docs/decisions/0026-media-usage-fields.md)（2026-12-26 に人間が承認）
@@ -761,6 +765,7 @@
 ### タイムゾーン（人間が決定済み: 2026-12-22。CMS 全体で 1 つ持つ）
 
 - [ ] CMS 全体のタイムゾーン設定を持つ（IANA のタイムゾーン名。既定は `Asia/Tokyo`）。`settings` テーブルに保存する（[ADR 0018](docs/decisions/0018-i18n-and-timezone.md)）。管理画面で変えられるようにする
+  > メモ: 変える API（`PATCH /api/settings`）と画面（`/settings`）は、Phase 1「メディア」の 1 ファイルの上限の設定で作ったものに足す（[ADR 0034](docs/decisions/0034-upload-limit-setting.md)）
 - [ ] 管理画面の日時を、設定したタイムゾーンで表示する
   > メモ: Phase 1 の「タイムゾーンの設定を読めるようにする」のあとに行う
   > メモ: API キーの一覧に、発行日時と失効日時の列を足す（今は状態だけを出している）
