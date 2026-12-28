@@ -6,6 +6,7 @@ import {
 } from "@/data/collections";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { ApiError } from "@/shared/lib/api-error";
+import { untilOffline } from "@/shared/lib/until-offline";
 
 export interface DeleteCollectionInput extends CollectionDeletion {
   name: string;
@@ -36,9 +37,9 @@ export function useDeleteCollection() {
       void queryClient.invalidateQueries({ queryKey });
     },
     onError: async (error) => {
-      // 一覧の内容が古かった（ほかの人が名前を変えた・消した）。失敗を見せる前に取り直しておく
+      // 一覧の内容が古かった（ほかの人が名前を変えた・消した）。失敗を見せる前に取り直しておく（オフラインになったら待たない）
       if (error instanceof ApiError && error.code === "not_found") {
-        await queryClient.invalidateQueries({ queryKey });
+        await untilOffline(queryClient.invalidateQueries({ queryKey }));
       }
     },
   });

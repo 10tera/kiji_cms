@@ -4,6 +4,7 @@ import { parseResponse } from "hono/client";
 import { collectionsQueryOptions } from "@/data/collections";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { ApiError } from "@/shared/lib/api-error";
+import { untilOffline } from "@/shared/lib/until-offline";
 
 export interface UpdateCollectionInput {
   /** 今の名前（変える前の名前） */
@@ -47,9 +48,10 @@ export function useUpdateCollection() {
       void queryClient.invalidateQueries({ queryKey });
     },
     onError: async (error) => {
-      // 失敗を見せる前に取り直しを終えておき、ダイアログを開き直したときに最新の内容から始められるようにする
+      // 失敗を見せる前に取り直しを終えておき、ダイアログを開き直したときに最新の内容から始められるようにする。
+      // オフラインになったら待たないので、古い版から始まることもあるが、保存しても API が断る
       if (error instanceof ApiError && STALE_CODES.has(error.code)) {
-        await queryClient.invalidateQueries({ queryKey });
+        await untilOffline(queryClient.invalidateQueries({ queryKey }));
       }
     },
   });

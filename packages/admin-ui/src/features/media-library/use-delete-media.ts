@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { mediaListKey, type MediaPage, mediaQueryOptions } from "@/data/media";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { ApiError } from "@/shared/lib/api-error";
+import { untilOffline } from "@/shared/lib/until-offline";
 
 /** 画像を削除し、一覧を取り直す */
 export function useDeleteMedia() {
@@ -20,15 +21,17 @@ export function useDeleteMedia() {
       void queryClient.invalidateQueries({ queryKey: mediaListKey });
     },
     onError: async (error, id) => {
-      // 開いたあとで、使われたか消された。失敗を見せる前に取り直しておく
+      // 開いたあとで、使われたか消された。失敗を見せる前に取り直しておく（オフラインになったら待たない）
       if (
         error instanceof ApiError &&
         (error.code === "media_in_use" || error.code === "not_found")
       ) {
         void queryClient.invalidateQueries({ queryKey: mediaListKey });
-        await queryClient.invalidateQueries({
-          queryKey: mediaQueryOptions(id).queryKey,
-        });
+        await untilOffline(
+          queryClient.invalidateQueries({
+            queryKey: mediaQueryOptions(id).queryKey,
+          }),
+        );
       }
     },
   });
