@@ -766,6 +766,48 @@ describe("/api/collections/:collection/contents", () => {
       expect(stored?.published).toEqual({ title: "最初" });
     });
 
+    it("検証したあとでスキーマが変わっていたら、今のスキーマで検証し直す。合わなければ 422 にして公開せず、合えば公開する", async () => {
+      const { adapters, created, get, publish, replaceFields } =
+        await openWithContent();
+      const { collections } = adapters.repositories;
+      const stale = await collections.findByName("blogs");
+      const title = { ...field, id: "title", type: "text" } as const;
+      await replaceFields([{ ...title, maxLength: 1 }]);
+      const find = vi.spyOn(collections, "findByName");
+      find.mockResolvedValueOnce(stale);
+
+      const rejected = await publish({ version: 1 });
+
+      expect(rejected.status).toBe(422);
+      expect(await rejected.json()).toMatchObject({
+        error: { code: "validation_failed" },
+      });
+      expect(await get()).toMatchObject({ published: null, version: 1 });
+
+      await replaceFields([title], 2);
+      find.mockResolvedValueOnce(stale);
+      const published = await publish({ version: 1 });
+      expect(published.status).toBe(200);
+      expect(await published.json()).toMatchObject({
+        id: created.id,
+        status: "published",
+        version: 2,
+      });
+    });
+
+    it("検証し直すたびにスキーマが変わり続けたら、409 の version_conflict にする", async () => {
+      const { adapters, publish, replaceFields } = await openWithContent();
+      const { collections } = adapters.repositories;
+      const stale = await collections.findByName("blogs");
+      await replaceFields([{ ...field, id: "title", type: "text" }]);
+      const find = vi.spyOn(collections, "findByName").mockResolvedValue(stale);
+
+      const res = await publish({ version: 1 });
+
+      expect(res.status).toBe(409);
+      expect(find).toHaveBeenCalledTimes(5);
+    });
+
     it("中身を省いたのに下書きがなければ、409 の no_draft にする", async () => {
       const { get, publish } = await openWithContent();
       await publish({ version: 1 });

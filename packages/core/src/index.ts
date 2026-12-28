@@ -90,6 +90,16 @@ export {
   reservedFieldIds,
   storedFieldsSchema,
 } from "./domain/field";
+export type {
+  NewFieldCondition,
+  SchemaChangeCheck,
+  SchemaChangeConflict,
+  SchemaChangeConflicts,
+} from "./domain/schema-change";
+export {
+  findSchemaChangeProblems,
+  MAX_LISTED_CONFLICTS,
+} from "./domain/schema-change";
 export type { ImageType } from "./domain/image-type";
 export {
   detectImageType,

@@ -87,6 +87,10 @@ export const collectionRoutes = new Hono<AdminEnv>()
           status: 400,
           message: "The request body is invalid.",
         },
+        schema_change_rejected: {
+          status: 422,
+          message: "Some published contents do not satisfy the new schema.",
+        },
       });
     }
     return c.json(toCollectionJson(result.value), 200);

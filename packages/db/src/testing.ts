@@ -10,7 +10,7 @@ import {
 } from "@kiji/core";
 import type { Repositories } from "@kiji/core/admin";
 import type { PublicRepositories } from "@kiji/core/public";
-import { createClient } from "@libsql/client";
+import { type Client, createClient } from "@libsql/client";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import type { Database } from "./database";
@@ -21,7 +21,7 @@ const MIGRATIONS_FOLDER = fileURLToPath(
   new URL("../migrations", import.meta.url),
 );
 
-export type TestDatabase = LibSQLDatabase<typeof schema>;
+export type TestDatabase = LibSQLDatabase<typeof schema> & { $client: Client };
 
 interface OpenedTestDatabase {
   /** 行を直接入れたり確かめたりするとき（db パッケージのテスト）に使う */

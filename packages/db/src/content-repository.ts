@@ -1,12 +1,15 @@
 import {
   collectMediaIds,
   type Content,
+  type ContentChanges,
   type ContentData,
   type ContentStatus,
   err,
   formatInstant,
   ok,
   parseInstant,
+  type Result,
+  type ServiceError,
 } from "@kiji/core";
 import type { ContentRepository } from "@kiji/core/admin";
 import {
@@ -159,48 +162,32 @@ export function createContentRepository(database: Database): ContentRepository {
       }
     },
 
-    async update(id, locale, changes, readVersion) {
-      try {
-        const [updated] = await database.batch([
-          // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
-          // 後ろの使用箇所の書き換えが確定してしまう。食い違いはトリガーが弾き、batch 全体を取り消す（ADR 0014）
-          db
-            .update(contentLocales)
-            .set({
-              draftData: changes.draft,
-              publishedData: changes.published,
-              version: readVersion + 1,
-              updatedAt: formatInstant(changes.updatedAt),
-              updatedBy: changes.updatedBy,
-              publishedAt:
-                changes.publishedAt && formatInstant(changes.publishedAt),
-              revisedAt: changes.revisedAt && formatInstant(changes.revisedAt),
-            })
-            .where(
-              and(
-                eq(contentLocales.contentId, id),
-                eq(contentLocales.locale, locale),
-              ),
-            )
-            .returning({ version: contentLocales.version }),
-          db.delete(mediaUsages).where(eq(mediaUsages.contentId, id)),
-          insertMediaUsages(id),
-        ]);
-        return updated.length > 0 ? ok(undefined) : err({ code: "not_found" });
-      } catch (error) {
-        if (isVersionConflictError(error)) {
-          return err({ code: "version_conflict" });
-        }
-        if (isForeignKeyViolation(error)) {
-          const missing = await findMissingMedia(
-            collectionIdOf(id),
-            changes.draft,
-            changes.published,
-          );
-          if (missing) return err(missing);
-        }
-        throw error;
+    update: (id, locale, changes, readVersion) =>
+      write(id, locale, changes, readVersion),
+
+    async publish(id, locale, changes, readVersion, collectionVersion) {
+      const written = await write(
+        id,
+        locale,
+        changes,
+        readVersion,
+        sql`(SELECT ${collections.version} FROM ${collections} WHERE ${collections.id} = ${collectionIdOf(id)}) <> ${collectionVersion}`,
+      );
+      if (written.ok || written.error.code !== "version_conflict") {
+        return written;
       }
+      // 版が読んだときのままなら、弾いたのはほかの人の保存ではなく、コレクションの変更
+      const row = await db
+        .select({ version: contentLocales.version })
+        .from(contentLocales)
+        .where(isLocaleOf(id, locale))
+        .get();
+      if (!row) {
+        return err({ code: "not_found" });
+      }
+      return row.version === readVersion
+        ? err({ code: "collection_changed" })
+        : written;
     },
 
     async updateSlug(id, slug) {
@@ -224,6 +211,60 @@ export function createContentRepository(database: Database): ContentRepository {
       await db.delete(contents).where(eq(contents.id, id));
     },
   };
+
+  /** 1 つのロケールの中身を書き換える。`isBlocked` を渡すと、書き換えるときにそれが真なら、何も変えずに `version_conflict` を返す */
+  async function write(
+    id: string,
+    locale: string,
+    changes: ContentChanges,
+    readVersion: number,
+    isBlocked?: SQL,
+  ): Promise<
+    Result<
+      void,
+      ServiceError<"version_conflict" | "not_found" | "media_not_found">
+    >
+  > {
+    try {
+      const [updated] = await database.batch([
+        // WHERE に「version = 読んだ版」を付けない。付けると、食い違ったときに 0 行の更新になってトリガーが動かず、
+        // 後ろの使用箇所の書き換えが確定してしまう。食い違いはトリガーが弾き、batch 全体を取り消す（ADR 0014）
+        db
+          .update(contentLocales)
+          .set({
+            draftData: changes.draft,
+            publishedData: changes.published,
+            // `isBlocked` のときは、トリガーが必ず弾く版にして取り消す
+            version: isBlocked
+              ? sql`CASE WHEN ${isBlocked} THEN 0 ELSE ${readVersion + 1} END`
+              : readVersion + 1,
+            updatedAt: formatInstant(changes.updatedAt),
+            updatedBy: changes.updatedBy,
+            publishedAt:
+              changes.publishedAt && formatInstant(changes.publishedAt),
+            revisedAt: changes.revisedAt && formatInstant(changes.revisedAt),
+          })
+          .where(isLocaleOf(id, locale))
+          .returning({ version: contentLocales.version }),
+        db.delete(mediaUsages).where(eq(mediaUsages.contentId, id)),
+        insertMediaUsages(id),
+      ]);
+      return updated.length > 0 ? ok(undefined) : err({ code: "not_found" });
+    } catch (error) {
+      if (isVersionConflictError(error)) {
+        return err({ code: "version_conflict" });
+      }
+      if (isForeignKeyViolation(error)) {
+        const missing = await findMissingMedia(
+          collectionIdOf(id),
+          changes.draft,
+          changes.published,
+        );
+        if (missing) return err(missing);
+      }
+      throw error;
+    }
+  }
 
   /**
    * コンテンツが使っている画像を記録する文。同じ `batch` の中で、全ロケールの下書きと公開中の中身から集める。
@@ -281,6 +322,12 @@ export function createContentRepository(database: Database): ContentRepository {
       : null;
   }
 }
+
+const isLocaleOf = (contentId: string, locale: string) =>
+  and(
+    eq(contentLocales.contentId, contentId),
+    eq(contentLocales.locale, locale),
+  );
 
 /** 記事のコレクションの ID を選ぶ式 */
 const collectionIdOf = (contentId: string) =>
