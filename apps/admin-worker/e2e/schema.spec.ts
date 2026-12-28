@@ -569,3 +569,28 @@ test("既定値のない必須のフィールドの追加を断られたら、�
     default: "準備中",
   });
 });
+
+test("オフラインで必須の日時を追加しようとしたら、読み込めないことを伝え、つながったら既定値を入力できる", async ({
+  context,
+  page,
+}) => {
+  await serveBlogs(page);
+  await page.route("**/api/settings", (route) =>
+    route.fulfill({ json: { timeZone: "Asia/Tokyo" } }),
+  );
+  const add = page.getByRole("button", { name: "フィールドを追加" });
+  // 画面が出る前に切ると、画面そのものを読み込めない
+  await expect(add).toBeVisible();
+  await context.setOffline(true);
+  await expect.poll(() => page.evaluate("navigator.onLine")).toBe(false);
+  await add.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "種類" }).click();
+  await page.getByRole("option", { name: "日時" }).click();
+  await dialog.getByRole("checkbox", { name: "必須にする" }).click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "オフラインのため、読み込めません。つながると自動で読み込みます。",
+  );
+  await context.setOffline(false);
+  await expect(dialog.getByLabel("既定値")).toBeVisible();
+});

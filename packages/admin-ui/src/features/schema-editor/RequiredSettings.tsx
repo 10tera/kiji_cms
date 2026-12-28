@@ -7,6 +7,7 @@ import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
 import { DateTimeField } from "@/shared/ui/date-time-field";
 import { withForm } from "@/shared/ui/form";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import { currentOptions, emptyFieldDraft } from "./field-draft";
 import { messages } from "./messages";
 import { parseOptions } from "./select-options";
@@ -164,9 +165,9 @@ const DefaultDateTime = withForm({
     const { timeZoneHint } = useMessages(sharedMessages).dateTime;
     if (state.status === "loading") {
       return (
-        <output className="text-sm text-muted-foreground">
-          {text.required.timeZoneLoading}
-        </output>
+        <div className="text-sm">
+          <LoadingMessage />
+        </div>
       );
     }
     // ずれた日時を見せたり保存したりしないように、タイムゾーンが分かるまで欄を出さない

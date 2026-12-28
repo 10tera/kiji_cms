@@ -145,9 +145,7 @@ export const LoadingTimeZone: Story = {
   args: { type: "datetime", original: { ...common, type: "datetime" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getByText("タイムゾーンを読み込んでいます…"),
-    ).toBeVisible();
+    await expect(canvas.getByText("読み込んでいます…")).toBeVisible();
     await expect(canvas.queryByLabelText("既定値")).toBeNull();
   },
 };

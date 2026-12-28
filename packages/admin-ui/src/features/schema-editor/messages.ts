@@ -107,7 +107,6 @@ export const messages = defineMessages({
       defaultMax: "最大値（{max}）以下で入力してください。",
       defaultNotInOptions: "選択肢にありません。選び直してください。",
       defaultNotChosen: "既定値を選んでください。",
-      timeZoneLoading: "タイムゾーンを読み込んでいます…",
       timeZoneFailed:
         "CMS のタイムゾーンを読めないため、既定値を変えられません。このまま保存しても、既定値は変わりません。",
       /** 任意から必須にするとき。既定値を決める機会がないまま必須にしない */
