@@ -360,7 +360,17 @@
   > メモ: 「管理画面の基盤」から移した。今の `AdminApp` には認証のミドルウェアしかなくルートが 1 つもないので、`hc<AdminApp>` のクライアントの型が `unknown` になり、管理画面から何も呼べない（試して確かめた。型が `unknown` のままではテストも書けず、Knip にも未使用と報告される）。最初のルート（`GET /api/me`）を足すときに、`hono` と `@kiji/api-admin`（`import type` だけなので devDependencies）を admin-ui に足して作り、そのルートを呼ぶテストを書く
   > メモ: `GET /api/me` が `AdminApp` に載ったので、型が `unknown` になる問題はなくなり、このタスクを進められる
   > 対応: `hono` を admin-ui の dependencies に、`@kiji/api-admin`（`import type` だけ）を devDependencies に足した（どちらも catalog・workspace の指定）。`src/shared/infrastructure/admin-api.ts` の `createAdminApiClient()` が `hc<AdminApp>("/")` を作る（管理画面と管理 API は同じホストなのでパスだけで呼ぶ）。自前の `fetch` で、成功しなかった応答を `ApiError` にして投げ、届かなかったときは `NetworkError` に包む。これまでは API を呼ぶ関数（`data/`）ごとの約束にしていたが、確かめ忘れがないようにクライアントの 1 か所にまとめ、`api-error.ts`・`error-message.ts` のコメントも直した。TanStack Query が取り消したリクエストは通信の失敗ではないので包まない（`AbortError` のほか、`abort(reason)` の理由で失敗したときも、`signal` を見て包まない）。ブラウザの `fetch` は `this` が外れると落ちるので、関数で包んで呼ぶ。テストで、`GET /api/me` を `/api/me` に送って `AdminApp` から引いた型の本文を返すこと、401 の本文が `code` 付きの `ApiError`（`isUnauthenticated` が true）になること、`TypeError` が `NetworkError` になること、`AbortController` で取り消すと理由をそのまま投げること、`AbortError` もそのまま投げることを確かめた。クライアントを使う関数（`data/` の `queryOptions`）は、最初の画面を作るときに足す
-- [ ] オフラインのときに、取得が「読み込み中」のまま止まって見えないようにする。TanStack Query は既定（`networkMode: "online"`）だと、オフラインでは取得を始めずに待つので、`error` が出ない。`src/app/query-client.ts` で全画面の既定を変えるか（`"always"` にすると `NetworkError` になるが、回線が戻ったときの自動の取り直しは明示が要る）、待っている状態（`fetchStatus: "paused"`）を画面に出すかを決める
+- [x] オフラインのときに、取得が「読み込み中」のまま止まって見えないようにする。TanStack Query は既定（`networkMode: "online"`）だと、オフラインでは取得を始めずに待つので、`error` が出ない。`src/app/query-client.ts` で全画面の既定を変えるか（`"always"` にすると `NetworkError` になるが、回線が戻ったときの自動の取り直しは明示が要る）、待っている状態（`fetchStatus: "paused"`）を画面に出すかを決める
+  > 決定（人間が決定済み: 2026-12-28。ADR にない挙動）:
+  >
+  > - まだ取れていないときは、すぐに「オフラインのため、読み込めません。つながると自動で読み込みます。」と出し、つながったら自動で読み込む
+  > - 前に取った内容があるときは、何も足さずにそのまま見せる
+  > - 保存・公開・削除などは、すぐに失敗にして理由を出し、つながったあとで勝手に送らない
+  > - まだ開いていない画面への移動は、下の別のタスクにする
+  >
+  > 対応: 読み込み中の表示を `shared/ui/loading-message.tsx` にまとめ、TanStack Query と同じ `onlineManager` を見て文言を変える。取得の既定（`networkMode: "online"`）は変えていない。保存などは `query-client.ts` の既定を `networkMode: "always"` にし、操作ごとの指定は消した。記事の編集と作成の画面は、前に取った古い内容では編集を始めない（保存で必ず競合する）ので、前に開いた記事でも、オフラインなら読み込めないと出す
+- [ ] 管理画面: 競合などで断られたあと、最新の内容を取り直している間に回線が切れると、つながるまで失敗の理由が出ない（コレクションの更新・削除、フィールドの保存、メディアの削除の `onError` が、取り直しの終わりを待つため。前からの挙動。コードを読んで見つけたもので、まだ再現していない）
+- [ ] 管理画面: オフラインのときに、まだ開いていない画面に移ると、画面のプログラムを読み込めずにブラウザのエラーページになる（2026-12-28 に開発サーバーと Chromium で確認。本番のビルドでは未確認）。どう見せるかは人間に聞いて決める
 
 ### スキーマ管理
 

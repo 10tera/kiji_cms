@@ -251,6 +251,29 @@ test("なくなったページは最後のページに移り、送り直した�
   ).toBeVisible();
 });
 
+test("オフラインで次のページに移ると、読み込めないことを伝え、つながると自動で読み込む", async ({
+  page,
+}) => {
+  const { server, hero, picker } = await openEditor(page);
+  server.media = Array.from({ length: 21 }, (_, index) => ({
+    ...mediaOf(1, `写真${index}.png`),
+    id: `0194a000-0000-7000-8000-0000000001${String(index).padStart(2, "0")}`,
+  }));
+  await hero.getByRole("button", { name: "画像を選ぶ" }).click();
+  await expect(picker.getByRole("button", { name: "写真0.png" })).toBeVisible();
+  await page.context().setOffline(true);
+  await picker.getByRole("button", { name: "次へ" }).click();
+  await expect(
+    picker.getByText(
+      "オフラインのため、読み込めません。つながると自動で読み込みます。",
+    ),
+  ).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(
+    picker.getByRole("button", { name: "写真20.png" }),
+  ).toBeVisible();
+});
+
 /** 画像を送っている途中のまま、選ぶダイアログを閉じる */
 async function startUploading(
   page: Page,

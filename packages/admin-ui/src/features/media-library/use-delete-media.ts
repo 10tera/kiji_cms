@@ -7,8 +7,6 @@ import { ApiError } from "@/shared/lib/api-error";
 export function useDeleteMedia() {
   const queryClient = useQueryClient();
   return useMutation({
-    // 既定ではオフラインの間は始まらず、つながったときに黙って削除される。すぐに失敗させる
-    networkMode: "always",
     mutationFn: async (id: string) => {
       await adminApi.api.media[":id"].$delete({ param: { id } });
     },

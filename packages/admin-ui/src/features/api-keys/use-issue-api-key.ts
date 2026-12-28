@@ -9,8 +9,6 @@ export function useIssueApiKey() {
   const queryClient = useQueryClient();
   const { queryKey } = apiKeysQueryOptions();
   return useMutation({
-    // 既定ではオフラインの間は始まらず、つながったときに黙って発行される。すぐに失敗させる
-    networkMode: "always",
     // reset() したあとに、キーの値をキャッシュに残さない
     gcTime: 0,
     mutationFn: (input: NewApiKey): Promise<IssuedApiKey> =>

@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { onlineManager } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, NetworkError } from "@/shared/lib/api-error";
 import { createQueryClient, shouldRetry } from "./query-client";
+
+afterEach(() => onlineManager.setOnline(true));
 
 describe("createQueryClient", () => {
   it("取得で 401 を受けたら、認証切れの処理を呼ぶ", async () => {
@@ -58,6 +61,26 @@ describe("createQueryClient", () => {
     expect(createQueryClient().getDefaultOptions().queries?.retry).toBe(
       shouldRetry,
     );
+  });
+
+  it("オフラインでも、保存は待たずにすぐ失敗させ、つながったあとで勝手に送らない", async () => {
+    onlineManager.setOnline(false);
+    const client = createQueryClient();
+    client.mount();
+    const save = vi.fn<() => Promise<never>>(() =>
+      Promise.reject(new NetworkError(new TypeError("x"))),
+    );
+    const mutation = client
+      .getMutationCache()
+      .build(client, { mutationFn: save });
+
+    await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(
+      NetworkError,
+    );
+    onlineManager.setOnline(true);
+    await client.resumePausedMutations();
+    expect(save).toHaveBeenCalledTimes(1);
+    client.unmount();
   });
 
   it("401 以外のエラーでは、認証切れの処理を呼ばない", async () => {

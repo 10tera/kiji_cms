@@ -1855,6 +1855,57 @@ test("オブジェクト形式の編集中に通信が切れて戻っても、�
   await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
 });
 
+test("オフラインで一覧を絞り込むと、読み込めないことを伝え、つながると自動で読み込む", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto("/collections/blogs");
+  await expect(page.getByRole("link", { name: "はじめまして" })).toBeVisible();
+  await page.context().setOffline(true);
+  await page.getByRole("combobox", { name: "状態で絞り込む" }).click();
+  await page.getByRole("option", { name: "下書き", exact: true }).click();
+  await expect(
+    page.getByText(
+      "オフラインのため、読み込めません。つながると自動で読み込みます。",
+    ),
+  ).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByRole("link", { name: "はじめまして" })).toBeVisible();
+});
+
+test("オフラインで保存すると、理由を出して入力を残し、つながっても勝手に送らない", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.contents = [{ ...saved }];
+  await page.goto(`/collections/blogs/${saved.id}`);
+  await page.getByLabel("本文").fill("書きかけ");
+  // オフラインでも差し替えた応答は返るので、通信も失敗させる
+  const attempts: string[] = [];
+  const disconnect = (route: Route) => {
+    attempts.push(route.request().method());
+    return route.abort("internetdisconnected");
+  };
+  await page.route("**/api/**", disconnect);
+  await page.context().setOffline(true);
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText(/通信でき/)).toBeVisible();
+  expect(attempts).toEqual(["PUT"]);
+
+  await page.context().setOffline(false);
+  await expect.poll(() => page.evaluate("navigator.onLine")).toBe(true);
+  // 送るなら、戻った時点で始まる。画面の処理が一巡するのを待つ
+  await page.evaluate("new Promise((resolve) => setTimeout(resolve, 300))");
+  expect(attempts).toEqual(["PUT"]);
+  await expect(page.getByLabel("本文")).toHaveValue("書きかけ");
+
+  await page.unroute("**/api/**", disconnect);
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  expect(server.contents[0]?.draft).toMatchObject({ body: "書きかけ" });
+});
+
 for (const { screen, path, kind } of [
   {
     screen: "編集の画面",

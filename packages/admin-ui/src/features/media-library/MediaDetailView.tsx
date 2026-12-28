@@ -5,6 +5,7 @@ import { errorMessage } from "@/shared/lib/error-message";
 import { formatFileSize } from "@/shared/lib/format-file-size";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { messages } from "./messages";
 
@@ -49,7 +50,7 @@ export function MediaDetailView({
             </Button>
           </div>
         ) : (
-          <output className="text-muted-foreground">{text.loading}</output>
+          <LoadingMessage />
         )}
       </div>
     );

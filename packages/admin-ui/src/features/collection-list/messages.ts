@@ -63,7 +63,6 @@ export const messages = defineMessages({
     },
     cancel: "キャンセル",
     empty: "コレクションはまだありません",
-    loading: "読み込んでいます…",
     retry: "もう一度読み込む",
   },
 });

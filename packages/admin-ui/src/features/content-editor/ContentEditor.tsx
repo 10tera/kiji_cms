@@ -16,6 +16,7 @@ import { Button } from "@/shared/ui/button";
 import { DateTimeField } from "@/shared/ui/date-time-field";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import { ChangeSlugDialog } from "./ChangeSlugDialog";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import {
@@ -131,7 +132,7 @@ export function ContentEditor({
           </Button>
         </div>
       ) : (
-        <output className="text-muted-foreground">{text.loading}</output>
+        <LoadingMessage />
       )}
     </div>
   );

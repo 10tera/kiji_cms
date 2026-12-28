@@ -20,6 +20,11 @@ export const messages = defineMessages({
       /** トーストを閉じるボタンの読み上げ用の名前 */
       close: "通知を閉じる",
     },
+    loading: {
+      loading: "読み込んでいます…",
+      offline:
+        "オフラインのため、読み込めません。つながると自動で読み込みます。",
+    },
     pages: {
       label: "ページ送り",
       previous: "前へ",

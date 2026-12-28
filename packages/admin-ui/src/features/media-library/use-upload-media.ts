@@ -50,8 +50,6 @@ export function useUploadMedia({
   const queryClient = useQueryClient();
   const [uploads, setUploads] = useState<readonly Upload[]>([]);
   const { mutateAsync } = useMutation({
-    // 既定ではオフラインの間は始まらず、理由も出ないまま止まる。すぐに失敗させて、やり直せるようにする
-    networkMode: "always",
     meta: { keepPageOnUnauthenticated },
     mutationFn: async (file: File) =>
       uploadMedia(adminApi, await prepareImage(file)),

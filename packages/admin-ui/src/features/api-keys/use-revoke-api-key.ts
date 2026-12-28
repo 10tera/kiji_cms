@@ -7,8 +7,6 @@ export function useRevokeApiKey() {
   const queryClient = useQueryClient();
   const { queryKey } = apiKeysQueryOptions();
   return useMutation({
-    // 既定ではオフラインの間は始まらず、つながったときに黙って失効する。すぐに失敗させる
-    networkMode: "always",
     mutationFn: async (id: string) => {
       await adminApi.api["api-keys"][":id"].$delete({ param: { id } });
     },
