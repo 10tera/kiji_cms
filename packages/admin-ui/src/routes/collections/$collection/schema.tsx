@@ -6,6 +6,7 @@ import { SchemaEditor, useSaveFields } from "@/features/schema-editor";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { messages } from "../../-messages";
 import { requireCollectionName } from "./-params";
+import { TimeZoneLoader } from "./-TimeZoneLoader";
 
 export const Route = createFileRoute("/collections/$collection/schema")({
   beforeLoad: ({ params }) => requireCollectionName(params.collection),
@@ -43,6 +44,7 @@ function Schema() {
             <ExternalLinkIcon aria-hidden className="ml-1 inline size-3.5" />
           </Link>
         )}
+        renderWithTimeZone={(render) => <TimeZoneLoader render={render} />}
       />
     </div>
   );

@@ -43,6 +43,8 @@ const meta = {
     onOpenChange: fn(),
     onSave: fn(async () => {}),
     renderContentLink: ({ id, title }) => <a href={`#${id}`}>{title}</a>,
+    renderWithTimeZone: (render) =>
+      render({ status: "ready", timeZone: "America/New_York" }),
   },
   render: (args) => (
     <>
@@ -445,5 +447,154 @@ export const Rejected: Story = {
     );
     await expect(dialog.queryByRole("alert")).toBeNull();
     await expect(args.onSave).toHaveBeenCalledTimes(2);
+  },
+};
+
+const startsAt: CollectionDetail["fields"][number] = {
+  id: "startsAt",
+  type: "datetime",
+  label: "開始日時",
+  required: true,
+  description: "",
+  default: "2026-12-24T17:00:30.000Z",
+};
+
+export const DateTime: Story = {
+  args: {
+    collection: { ...collection, fields: [startsAt] },
+    field: startsAt,
+  },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    const input = dialog.getByLabelText<HTMLInputElement>("既定値");
+    const save = dialog.getByRole("button", { name: "保存" });
+    // 途中までの入力は、空と取り違えて既定値を消さない
+    Object.defineProperty(input, "validity", {
+      configurable: true,
+      value: { badInput: true },
+    });
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(
+        /日付と時刻を最後まで入力するか、空にしてください。/,
+      ),
+    );
+    Object.defineProperty(input, "validity", { value: { badInput: false } });
+
+    // 2 回ある時刻は、選ぶまで保存しない
+    await fireEvent.change(input, { target: { value: "2026-11-01T01:30" } });
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(
+        /1 回目と 2 回目のどちらかを選んでください。/,
+      ),
+    );
+    await expect(args.onSave).not.toHaveBeenCalled();
+    await userEvent.click(
+      dialog.getByRole("radio", { name: "2 回目（UTC-05:00）" }),
+    );
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fields: [{ ...startsAt, default: "2026-11-01T06:30:00.000Z" }],
+        }),
+      ),
+    );
+  },
+};
+
+// タイムゾーンが読めなくても、ほかの設定は変えられ、既定値は元のまま送る
+export const DateTimeWithoutTimeZone: Story = {
+  args: {
+    ...DateTime.args,
+    renderWithTimeZone: (render) =>
+      render({ status: "failed", error: new Error("x"), onRetry: () => {} }),
+  },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    await expect(dialog.queryByLabelText("既定値")).toBeNull();
+    await retype(dialog.getByLabelText("表示名"), "開始");
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ fields: [{ ...startsAt, label: "開始" }] }),
+      ),
+    );
+  },
+};
+
+const optionalStartsAt: CollectionDetail["fields"][number] = {
+  id: "startsAt",
+  type: "datetime",
+  label: "開始日時",
+  required: false,
+  description: "",
+};
+
+// 既定値を決める機会がないまま、必須にして保存しない
+export const RequireWhileLoadingTimeZone: Story = {
+  args: {
+    collection: { ...collection, fields: [optionalStartsAt] },
+    field: optionalStartsAt,
+    renderWithTimeZone: (render) => render({ status: "loading" }),
+  },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    const required = dialog.getByRole("checkbox", { name: "必須にする" });
+    await userEvent.click(required);
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await expect(
+      await dialog.findByText(
+        /タイムゾーンを読めていないため、保存しませんでした。/,
+      ),
+    ).toBeVisible();
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    // 任意のままなら、ほかの設定は変えられる
+    await userEvent.click(required);
+    await retype(dialog.getByLabelText("表示名"), "開始");
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fields: [{ ...optionalStartsAt, label: "開始" }],
+        }),
+      ),
+    );
+  },
+};
+
+// 読めなかったときも同じ
+export const RequireWithoutTimeZone: Story = {
+  args: {
+    collection: { ...collection, fields: [optionalStartsAt] },
+    field: optionalStartsAt,
+    renderWithTimeZone: (render) =>
+      render({ status: "failed", error: new Error("x"), onRetry: () => {} }),
+  },
+  play: async ({ args }) => {
+    const dialog = await findDialog();
+    const required = dialog.getByRole("checkbox", { name: "必須にする" });
+    await userEvent.click(required);
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await expect(
+      await dialog.findByText(
+        /タイムゾーンを読めていないため、保存しませんでした。/,
+      ),
+    ).toBeVisible();
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    // 任意のままなら、ほかの設定は変えられる
+    await userEvent.click(required);
+    await retype(dialog.getByLabelText("表示名"), "開始");
+    await userEvent.click(dialog.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(args.onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fields: [{ ...optionalStartsAt, label: "開始" }],
+        }),
+      ),
+    );
   },
 };

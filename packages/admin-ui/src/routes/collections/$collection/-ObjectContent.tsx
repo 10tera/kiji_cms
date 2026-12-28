@@ -48,6 +48,7 @@ export function ObjectContent({ name }: { name: string }) {
         <ContentEditor
           collection={undefined}
           content={undefined}
+          timeZone={undefined}
           error={contents.error}
           onRetry={() => void contents.refetch()}
           onSave={saveContent.mutateAsync}

@@ -79,10 +79,6 @@ export const messages = defineMessages({
     required: {
       label: "必須にする",
       hint: "値がない公開中の記事があると、必須にできません。",
-      datetime: "日時のフィールドは、今はまだ必須にできません。",
-      datetimeDefault: "日時の既定値は、今はまだここでは変えられません。",
-      datetimeLost:
-        "任意にして保存すると、今はまだこの画面では必須に戻せません。",
       default: "既定値",
       // 既定値は記事に書き込まず、読むときに補う（ADR 0033 の論点 1）
       defaultHint:
@@ -98,6 +94,14 @@ export const messages = defineMessages({
       defaultMax: "最大値（{max}）以下で入力してください。",
       defaultNotInOptions: "選択肢にありません。選び直してください。",
       defaultNotChosen: "既定値を選んでください。",
+      timeZoneLoading: "タイムゾーンを読み込んでいます…",
+      timeZoneFailed:
+        "CMS のタイムゾーンを読めないため、既定値を変えられません。このまま保存しても、既定値は変わりません。",
+      /** 任意から必須にするとき。既定値を決める機会がないまま必須にしない */
+      timeZoneFailedToRequire:
+        "CMS のタイムゾーンを読めないため、既定値を入力できません。読み込めるまで、必須にして保存することはできません。",
+      timeZoneNotReady:
+        "CMS のタイムゾーンを読めていないため、保存しませんでした。読み込めてから、もう一度「保存」を押してください。",
       defaultIncomplete: "日付を最後まで入力するか、空にしてください。",
     },
     /** 公開中の記事と食い違って、保存を断られたとき */

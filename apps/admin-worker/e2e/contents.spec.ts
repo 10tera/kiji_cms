@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 // コンテンツの一覧・作成・編集の画面。管理 API の応答は差し替える（理由は collections.spec.ts）
 
@@ -308,6 +308,108 @@ test("数値・日付・セレクト・真偽値を入力して公開でき、�
     "ブログ",
   );
   await expect(page.getByRole("checkbox", { name: "固定する" })).toBeChecked();
+});
+
+const startsAt = {
+  id: "startsAt",
+  label: "開始日時",
+  type: "datetime",
+  required: false,
+  description: "",
+};
+
+const serveTimeZone = (page: Page, timeZone: string) =>
+  page.route("**/api/settings", (route) =>
+    route.fulfill({ json: { timeZone } }),
+  );
+
+test("日時は CMS のタイムゾーンで入力して UTC で保存し、日付だけでは保存しない", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page, [startsAt]);
+  await serveTimeZone(page, "America/New_York");
+  await page.goto("/collections/blogs/new");
+  const input = page.getByLabel("開始日時");
+  await expect(input).toHaveAccessibleDescription(
+    "タイムゾーン: America/New_York",
+  );
+
+  // 日付だけを打つ。値は空なので、離れるときの確認でも変更とみなすことを確かめる
+  await input.focus();
+  await page.keyboard.type("11012026");
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(input).toHaveAccessibleDescription(
+    /日付と時刻を最後まで入力するか、空にしてください。/,
+  );
+  expect(server.contents).toEqual([]);
+  await page.getByRole("link", { name: "コンテンツの一覧に戻る" }).click();
+  await page.getByRole("button", { name: "編集を続ける" }).click();
+
+  // 夏時間が終わって 2 回ある時刻は、選んだほうで保存する
+  await input.fill("2026-11-01T01:30");
+  await page.getByRole("radio", { name: "2 回目（UTC-05:00）" }).click();
+  await page.getByRole("button", { name: "下書きを保存" }).click();
+  await expect(page.getByText("下書きを保存しました")).toBeVisible();
+  expect(server.contents[0]?.draft).toEqual({
+    startsAt: "2026-11-01T06:30:00.000Z",
+  });
+
+  await page.reload();
+  await expect(input).toHaveValue("2026-11-01T01:30");
+  await expect(
+    page.getByRole("radio", { name: "2 回目（UTC-05:00）" }),
+  ).toBeChecked();
+});
+
+const forbid = (route: Route) =>
+  route.fulfill({
+    status: 403,
+    json: { error: { code: "forbidden", message: "x" } },
+  });
+
+test("日時がなければ設定を待たずに開き、残りの取得は取り消す", async ({
+  page,
+}) => {
+  await serveBlogs(page);
+  // 応答しない。あとから 401 が届くと、ページを読み込み直して入力が消えてしまう
+  await page.route("**/api/settings", () => {});
+  const canceled = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/api/settings"),
+  );
+  await page.goto("/collections/blogs/new");
+  await expect(page.getByLabel("タイトル")).toBeVisible();
+  await canceled;
+});
+
+test("タイムゾーンを読めなければ、日時のある記事は理由を出して開かず、読み込み直せる。日時がなければ開く", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page, [...collection.fields, startsAt]);
+  server.contents = [{ ...saved, draft: { title: "はじめまして" } }];
+  await page.route("**/api/settings", forbid);
+  for (const path of ["new", saved.id]) {
+    await page.goto(`/collections/blogs/${path}`);
+    await expect(page.getByRole("alert")).toContainText(
+      "この操作をする権限がありません。",
+    );
+    await expect(page.getByLabel("タイトル")).toHaveCount(0);
+  }
+
+  // ブラウザが知らない名前でも開かない
+  await serveTimeZone(page, "Mars/Olympus");
+  await page.getByRole("button", { name: "もう一度読み込む" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "このブラウザは、CMS のタイムゾーンに対応していません。",
+  );
+
+  await serveTimeZone(page, "Asia/Tokyo");
+  await page.getByRole("button", { name: "もう一度読み込む" }).click();
+  await expect(page.getByLabel("開始日時")).toBeVisible();
+
+  await serveBlogs(page);
+  await page.route("**/api/settings", forbid);
+  await page.goto("/collections/blogs/new");
+  await expect(page.getByLabel("タイトル")).toBeVisible();
 });
 
 test("前からある記事に値のない真偽値は、ほかの欄だけを直しても未設定のまま残る", async ({

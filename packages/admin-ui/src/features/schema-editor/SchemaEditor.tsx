@@ -22,6 +22,7 @@ import { DeleteFieldDialog } from "./DeleteFieldDialog";
 import { EditFieldDialog } from "./EditFieldDialog";
 import type { MoveDirection } from "./field-edits";
 import { messages } from "./messages";
+import type { RenderWithTimeZone } from "./time-zone";
 import { useMoveField } from "./use-move-field";
 import type { SaveFieldsInput } from "./use-save-fields";
 
@@ -35,6 +36,8 @@ interface SchemaEditorProps {
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
   /** 保存を断られたときに見せる記事の、編集画面を開くリンク。URL はルートが決める */
   renderContentLink: RenderContentLink;
+  /** 日時のフィールドを編集するときに使う、CMS のタイムゾーンの取得 */
+  renderWithTimeZone: RenderWithTimeZone;
 }
 
 /** コレクションのフィールドの定義の画面。取得の状態は受け取るだけにして、取得そのものはルートで行う */
@@ -44,6 +47,7 @@ export function SchemaEditor({
   onRetry,
   onSave,
   renderContentLink,
+  renderWithTimeZone,
 }: SchemaEditorProps) {
   const text = useMessages(messages);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -66,6 +70,7 @@ export function SchemaEditor({
           collection={collection}
           onSave={onSave}
           renderContentLink={renderContentLink}
+          renderWithTimeZone={renderWithTimeZone}
           headingRef={headingRef}
         />
       </SchemaEditorFrame>
@@ -115,11 +120,14 @@ function FieldTable({
   collection,
   onSave,
   renderContentLink,
+  renderWithTimeZone,
   headingRef,
 }: {
   collection: CollectionDetail;
   onSave: SchemaEditorProps["onSave"];
   renderContentLink: RenderContentLink;
+  /** 日時のフィールドを編集するときに使う、CMS のタイムゾーンの取得 */
+  renderWithTimeZone: RenderWithTimeZone;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const text = useMessages(messages);
@@ -259,6 +267,7 @@ function FieldTable({
           onOpenChange={editDialog.setOpen}
           onSave={onSave}
           renderContentLink={renderContentLink}
+          renderWithTimeZone={renderWithTimeZone}
         />
       )}
       {deleteDialog.target && (

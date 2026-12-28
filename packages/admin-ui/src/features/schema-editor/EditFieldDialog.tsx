@@ -5,6 +5,7 @@ import type { CollectionDetail } from "@/data/collections";
 import { ApiError } from "@/shared/lib/api-error";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
+import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -24,6 +25,7 @@ import { FieldSettings } from "./FieldSettings";
 import { messages } from "./messages";
 import { rejectedConflicts } from "./rejection";
 import { RequiredSettings } from "./RequiredSettings";
+import type { RenderWithTimeZone, TimeZoneState } from "./time-zone";
 import type { SaveFieldsInput } from "./use-save-fields";
 
 interface EditFieldDialogProps {
@@ -40,23 +42,47 @@ interface EditFieldDialogProps {
   onSave: (input: SaveFieldsInput) => Promise<unknown>;
   /** 保存を断られたときに見せる記事の、編集画面を開くリンク */
   renderContentLink: RenderContentLink;
+  /** 日時のフィールドのときだけ使う */
+  renderWithTimeZone: RenderWithTimeZone;
 }
 
 /** フィールドの設定を変えるダイアログ。ID と種類は変えられないので、見せるだけにする（ADR 0011 の論点 2） */
 export function EditFieldDialog({
+  renderWithTimeZone,
+  ...props
+}: EditFieldDialogProps) {
+  const render = (timeZone: TimeZoneState) => (
+    <EditFieldForm {...props} timeZone={timeZone} />
+  );
+  return props.field.type === "datetime"
+    ? renderWithTimeZone(render)
+    : render({ status: "loading" });
+}
+
+function EditFieldForm({
   collection,
   field: original,
   open,
   onOpenChange,
   onSave,
   renderContentLink,
-}: EditFieldDialogProps) {
+  timeZone,
+}: Omit<EditFieldDialogProps, "renderWithTimeZone"> & {
+  /** 日時のフィールドのときだけ使う */
+  timeZone: TimeZoneState;
+}) {
   const text = useMessages(messages);
+  const { incomplete } = useMessages(sharedMessages).dateTime;
+  /** 既定値の欄の名前 */
+  const defaultName =
+    original.type === "datetime" ? "defaultDateTime" : "default";
   /** 欄に結び付かない失敗（同時の更新、通信の失敗など） */
   const [submitError, setSubmitError] = useState<string>();
+  /** タイムゾーンを読めていないために、保存を止めたか */
+  const [waitsForTimeZone, setWaitsForTimeZone] = useState(false);
   /** 公開中の記事と食い違って断られたときの、合わない記事 */
   const [conflicts, setConflicts] = useState<SchemaChangeConflicts>();
-  /** 既定値の日付が途中までか。空として届くので、空にしたと取り違えて保存しないようにする */
+  /** 既定値の日付や日時が途中までか。空として届くので、空にしたと取り違えて保存しないようにする */
   const incompleteRef = useRef(false);
   const form = useAppForm({
     defaultValues: toFieldDraft(original),
@@ -67,10 +93,27 @@ export function EditFieldDialog({
       },
       onSubmit: ({ value }) =>
         value.required && incompleteRef.current
-          ? { fields: { default: text.required.defaultIncomplete } }
+          ? {
+              fields: {
+                [defaultName]:
+                  original.type === "datetime"
+                    ? incomplete
+                    : text.required.defaultIncomplete,
+              },
+            }
           : undefined,
     },
     onSubmit: async ({ value }) => {
+      // 既定値を決める機会がないまま、既定値なしの必須にしない。ほかの設定の変更は止めない
+      if (
+        original.type === "datetime" &&
+        !original.required &&
+        value.required &&
+        timeZone.status !== "ready"
+      ) {
+        setWaitsForTimeZone(true);
+        return;
+      }
       const edited = buildField(value, original);
       const fields = editField(collection.fields, edited);
       if (!fields) {
@@ -120,12 +163,13 @@ export function EditFieldDialog({
             // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
             setSubmitError(undefined);
             setConflicts(undefined);
+            setWaitsForTimeZone(false);
             incompleteRef.current = [
               ...event.currentTarget.querySelectorAll("input"),
             ].some(({ validity }) => validity.badInput);
             // 前に見つかった誤りが残っていると、直しても送れない。欄を出していなければ、状態もない
-            if (form.getFieldMeta("default")) {
-              form.setFieldMeta("default", (fieldMeta) => ({
+            if (form.getFieldMeta(defaultName)) {
+              form.setFieldMeta(defaultName, (fieldMeta) => ({
                 ...fieldMeta,
                 errorMap: { ...fieldMeta.errorMap, onSubmit: undefined },
               }));
@@ -169,9 +213,13 @@ export function EditFieldDialog({
               form={form}
               type={original.type}
               original={original}
+              timeZone={timeZone}
             />
           </FieldGroup>
           <FieldError>{submitError}</FieldError>
+          {waitsForTimeZone && timeZone.status !== "ready" && (
+            <FieldError>{text.required.timeZoneNotReady}</FieldError>
+          )}
           {conflicts && (
             <ConflictList
               conflicts={conflicts}

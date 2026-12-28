@@ -411,3 +411,101 @@ test("公開中の記事と合わない変更を断られたら、入力を残�
     page.getByRole("row", { name: "本文 body テキストエリア 必須" }),
   ).toBeVisible();
 });
+
+test("日時の既定値を入力している間に通信が切れて戻っても、開いたときのタイムゾーンのまま保存する", async ({
+  context,
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.collection = {
+    ...initial,
+    fields: [
+      {
+        id: "startsAt",
+        label: "開始日時",
+        type: "datetime",
+        required: true,
+        description: "",
+      },
+    ],
+  };
+  let timeZone = "America/New_York";
+  await page.route("**/api/settings", (route) =>
+    route.fulfill({ json: { timeZone } }),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "「開始日時」を編集" }).click();
+  const dialog = page.getByRole("dialog");
+  const input = dialog.getByLabel("既定値");
+  await input.fill("2026-12-24T12:00");
+
+  timeZone = "Asia/Tokyo";
+  const refetched = page.waitForResponse("**/api/collections/blogs");
+  await context.setOffline(true);
+  await context.setOffline(false);
+  // 同じきっかけで取り直されるコレクションが届くまで待つ
+  await refetched;
+  await expect(input).toHaveAccessibleDescription(
+    /タイムゾーン: America\/New_York/,
+  );
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  expect(server.patches[0]?.fields).toEqual([
+    expect.objectContaining({ default: "2026-12-24T17:00:00.000Z" }),
+  ]);
+});
+
+test("日時の既定値は、開くたびにタイムゾーンを読み、読めなければ読み込み直して、UTC で保存する", async ({
+  page,
+}) => {
+  const server = await serveBlogs(page);
+  server.collection = {
+    ...initial,
+    fields: [
+      {
+        id: "startsAt",
+        label: "開始日時",
+        type: "datetime",
+        required: false,
+        description: "",
+      },
+    ],
+  };
+  await page.route("**/api/settings", (route) =>
+    route.fulfill({ status: 403, json: errorBody("forbidden") }),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "「開始日時」を編集" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "必須にする" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "この操作をする権限がありません。",
+  );
+  // 任意から必須への変更は、読めるまで保存しない
+  const notReady = dialog.getByText(/読めていないため、保存しませんでした。/);
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(notReady).toBeVisible();
+  expect(server.patches).toEqual([]);
+
+  const serveTimeZone = (timeZone: string) =>
+    page.route("**/api/settings", (route) =>
+      route.fulfill({ json: { timeZone } }),
+    );
+  await serveTimeZone("America/New_York");
+  await dialog.getByRole("button", { name: "もう一度読み込む" }).click();
+  await dialog.getByLabel("既定値").fill("2026-12-24T12:00");
+  await expect(notReady).toBeHidden();
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  expect(server.patches[0]?.fields).toEqual([
+    expect.objectContaining({
+      required: true,
+      default: "2026-12-24T17:00:00.000Z",
+    }),
+  ]);
+
+  // 前に読んだタイムゾーンでは始めない
+  await serveTimeZone("Asia/Tokyo");
+  await page.getByRole("button", { name: "「開始日時」を編集" }).click();
+  await expect(dialog.getByLabel("既定値")).toHaveValue("2026-12-25T02:00");
+});

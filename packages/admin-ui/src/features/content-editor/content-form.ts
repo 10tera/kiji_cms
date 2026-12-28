@@ -3,11 +3,18 @@ import {
   createContentDataSchema,
   fieldDefault,
   type ImageValue,
+  isInstantText,
 } from "@kiji/core";
 import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
 import { formatMessage, messagesFor } from "@/shared/lib/i18n";
+import {
+  isSameLocalDateTime,
+  type LocalDateTime,
+  toInstantText,
+  toLocalDateTime,
+} from "@/shared/lib/local-date-time";
 import { messages as sharedMessages } from "@/shared/lib/messages";
 import { parseNumber } from "@/shared/lib/parse-number";
 import { messages } from "./messages";
@@ -16,26 +23,33 @@ import { messages } from "./messages";
 // ここでは issue の種類から日本語の文言を決めるだけにする
 
 type Field = CollectionDetail["fields"][number];
-type EditableField = Exclude<Field, { type: "datetime" }>;
 type ContentData = NonNullable<ContentDetail["draft"]>;
 
 /**
- * 入力欄の値。必須の真偽値（チェックボックス）と画像のほかは文字列で持ち、数は打ったままの文字列にする。
+ * 入力欄の値。必須の真偽値（チェックボックス）・画像・日時のほかは文字列で持ち、数は打ったままの文字列にする。
  * 画像は、選んでいなければ null
  */
-export type FormValues = Record<string, string | boolean | ImageValue | null>;
+export type FormValues = Record<
+  string,
+  string | boolean | ImageValue | LocalDateTime | null
+>;
 
 /** 欄の値が違うか。どちらも同じ定義から作ったもので、欄の数と名前は同じ */
 export function hasChanges(
   values: Readonly<FormValues>,
   saved: Readonly<FormValues>,
 ): boolean {
-  return Object.keys(values).some((id) => {
-    const value = toImage(values[id]);
-    const before = toImage(saved[id]);
-    return value && before
-      ? value.mediaId !== before.mediaId || value.alt !== before.alt
-      : values[id] !== saved[id];
+  return Object.entries(values).some(([id, value]) => {
+    const image = toImage(value);
+    const savedImage = toImage(saved[id]);
+    if (image && savedImage) {
+      return (
+        image.mediaId !== savedImage.mediaId || image.alt !== savedImage.alt
+      );
+    }
+    return isDateTime(value)
+      ? !isSameLocalDateTime(value, toDateTime(saved[id]))
+      : value !== saved[id];
   });
 }
 
@@ -51,10 +65,19 @@ export function toImage(value: unknown): ImageValue | null {
     : null;
 }
 
-/** 入力欄のある種類か。日時は、タイムゾーンの設定を読み取れるようになってから足す（TODO.md） */
-export function isEditable(field: Field): field is EditableField {
-  return field.type !== "datetime";
+const isDateTime = (value: unknown): value is LocalDateTime =>
+  typeof value === "object" && value !== null && "local" in value;
+
+/** 日時の欄の値。日時の欄の値でなければ空 */
+export function toDateTime(value: unknown): LocalDateTime {
+  return isDateTime(value) ? value : { local: "", occurrence: null };
 }
+
+/** 日時のフィールドがあるか。あれば、開く前に CMS のタイムゾーンが要る（ADR 0032） */
+export const hasDateTimeField = ({
+  fields,
+}: Pick<CollectionDetail, "fields">): boolean =>
+  fields.some(({ type }) => type === "datetime");
 
 /** 編集を始める中身。下書きがあれば下書き、なければ公開中のもの */
 export function editingData(content: ContentDetail | undefined) {
@@ -72,15 +95,19 @@ const toChoice = (value: unknown): string =>
 export function toFormValues(
   fields: readonly Field[],
   data: ContentData | null | undefined,
+  timeZone: string,
 ): FormValues {
   return Object.fromEntries(
-    fields.filter(isEditable).map((field) => {
+    fields.map((field) => {
       const value = data?.[field.id] ?? fieldDefault(field);
       if (field.type === "boolean") {
         return [field.id, field.required ? value === true : toChoice(value)];
       }
       if (field.type === "image") {
         return [field.id, toImage(value)];
+      }
+      if (field.type === "datetime") {
+        return [field.id, savedDateTime(value, timeZone)];
       }
       return [
         field.id,
@@ -92,14 +119,43 @@ export function toFormValues(
   );
 }
 
+/** 保存してある日時の、欄での値 */
+const savedDateTime = (saved: unknown, timeZone: string): LocalDateTime =>
+  typeof saved === "string" && isInstantText(saved)
+    ? toLocalDateTime(saved, timeZone)
+    : toDateTime(null);
+
+/** 日時の欄の値を、保存する形にする。直せなければ理由を返す */
+function readDateTime(
+  field: Field,
+  original: ContentData | null | undefined,
+  values: Readonly<FormValues>,
+  timeZone: string,
+): ReturnType<typeof toInstantText> | { instant: string | null } {
+  const value = toDateTime(values[field.id]);
+  const initial = original?.[field.id] ?? fieldDefault(field);
+  // 触っていない値は直さない。欄に出していない秒が消えてしまう
+  if (
+    typeof initial === "string" &&
+    isSameLocalDateTime(value, savedDateTime(initial, timeZone))
+  ) {
+    return { instant: initial };
+  }
+  return value.local === ""
+    ? { instant: null }
+    : toInstantText(value, timeZone);
+}
+
 /**
- * API に送る中身。保存は中身の全体を置き換え、省いた項目は値が消えるので、入力欄のない種類の値も元のまま入れる。
- * 数として読めない入力は、数でない値（NaN・無限大）のまま入れ、`findProblems` で誤りにする
+ * API に送る中身。保存は中身の全体を置き換え、省いた項目は値が消えるので、開いた定義にない項目の値も元のまま入れる。
+ * 数として読めない入力は、数でない値（NaN・無限大）のまま入れ、`findProblems` で誤りにする。
+ * 日時に直せない入力も、欄の文字列のまま入れて誤りにする
  */
 export function toContentData(
   fields: readonly Field[],
   original: ContentData | null | undefined,
   values: Readonly<FormValues>,
+  timeZone: string,
 ): Record<string, unknown> {
   const numbers = fields
     .filter(({ type }) => type === "number")
@@ -119,26 +175,55 @@ export function toContentData(
   const choices = fields
     .filter((field) => field.type === "boolean" && !field.required)
     .map(({ id }) => [id, values[id] ? values[id] === "true" : null] as const);
+  const dateTimes = fields
+    .filter(({ type }) => type === "datetime")
+    .map((field) => {
+      const result = readDateTime(field, original, values, timeZone);
+      return [
+        field.id,
+        "instant" in result
+          ? result.instant
+          : toDateTime(values[field.id]).local,
+      ] as const;
+    });
   return {
     ...original,
     ...values,
-    ...Object.fromEntries([...numbers, ...choices]),
+    ...Object.fromEntries([...numbers, ...choices, ...dateTimes]),
   };
 }
 
-interface Problems {
-  /** 入力欄ごとの誤り。キーはフィールドの ID */
-  errors: Record<string, string>;
-  /** 入力欄がまだないために直せないフィールド */
-  blockedBy: Field[];
+/** 日時に直せない欄の理由。キーはフィールドの ID。年が範囲の外のものは、`findProblems` の文言で足りるので入れない */
+export function findDateTimeProblems(
+  fields: readonly Field[],
+  original: ContentData | null | undefined,
+  values: Readonly<FormValues>,
+  timeZone: string,
+): Record<string, string> {
+  const text = messagesFor(sharedMessages).dateTime;
+  return Object.fromEntries(
+    fields
+      .filter(({ type }) => type === "datetime")
+      .flatMap((field) => {
+        const result = readDateTime(field, original, values, timeZone);
+        switch ("problem" in result && result.problem) {
+          case "missing":
+            return [[field.id, text.missing]];
+          case "notChosen":
+            return [[field.id, text.notChosen]];
+          default:
+            return [];
+        }
+      }),
+  );
 }
 
-/** 保存や公開ができない理由を、API と同じ規則で調べる。下書きでは、値の形だけを確かめる */
+/** 保存や公開ができない理由を、API と同じ規則で調べる。下書きでは、値の形だけを確かめる。キーはフィールドの ID */
 export function findProblems(
   fields: readonly Field[],
   data: Readonly<Record<string, unknown>>,
   stage: ContentStage,
-): Problems {
+): Record<string, string> {
   const { issues } = v.safeParse(createContentDataSchema(fields, stage), data);
   const messageById = new Map<unknown, string>();
   for (const issue of issues ?? []) {
@@ -149,17 +234,12 @@ export function findProblems(
       messageById.set(id, issueMessage(issue, type));
     }
   }
-  return {
-    errors: Object.fromEntries(
-      fields.filter(isEditable).flatMap(({ id }) => {
-        const message = messageById.get(id);
-        return message === undefined ? [] : [[id, message]];
-      }),
-    ),
-    blockedBy: fields.filter(
-      (field) => !isEditable(field) && messageById.has(field.id),
-    ),
-  };
+  return Object.fromEntries(
+    fields.flatMap(({ id }) => {
+      const message = messageById.get(id);
+      return message === undefined ? [] : [[id, message]];
+    }),
+  );
 }
 
 function issueMessage(
@@ -191,7 +271,7 @@ function issueMessage(
 }
 
 /** 入力欄の下に出す説明。フィールドの説明文に、設定による条件を続ける */
-export function fieldHint(field: EditableField): string {
+export function fieldHint(field: Field, timeZone: string): string {
   const text = messagesFor(messages);
   return [field.description, ...conditions()].filter(Boolean).join(" ");
 
@@ -214,6 +294,12 @@ export function fieldHint(field: EditableField): string {
                 : "";
         return [range, integer ? text.integerHint : ""];
       }
+      case "datetime":
+        return [
+          formatMessage(messagesFor(sharedMessages).dateTime.timeZoneHint, {
+            timeZone,
+          }),
+        ];
       default:
         return [];
     }

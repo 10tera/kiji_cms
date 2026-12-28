@@ -82,6 +82,7 @@ const meta = {
   args: {
     collection,
     content,
+    timeZone: "Asia/Tokyo",
     error: null,
     onRetry: fn(),
     onSave: fn<(input: SaveContentInput) => Promise<SaveContentResult>>(
@@ -135,7 +136,6 @@ export const Edit: Story = {
         collection: { id: collection.id, name: "blogs" },
         content: { id: content.id, version: 3 },
         slug: undefined,
-        // 入力欄のない「開始日時」の値も、消えないように送る
         data: {
           title: "はじめまして",
           body: "本文です",
@@ -181,7 +181,7 @@ export const Create: Story = {
         collection: { id: collection.id, name: "blogs" },
         content: undefined,
         slug: "hello",
-        data: { title: "題名", body: "" },
+        data: { title: "題名", body: "", startsAt: null },
         action: "draft",
       }),
     );
@@ -260,6 +260,126 @@ export const OtherTypes: Story = {
         }),
       ),
     );
+  },
+};
+
+const dateTimeCollection: CollectionDetail = {
+  ...collection,
+  fields: collection.fields.filter(({ type }) => type === "datetime"),
+};
+
+/** 「下書きを保存」を押し、送った日時を確かめる */
+async function saveDateTime(
+  canvas: ReturnType<typeof within>,
+  onSave: unknown,
+  startsAt: string | null,
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+  await waitFor(() =>
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ startsAt }),
+      }),
+    ),
+  );
+}
+
+// 日時は CMS のタイムゾーンで入力し、UTC で送る
+export const DateTime: Story = {
+  args: { collection: dateTimeCollection, content: "new" },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const startsAt = canvas.getByLabelText("開始日時");
+    await expect(startsAt).toHaveValue("");
+    await expect(startsAt).toHaveAccessibleDescription(
+      "タイムゾーン: Asia/Tokyo",
+    );
+    await userEvent.type(startsAt, "2026-12-24T12:00");
+    await expect(canvas.queryByRole("radiogroup")).toBeNull();
+    await saveDateTime(canvas, args.onSave, "2026-12-24T03:00:00.000Z");
+  },
+};
+
+// 夏時間が終わって 2 回ある時刻は、どちらかを選ぶまで保存しない
+export const RepeatedTime: Story = {
+  args: {
+    collection: dateTimeCollection,
+    content: { ...content, draft: { startsAt: null } },
+    timeZone: "America/New_York",
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const startsAt = canvas.getByLabelText("開始日時");
+    await userEvent.type(startsAt, "2026-11-01T01:30");
+    const group = await canvas.findByRole("radiogroup", {
+      name: /この時刻は 2 回あります。/,
+    });
+    const first = canvas.getByRole("radio", { name: "1 回目（UTC-04:00）" });
+    const second = canvas.getByRole("radio", { name: "2 回目（UTC-05:00）" });
+    await expect(first).not.toBeChecked();
+    await expect(second).not.toBeChecked();
+
+    await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() =>
+      expect(group).toHaveAccessibleDescription(
+        "1 回目と 2 回目のどちらかを選んでください。",
+      ),
+    );
+    await expect(args.onSave).not.toHaveBeenCalled();
+
+    await userEvent.click(second);
+    await saveDateTime(canvas, args.onSave, "2026-11-01T06:30:00.000Z");
+    await waitFor(() => expect(startsAt).not.toBeInvalid());
+
+    // 時刻を変えたら、選び直してもらう
+    await userEvent.clear(startsAt);
+    await userEvent.type(startsAt, "2026-11-01T01:45");
+    await expect(
+      await canvas.findByRole("radio", { name: "2 回目（UTC-05:00）" }),
+    ).not.toBeChecked();
+  },
+};
+
+// 保存してある日時を開くと、保存したほうが選ばれている。欄に出していない秒も残る
+export const SavedRepeatedTime: Story = {
+  args: {
+    collection: dateTimeCollection,
+    content: { ...content, draft: { startsAt: "2026-11-01T06:30:15.000Z" } },
+    timeZone: "America/New_York",
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText("開始日時")).toHaveValue(
+      "2026-11-01T01:30",
+    );
+    await expect(
+      canvas.getByRole("radio", { name: "2 回目（UTC-05:00）" }),
+    ).toBeChecked();
+    await saveDateTime(canvas, args.onSave, "2026-11-01T06:30:15.000Z");
+    await userEvent.click(
+      canvas.getByRole("radio", { name: "1 回目（UTC-04:00）" }),
+    );
+    await saveDateTime(canvas, args.onSave, "2026-11-01T05:30:00.000Z");
+  },
+};
+
+// 夏時間が始まって存在しない時刻は、下書きでも保存しない
+export const MissingTime: Story = {
+  args: {
+    collection: dateTimeCollection,
+    content: "new",
+    timeZone: "America/New_York",
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const startsAt = canvas.getByLabelText("開始日時");
+    await userEvent.type(startsAt, "2026-03-08T02:30");
+    await userEvent.click(canvas.getByRole("button", { name: "下書きを保存" }));
+    await waitFor(() =>
+      expect(startsAt).toHaveAccessibleDescription(/この時刻はありません。/),
+    );
+    await expect(canvas.queryByRole("radiogroup")).toBeNull();
+    await expect(args.onSave).not.toHaveBeenCalled();
   },
 };
 
@@ -574,8 +694,8 @@ export const Publish: Story = {
   },
 };
 
-// 入力欄がまだない種類が必須なら、公開できない理由を伝える
-export const RequiredUnsupported: Story = {
+// 必須の日時が空なら、公開できない理由を欄に出す
+export const RequiredDateTime: Story = {
   args: {
     collection: {
       ...collection,
@@ -589,8 +709,12 @@ export const RequiredUnsupported: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "公開" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      "「開始日時」は、まだ入力できないため、公開できません。",
+    await waitFor(() =>
+      expect(
+        canvas.getByLabelText("開始日時（必須）"),
+      ).toHaveAccessibleDescription(
+        "タイムゾーン: Asia/Tokyo 入力してください。",
+      ),
     );
     await expect(args.onSave).not.toHaveBeenCalled();
   },
@@ -660,6 +784,21 @@ export const Loading: Story = {
     await expect(
       within(canvasElement).getByText("読み込んでいます…"),
     ).toBeVisible();
+  },
+};
+
+// タイムゾーンを読めなければ、日時のフィールドがある記事は開かない
+export const TimeZoneFailed: Story = {
+  args: {
+    timeZone: undefined,
+    error: new ApiError(500, "internal_error", "x"),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "問題が起きました。",
+    );
+    await expect(canvas.queryByLabelText("開始日時")).toBeNull();
   },
 };
 

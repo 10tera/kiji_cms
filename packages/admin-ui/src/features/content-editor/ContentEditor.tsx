@@ -11,7 +11,9 @@ import {
 import { errorMessage } from "@/shared/lib/error-message";
 import { fieldErrorView } from "@/shared/lib/field-error";
 import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
+import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
+import { DateTimeField } from "@/shared/ui/date-time-field";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import { ChangeSlugDialog } from "./ChangeSlugDialog";
@@ -20,11 +22,13 @@ import {
   booleanOptions,
   editingData,
   fieldHint,
+  findDateTimeProblems,
   findProblems,
   hasChanges,
-  isEditable,
+  hasDateTimeField,
   selectOptions,
   toContentData,
+  toDateTime,
   toFormValues,
   toImage,
 } from "./content-form";
@@ -82,6 +86,8 @@ interface ContentEditorProps extends SaveProps {
   collection: CollectionDetail | undefined;
   /** 編集するもの。新しく作るときは "new"、取れていなければ undefined */
   content: ContentDetail | "new" | undefined;
+  /** CMS のタイムゾーン。取れていなければ undefined。日時のフィールドがなければ、待たずに開く */
+  timeZone: string | undefined;
   /** 取得の失敗。なければ null */
   error: unknown;
   onRetry: () => void;
@@ -91,18 +97,25 @@ interface ContentEditorProps extends SaveProps {
 export function ContentEditor({
   collection,
   content,
+  timeZone,
   error,
   onRetry,
   ...saveProps
 }: ContentEditorProps) {
   const text = useMessages(messages);
   // 一度取れていれば、取り直しに失敗しても入力中のフォームを消さない
-  if (collection && content) {
+  if (
+    collection &&
+    content &&
+    (timeZone !== undefined || !hasDateTimeField(collection))
+  ) {
     return (
       <ContentForm
         key={content === "new" ? "new" : content.id}
         collection={collection}
         content={content === "new" ? undefined : content}
+        // 日時のフィールドがなければ使わない
+        timeZone={timeZone ?? ""}
         {...saveProps}
       />
     );
@@ -127,6 +140,7 @@ export function ContentEditor({
 function ContentForm({
   collection: latestCollection,
   content,
+  timeZone: latestTimeZone,
   onSave,
   renderImagePicker,
   onCreated,
@@ -135,14 +149,16 @@ function ContentForm({
 }: SaveProps & {
   collection: CollectionDetail;
   content: ContentDetail | undefined;
+  timeZone: string;
 }) {
   const text = useMessages(messages);
   // 編集を始めたときのものを使い続ける。途中で取り直されたものに差し替えると、版だけが新しくなってほかの人の更新を
-  // 上書きしたり、入力中の欄が消えたりする
+  // 上書きしたり、入力中の欄が消えたり、入力した日時の意味が変わったりする
   const [collection] = useState(latestCollection);
+  const [timeZone] = useState(latestTimeZone);
   const [initialValues] = useState({
     slug: "",
-    fields: toFormValues(collection.fields, editingData(content)),
+    fields: toFormValues(collection.fields, editingData(content), timeZone),
   });
   const [base, setBase] = useState(content);
   const mountedRef = useRef(false);
@@ -155,8 +171,8 @@ function ContentForm({
   const [submitError, setSubmitError] = useState<string>();
   /** 押したボタン。検証の厳しさが変わるので、送る前に決めておく */
   const actionRef = useRef<SaveContentInput["action"]>("draft");
-  /** 途中まで打った日付の欄の名前。値は空なので、欄の値からは分からない */
-  const incompleteRef = useRef<string[]>([]);
+  /** 途中まで打った日付と日時の欄。値は空なので、欄の値からは分からない */
+  const incompleteRef = useRef<HTMLInputElement[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
   /** 最後に保存した欄の値（まだ保存していなければ初期値） */
   const savedValuesRef = useRef(initialValues);
@@ -185,14 +201,19 @@ function ContentForm({
   const form = useAppForm({
     defaultValues: initialValues,
     validators: {
-      // 必須や文字数は、公開するときだけ確かめる（ADR 0011 の論点 5）。数として読めない入力と途中までの日付は、
-      // 下書きでも保存できる値にならないので止める
+      // 必須や文字数は、公開するときだけ確かめる（ADR 0011 の論点 5）。数として読めない入力・途中までの日付・
+      // 1 つに決まらない日時は、下書きでも保存できる値にならないので止める
       onSubmit: ({ value }) => {
-        const { errors } = findProblems(
+        const input = [
           fields,
-          toContentData(fields, editingData(base), value.fields),
-          actionRef.current,
-        );
+          editingData(base),
+          value.fields,
+          timeZone,
+        ] as const;
+        const errors = {
+          ...findProblems(fields, toContentData(...input), actionRef.current),
+          ...findDateTimeProblems(...input),
+        };
         const messageByName = {
           ...Object.fromEntries(
             Object.entries(errors).map(([id, message]) => [
@@ -201,9 +222,11 @@ function ContentForm({
             ]),
           ),
           ...Object.fromEntries(
-            incompleteRef.current.map((name) => [
+            incompleteRef.current.map(({ name, type }) => [
               name,
-              text.problems.incompleteDate,
+              type === "date"
+                ? text.problems.incompleteDate
+                : messagesFor(sharedMessages).dateTime.incomplete,
             ]),
           ),
         };
@@ -214,18 +237,12 @@ function ContentForm({
     },
     onSubmit: async ({ value }) => {
       const action = actionRef.current;
-      const data = toContentData(fields, editingData(base), value.fields);
-      if (action === "publish") {
-        const { blockedBy } = findProblems(fields, data, action);
-        if (blockedBy.length > 0) {
-          setSubmitError(
-            formatMessage(text.unsupportedRequired, {
-              labels: blockedBy.map(({ label }) => label).join("」「"),
-            }),
-          );
-          return;
-        }
-      }
+      const data = toContentData(
+        fields,
+        editingData(base),
+        value.fields,
+        timeZone,
+      );
       let result: SaveContentResult;
       try {
         result = await onSave({
@@ -263,11 +280,10 @@ function ContentForm({
     },
   });
 
-  const findIncompleteDates = () =>
+  const findIncompleteInputs = () =>
     [...(formRef.current?.elements ?? [])]
       .filter((element) => element instanceof HTMLInputElement)
-      .filter(({ validity }) => validity.badInput)
-      .map(({ name }) => name);
+      .filter(({ validity }) => validity.badInput);
 
   useImperativeHandle(ref, () => ({
     sending: () =>
@@ -285,7 +301,7 @@ function ContentForm({
       return (
         slug !== saved.slug ||
         hasChanges(values, saved.fields) ||
-        findIncompleteDates().length > 0
+        findIncompleteInputs().length > 0
       );
     },
   }));
@@ -294,11 +310,11 @@ function ContentForm({
 
   const submit = (action: SaveContentInput["action"]) => {
     actionRef.current = action;
-    incompleteRef.current = findIncompleteDates();
+    incompleteRef.current = findIncompleteInputs();
     // onSubmit は欄に誤りがあると呼ばれない。前の失敗の案内が残らないように、ここで消す
     setSubmitError(undefined);
     // 公開で見つかった欄の誤りも消す。残っていると、下書きの保存まで止められる
-    for (const { id } of fields.filter(isEditable)) {
+    for (const { id } of fields) {
       form.setFieldMeta(`fields.${id}`, (meta) => ({
         ...meta,
         errorMap: { ...meta.errorMap, onSubmit: undefined },
@@ -399,15 +415,10 @@ function ContentForm({
               definition.required && definition.type !== "boolean"
                 ? formatMessage(text.requiredLabel, { label: definition.label })
                 : definition.label;
-            if (!isEditable(definition)) {
-              return (
-                <div key={definition.id} className="grid gap-1 text-sm">
-                  <p className="font-medium">{label}</p>
-                  <p className="text-muted-foreground">{text.unsupported}</p>
-                </div>
-              );
-            }
-            const common = { label, description: fieldHint(definition) };
+            const common = {
+              label,
+              description: fieldHint(definition, timeZone),
+            };
             return (
               <form.AppField
                 key={definition.id}
@@ -422,6 +433,18 @@ function ContentForm({
                       return <field.TextareaField {...common} rows={8} />;
                     case "date":
                       return <field.DateField {...common} />;
+                    case "datetime":
+                      return (
+                        <DateTimeField
+                          {...common}
+                          name={field.name}
+                          timeZone={timeZone}
+                          value={toDateTime(field.state.value)}
+                          onChange={field.handleChange}
+                          onBlur={field.handleBlur}
+                          error={fieldErrorView(field.state.meta)}
+                        />
+                      );
                     case "select":
                       return (
                         <field.SelectField

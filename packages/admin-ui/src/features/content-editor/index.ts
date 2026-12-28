@@ -3,6 +3,7 @@ export {
   type ContentEditorHandle,
   type ImagePickerProps,
 } from "./ContentEditor";
+export { hasDateTimeField } from "./content-form";
 export { LeaveDialog, type SendingKind } from "./LeaveDialog";
 export {
   useChangeSlug,

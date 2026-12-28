@@ -49,6 +49,8 @@ const meta = {
     onRetry: fn(),
     onSave: fn<(input: SaveFieldsInput) => Promise<void>>(async () => {}),
     renderContentLink: ({ id, title }) => <a href={`#${id}`}>{title}</a>,
+    renderWithTimeZone: (render) =>
+      render({ status: "ready", timeZone: "America/New_York" }),
   },
 } satisfies Meta<typeof SchemaEditor>;
 

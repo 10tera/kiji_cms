@@ -263,3 +263,62 @@ describe("編集", () => {
     ).toMatchObject({ label: "入力してください。" });
   });
 });
+
+describe("日時の既定値", () => {
+  const field = {
+    id: "startsAt",
+    label: "開始日時",
+    description: "",
+    required: true,
+    type: "datetime",
+    default: "2026-12-24T17:00:30.000Z",
+  } as const;
+  const timeZone = "America/New_York";
+  const edited = (
+    local: string,
+    occurrence: "earlier" | "later" | null = null,
+  ): FieldDraft => ({
+    ...toFieldDraft(field),
+    defaultDateTime: { local, occurrence, timeZone },
+  });
+
+  it.each([
+    ["2026-07-01T12:00", null, "2026-07-01T16:00:00.000Z"],
+    ["2026-11-01T01:30", "earlier", "2026-11-01T05:30:00.000Z"],
+    ["2026-11-01T01:30", "later", "2026-11-01T06:30:00.000Z"],
+    // 打ち直して元の値に戻したら、欄に出していない秒も残す
+    ["2026-12-24T12:00", null, field.default],
+    ["", null, undefined],
+  ] as const)("%s（%s）は %s にする", (local, occurrence, expected) => {
+    const values = edited(local, occurrence);
+    expect(fieldEditErrors(values, field)).toBeUndefined();
+    expect(buildField(values, field)).toEqual({ ...field, default: expected });
+  });
+
+  it.each([
+    ["2026-11-01T01:30", "1 回目と 2 回目のどちらかを選んでください。"],
+    ["2026-03-08T02:30", /この時刻はありません。/],
+    ["9999-12-31T23:00", "正しい値を入力してください。"],
+  ])("%s は受け付けない", (local, expected) => {
+    expect(fieldEditErrors(edited(local), field)?.defaultDateTime).toMatch(
+      expected,
+    );
+  });
+
+  it("任意にしたら、直せない入力が残っていても既定値を外す", () => {
+    const values = { ...edited("2026-03-08T02:30"), required: false };
+    expect(fieldEditErrors(values, field)).toBeUndefined();
+    expect(buildField(values, field)).toEqual({
+      ...field,
+      required: false,
+      default: undefined,
+    });
+  });
+
+  it("任意から必須にして、既定値を決められる", () => {
+    const optional = { ...field, required: false, default: undefined };
+    expect(
+      buildField({ ...edited("2026-12-24T12:00") }, optional),
+    ).toMatchObject({ required: true, default: "2026-12-24T17:00:00.000Z" });
+  });
+});

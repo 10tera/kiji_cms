@@ -11,6 +11,12 @@ import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
 import { fieldValidator } from "@/shared/lib/field-validator";
 import { formatMessage, messagesFor } from "@/shared/lib/i18n";
+import {
+  isSameLocalDateTime,
+  type LocalDateTime,
+  toInstantText,
+  toLocalDateTime,
+} from "@/shared/lib/local-date-time";
 import { messages as sharedMessages } from "@/shared/lib/messages";
 import { parseNumber } from "@/shared/lib/parse-number";
 import { messages } from "./messages";
@@ -28,6 +34,11 @@ export interface FieldDraft {
   required: boolean;
   /** 既定値。なければ空文字。真偽値は `true` か `false`。必須でなければ使わない（ADR 0033） */
   default: string;
+  /**
+   * 日時の既定値。触っていなければ null で、元の既定値のまま使う（タイムゾーンが読めなくても、ほかの設定を変えられる）。
+   * どのタイムゾーンで入力したかも一緒に持つ
+   */
+  defaultDateTime: (LocalDateTime & { timeZone: string }) | null;
   /** テキスト・テキストエリア */
   maxLength: string;
   /** 数値 */
@@ -45,6 +56,7 @@ export const emptyFieldDraft: FieldDraft = {
   description: "",
   required: false,
   default: "",
+  defaultDateTime: null,
   maxLength: "",
   min: "",
   max: "",
@@ -117,6 +129,24 @@ function readDraft(draft: FieldDraft, original: Field | undefined) {
   };
 }
 
+/** 日時の既定値を読む。欄に出していない秒が消えないように、欄の値が変わっていなければ元のまま使う */
+function readDefaultDateTime(
+  { defaultDateTime: value }: FieldDraft,
+  original: Field | undefined,
+): ReturnType<typeof toInstantText> | { instant: string | undefined } {
+  const saved = original?.type === "datetime" ? original.default : undefined;
+  if (
+    value === null ||
+    (saved !== undefined &&
+      isSameLocalDateTime(value, toLocalDateTime(saved, value.timeZone)))
+  ) {
+    return { instant: saved };
+  }
+  return value.local === ""
+    ? { instant: undefined }
+    : toInstantText(value, value.timeZone);
+}
+
 /** 今の定義の選択肢。セレクトでなければ空 */
 export const currentOptions = (field: Field | undefined): readonly string[] =>
   field?.type === "select" ? field.options : [];
@@ -164,6 +194,20 @@ function toFieldInput(
         : { ...common, type, required };
     case "image":
       return { ...common, type, required };
+    case "datetime": {
+      const result = readDefaultDateTime(draft, original);
+      return {
+        ...common,
+        type,
+        required,
+        // 日時に直せない入力は、欄の文字列のまま入れて、スキーマの検証で落とす
+        default: !required
+          ? undefined
+          : "instant" in result
+            ? result.instant
+            : draft.defaultDateTime?.local,
+      };
+    }
     default:
       return { ...common, ...text, type };
   }
@@ -211,6 +255,10 @@ const editableErrors = (
   }),
   ...settingErrors(draft, original),
   default: draft.required ? defaultError(draft, original) : undefined,
+  defaultDateTime:
+    draft.required && draft.type === "datetime"
+      ? dateTimeError(draft, original)
+      : undefined,
 });
 
 function idError(
@@ -328,4 +376,18 @@ function defaultError(
     default:
       return undefined;
   }
+}
+
+function dateTimeError(
+  draft: FieldDraft,
+  original: Field | undefined,
+): string | undefined {
+  const result = readDefaultDateTime(draft, original);
+  if ("instant" in result) {
+    return undefined;
+  }
+  const { dateTime, validation } = messagesFor(sharedMessages);
+  return result.problem === "outOfRange"
+    ? validation.invalid
+    : dateTime[result.problem];
 }
