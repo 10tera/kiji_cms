@@ -113,7 +113,8 @@
   > 人間に任せること: docs/architecture.md の技術スタックの表と ADR 0005 の本文に、旧名の `@cloudflare/vitest-pool-workers` が残っている
 - [x] アダプタを workerd 上でも確かめる: `packages/adapter-cloudflare` のテストを、偽物の D1・R2 ではなく Miniflare の D1・R2 でも流す（`batch` が本物の D1 で通るか、長さの分かるストリームを R2 に保存できるか）。`wrangler.jsonc` を持たないパッケージなので、`cloudflareTest` の `miniflare` オプションでバインディングを用意する
   > 対応: `vitest.config.mts` に `adapter-cloudflare (workerd)` のプロジェクトを足し、`miniflare` オプションで D1（`DB`）・R2（`MEDIA`）と `compatibility_date`（2026-12-01。apps/* の `wrangler.jsonc` とそろえ、両方にそのことをコメントで書いた）を渡した。`database.workerd.test.ts` で、`batch` の文がまとめて実行されることと、途中の文が失敗するとそれより前の文も取り消されること（`batch` をトランザクションとして使う前提）を確かめた。`storage.workerd.test.ts` で、put・get・delete、リクエストの body と `FixedLengthStream`（長さの決まったストリーム）を保存できること、長さの分からないストリームを R2 が拒否すること、Content-Type なしで保存されたものを `application/octet-stream` として返すことを確かめた。バインディングの型は `src/workerd-test-env.d.ts` で宣言した。偽物を使う Node 上のテストは、Drizzle が組み立てる SQL や、ストリームを読み替えずに渡すことの確認のために残した
-- [ ] 日付を計算するロジックができたら、その単体テストを workerd 上でも流す（ネイティブの Temporal と polyfill で `Intl.DateTimeFormat` の表示が違う可能性があるため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+- [x] 日付を計算するロジックができたら、その単体テストを workerd 上でも流す（ネイティブの Temporal と polyfill で `Intl.DateTimeFormat` の表示が違う可能性があるため。[ADR 0005](docs/decisions/0005-temporal-polyfill.md)）
+  > 対応: `packages/core` の日時・日付・タイムゾーン・UUID v7・時計の単体テストを `src/date-suite.ts`（`@kiji/core/testing/dates`）でまとめて読み込み、`packages/adapter-cloudflare/src/dates.workerd.test.ts` から workerd で流す。テストは書き写さず、Node 上と同じファイルを使う。`vitest.config.mts` と CI は変えていない。日付を扱うロジックを足したら、そのテストを `date-suite.ts` に足す。管理画面の `local-date-time.ts` はブラウザでだけ動くので入れない（ネイティブと polyfill の両方で流すテストが前からある）。`Intl` で日付を表示するコードは、まだない
 - [x] `apps/*`・`packages/*` を作ったら、`knip.jsonc` を workspace 構成（`workspaces`）に書き直す（今はルートの 1 プロジェクトとして、`backend`・`frontend`・`db` のパスを直接指定している）
   > 対応: `packages/core` を作った時点で、Knip がトップレベルの `entry`・`project` を無視するようになったので、ここで書き直した。`apps/*` は Worker を作るときに足す。ルートの設定は、`backend`・`frontend`・`db` を消すときに消す
 

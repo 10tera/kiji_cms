@@ -9,6 +9,7 @@ kiji のドメインロジック（スキーマ定義、コンテンツ操作、
   - `@kiji/core/admin`（`src/admin.ts`）: 管理用のサービスと、それに渡す `Adapters`・`Repositories`
   - `@kiji/core/public`（`src/public.ts`）: 公開用の読み取りサービスと、それに渡す `PublicAdapters`・`PublicRepositories`。public-worker でしか使わないアダプタの実装（`noEditorAuth`・`readOnlyStorage`）もここから出す
   - `api-public` は `@kiji/core/public` だけを、管理画面は `@kiji/core` だけを使う（`scripts/check-boundaries.sh` でチェックする）。`api-public` が使うドメインのものは `src/public.ts` から re-export する。`api-admin` には同じ縛りがなく、ドメインのものは `@kiji/core` から使う
+- ほかに、テスト専用の `@kiji/core/testing/dates`（`src/date-suite.ts`）がある。日付と時刻のロジックの単体テストを workerd でも流すためのもので、`*.test.ts` からだけ使う（`scripts/check-boundaries.sh` でチェックする）
 
 ## 中身
 
