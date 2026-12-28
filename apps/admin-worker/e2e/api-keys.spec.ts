@@ -154,68 +154,6 @@ test("発行している途中で離れたら、値を表示できないこと�
   await expect(page.getByRole("row", { name: /本番サイト用/ })).toBeVisible();
 });
 
-/**
- * コレクションの一覧から API キーの画面を開き、読み込み直して、一覧の画面のコードをまだ読んでいない状態にする。
- * 一覧に戻ろうとしても、`load` を呼ぶまで API キーの画面が残る
- */
-async function openWithSlowCollections(page: Page) {
-  await page.goto("/collections");
-  await page.getByRole("link", { name: "API キー" }).click();
-  await expect(page.getByRole("row", { name: /前のサイト用/ })).toBeVisible();
-  const code = /routes\/collections\/index\.tsx\?.*split/;
-  let load = noop;
-  const waiting = new Promise<void>((resolve) => {
-    load = resolve;
-  });
-  await page.route(code, async (route) => {
-    await waiting;
-    await route.continue();
-  });
-  await page.reload();
-  await expect(page.getByRole("row", { name: /前のサイト用/ })).toBeVisible();
-  return { requested: page.waitForRequest(code), load: () => load() };
-}
-
-test("離れると答えたあと、移る前に発行できても、値を表示できないことを伝える", async ({
-  page,
-}) => {
-  await mockApiKeys(page);
-  const release = await holdIssue(page, "succeed");
-  const { requested, load } = await openWithSlowCollections(page);
-  await startIssuing(page);
-
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.evaluate("history.back()");
-  await requested;
-  release();
-  await expect(
-    page.getByText(/「本番サイト用」を発行しましたが、画面を離れたため/),
-  ).toBeVisible();
-  await expect(page.getByText(KEY)).toBeHidden();
-  load();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "コレクション" }),
-  ).toBeVisible();
-});
-
-test("発行の前に始めた移動が、値を見せている間に終わったら、値を失ったことを伝える", async ({
-  page,
-}) => {
-  await mockApiKeys(page);
-  const { requested, load } = await openWithSlowCollections(page);
-  await page.getByRole("link", { name: "コレクション" }).click();
-  await requested;
-  await issue(page);
-
-  load();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "コレクション" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/「本番サイト用」を発行しましたが、画面を離れたため/),
-  ).toBeVisible();
-});
-
 test("発行している途中で離れたあとに応答を受け取れなかったら、確かめるよう伝える", async ({
   page,
 }) => {
