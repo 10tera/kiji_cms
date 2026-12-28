@@ -41,5 +41,5 @@ export {
   uploadMedia,
 } from "./application/media";
 export type { Settings } from "./application/settings";
-export { getSettings } from "./application/settings";
+export { getSettings, updateSettings } from "./application/settings";
 export { resolveEditor } from "./application/resolve-editor";

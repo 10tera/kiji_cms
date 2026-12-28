@@ -633,7 +633,8 @@
 - [x] アップロードは画像だけ（JPEG・PNG・WebP・GIF・AVIF）。SVG は受け付けない。1 ファイルの上限は 10 MB（[ADR 0011](docs/decisions/0011-domain-model.md)）
 - [ ] 1 ファイルの上限（今は `core/domain/media.ts` の定数）を、設定で変えられるようにする（[ADR 0011](docs/decisions/0011-domain-model.md)）
   > 対応方針: [ADR 0034](docs/decisions/0034-upload-limit-setting.md)（2026-12-28 に人間が承認）
-  - [ ] 1. API: 上限の検証（1〜50 MB、1 MB 単位）、既定の行（10 MB）を入れるマイグレーション、`GET /api/settings` への `maxMediaSize` の追加、`PATCH /api/settings`、アップロードでの設定の参照
+  - [x] 1. API: 上限の検証（1〜50 MB、1 MB 単位）、既定の行（10 MB）を入れるマイグレーション、`GET /api/settings` への `maxMediaSize` の追加、`PATCH /api/settings`、アップロードでの設定の参照
+    > 対応: 検証は `core/domain/media.ts` の `maxMediaSizeSchema` と `core/domain/settings.ts`、マイグレーションは `0005_seed_max_media_size.sql`。上限の行が消えたり壊れたりしていても、`PATCH` で保存し直せば直る。ほかの設定を読めなければ、何も変えずに 500 にする。新しい admin-worker は、マイグレーションを当ててからデプロイする（先にデプロイすると、行がないので、アップロードと `GET /api/settings` が 500 になる）。管理画面は 2 が終わるまで、設定に関係なく 10 MB で断る
   - [ ] 2. 管理画面: 送る前の確認と案内で、設定の上限を使う。読めないときは案内から上限を省き、大きさの確認をサーバーに任せる
   - [ ] 3. 管理画面: `/settings` の画面を作り、上限を変えられるようにする。ヘッダーの「API キー」の隣にリンクを置く
 - [x] 使われているメディアは削除できないようにし、どこで使われているかを返す

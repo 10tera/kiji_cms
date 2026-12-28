@@ -54,6 +54,8 @@ function createAdaptersWithAuthOnly(auth: Auth): Adapters {
       settings: {
         getDefaultLocale: unused("settings.getDefaultLocale"),
         getTimeZone: unused("settings.getTimeZone"),
+        getMaxMediaSize: unused("settings.getMaxMediaSize"),
+        setMaxMediaSize: unused("settings.setMaxMediaSize"),
       },
     },
     storage: {

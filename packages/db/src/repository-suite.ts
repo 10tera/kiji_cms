@@ -1928,12 +1928,21 @@ export function describeRepositories(
         valid: ["Asia/Tokyo", "America/New_York"],
         broken: ['"Asia/Nowhere"', '"JST"', '"+09:00"', '["Asia/Tokyo"]'],
       },
+      {
+        key: "maxMediaSize",
+        method: "getMaxMediaSize",
+        valid: [1_048_576, 52_428_800],
+        broken: ["0", "1048577", "53477376", '"10485760"'],
+      },
     ] as const)("settings（$key）", ({ key, method, valid, broken }) => {
-      it.each(valid)("設定した値（%s）を返す", async (value) => {
-        await setSetting(key, JSON.stringify(value));
+      it.each<string | number>(valid)(
+        "設定した値（%s）を返す",
+        async (value) => {
+          await setSetting(key, JSON.stringify(value));
 
-        expect(await opened.repositories.settings[method]()).toBe(value);
-      });
+          expect(await opened.repositories.settings[method]()).toBe(value);
+        },
+      );
 
       it("行がなければ、ほかの値で補わずに例外にする", async () => {
         await opened.query("DELETE FROM settings");
@@ -1949,6 +1958,35 @@ export function describeRepositories(
         expect(
           await rejection(opened.repositories.settings[method]()),
         ).toContain(`設定がないか、壊れています: ${key}`);
+      });
+    });
+
+    describe("settings の変更", () => {
+      it.each([
+        ["行があれば置き換える", undefined],
+        ["行がなければ足す", "DELETE FROM settings WHERE key = 'maxMediaSize'"],
+      ])("maxMediaSize: %s", async (_label, before) => {
+        // D1 のテストでは、マイグレーションで入った行も消えている
+        await setSetting("timeZone", '"Asia/Tokyo"');
+        await setSetting("maxMediaSize", "10485760");
+        if (before) await opened.query(before);
+        const { settings } = opened.repositories;
+
+        await settings.setMaxMediaSize(
+          20_971_520,
+          Temporal.Instant.from("2026-12-25T00:00:00Z"),
+        );
+
+        expect(await settings.getMaxMediaSize()).toBe(20_971_520);
+        expect(
+          await opened.query(
+            "SELECT value, updated_at FROM settings WHERE key = 'maxMediaSize'",
+          ),
+        ).toEqual([
+          { value: "20971520", updated_at: "2026-12-25T00:00:00.000Z" },
+        ]);
+        // ほかの設定は変えない
+        expect(await settings.getTimeZone()).toBe("Asia/Tokyo");
       });
     });
   });

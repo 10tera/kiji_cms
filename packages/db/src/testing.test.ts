@@ -62,12 +62,13 @@ describe("createTestDatabase", () => {
     }
   });
 
-  it("マイグレーションで設定の既定値の行が入る（ADR 0018）", async () => {
+  it("マイグレーションで設定の既定値の行が入る（ADR 0018・0034）", async () => {
     const db = await open();
     const rows = await db.select().from(settings).orderBy(settings.key);
     expect(rows.map(({ key, value }) => [key, value])).toEqual([
       ["defaultLocale", "ja"],
       ["locales", ["ja"]],
+      ["maxMediaSize", 10_485_760],
       ["timeZone", "Asia/Tokyo"],
     ]);
     // 更新日時は保存する日時の形（UTC・ミリ秒 3 桁・末尾 Z）でなければならない

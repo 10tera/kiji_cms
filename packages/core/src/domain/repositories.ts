@@ -206,6 +206,9 @@ export interface SettingsRepository {
   getDefaultLocale(): Promise<string>;
   /** CMS のタイムゾーン（IANA の名前）。日時の表示と入力に使う（ADR 0032） */
   getTimeZone(): Promise<string>;
+  /** アップロードできる画像 1 枚の上限（バイト。ADR 0034） */
+  getMaxMediaSize(): Promise<number>;
+  setMaxMediaSize(value: number, updatedAt: Temporal.Instant): Promise<void>;
 }
 
 /**

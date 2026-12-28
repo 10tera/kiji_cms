@@ -120,6 +120,7 @@ export type {
 export {
   MAX_LISTED_USAGES,
   MAX_MEDIA_SIZE,
+  maxMediaSizeSchema,
   mediaListParamsSchema,
   mediaUploadParamsSchema,
 } from "./domain/media";
@@ -132,6 +133,7 @@ export {
 } from "./domain/plain-date";
 export type { Result, ServiceError } from "./domain/result";
 export { err, ok } from "./domain/result";
+export { settingsChangesSchema } from "./domain/settings";
 export { slugSchema } from "./domain/slug";
 export { createUuidV7 } from "./domain/uuid-v7";
 export { fixedClock } from "./infrastructure/fixed-clock";
