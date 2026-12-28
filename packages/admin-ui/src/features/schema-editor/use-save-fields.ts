@@ -7,6 +7,7 @@ import {
 } from "@/data/collections";
 import { adminApi } from "@/shared/infrastructure/admin-api";
 import { ApiError } from "@/shared/lib/api-error";
+import { untilOffline } from "@/shared/lib/until-offline";
 
 export interface SaveFieldsInput extends Pick<
   CollectionUpdate,
@@ -56,9 +57,10 @@ export function useSaveFields() {
       void invalidate();
     },
     onError: async (error) => {
-      // 失敗を見せる前に取り直しを終えておき、ダイアログを開き直したときに最新の内容から始められるようにする
+      // 失敗を見せる前に取り直しを終えておき、ダイアログを開き直したときに最新の内容から始められるようにする。
+      // オフラインになったら待たないので、古い版から始まることもあるが、保存しても API が断る
       if (error instanceof ApiError && STALE_CODES.has(error.code)) {
-        await invalidate();
+        await untilOffline(invalidate());
       }
     },
   });
