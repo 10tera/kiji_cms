@@ -37,6 +37,8 @@ export const messages = defineMessages({
       maxLength: "{max} 文字以内で入力してください。",
       invalid: "正しい値を入力してください。",
     },
+    unsupportedTimeZone:
+      "このブラウザは、CMS のタイムゾーンに対応していません。ブラウザを新しくしてから、もう一度開いてください。",
     network: "通信できませんでした。ネットワークの状態を確かめてください。",
     unknown: "問題が起きました。時間をおいてやり直してください。",
   },

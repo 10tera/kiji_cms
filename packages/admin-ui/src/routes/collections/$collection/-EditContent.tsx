@@ -15,6 +15,7 @@ import {
 } from "@/features/content-editor";
 import { ImagePicker, type ImagePickerHandle } from "./-ImagePicker";
 import { LeaveGuard, type LeaveGuardHandle } from "./-LeaveGuard";
+import { useEditorSettings } from "./-use-editor-settings";
 
 /**
  * 記事 1 つの編集の画面。前後の移動先は、リスト形式とオブジェクト形式で違うので、使う側が決める。
@@ -37,11 +38,13 @@ export function EditContent({
   const [opened, setOpened] = useState<{
     collection: CollectionDetail;
     content: ContentDetail;
+    timeZone: string | undefined;
   }>();
   // 編集中の取り直しは使わないので、始めたらもう取らない
   const enabled = opened === undefined;
   const collection = useQuery({ ...collectionQueryOptions(name), enabled });
   const content = useQuery({ ...contentQueryOptions(name, id), enabled });
+  const settings = useEditorSettings(collection.data, !enabled);
   const saveContent = useSaveContent();
   const unpublishContent = useUnpublishContent();
   const changeSlug = useChangeSlug();
@@ -56,9 +59,14 @@ export function EditContent({
     collection.isFetchedAfterMount &&
     collection.isSuccess &&
     content.isFetchedAfterMount &&
-    content.isSuccess
+    content.isSuccess &&
+    settings.isReady
   ) {
-    setOpened({ collection: collection.data, content: content.data });
+    setOpened({
+      collection: collection.data,
+      content: content.data,
+      timeZone: settings.timeZone,
+    });
   }
   return (
     <div className="grid gap-4">
@@ -73,10 +81,12 @@ export function EditContent({
         ref={editorRef}
         collection={opened?.collection}
         content={opened?.content}
-        error={collection.error ?? content.error}
+        timeZone={opened?.timeZone}
+        error={collection.error ?? content.error ?? settings.error}
         onRetry={() => {
           void collection.refetch();
           void content.refetch();
+          void settings.refetch();
         }}
         onSave={saveContent.mutateAsync}
         renderImagePicker={(props) => (

@@ -2,13 +2,24 @@ import { describe, expect, it } from "vitest";
 import type { CollectionDetail } from "@/data/collections";
 import {
   fieldHint,
+  findDateTimeProblems,
   findProblems,
   hasChanges,
-  isEditable,
   selectOptions,
-  toContentData,
-  toFormValues,
+  toContentData as toContentDataIn,
+  toFormValues as toFormValuesIn,
 } from "./content-form";
+
+const timeZone = "Asia/Tokyo";
+const toFormValues = (
+  definitions: CollectionDetail["fields"],
+  data: Parameters<typeof toFormValuesIn>[1],
+) => toFormValuesIn(definitions, data, timeZone);
+const toContentData = (
+  definitions: CollectionDetail["fields"],
+  original: Parameters<typeof toContentDataIn>[1],
+  values: Parameters<typeof toContentDataIn>[2],
+) => toContentDataIn(definitions, original, values, timeZone);
 
 const common = { required: false, description: "" } as const;
 const fields: CollectionDetail["fields"] = [
@@ -60,10 +71,11 @@ const empty = {
   category: "",
   featured: "",
   hero: null,
+  startsAt: { local: "", occurrence: null },
 };
 
 describe("toFormValues", () => {
-  it("入力欄のある種類だけを、打つときの形で持つ", () => {
+  it("打つときの形で持つ。日時は CMS のタイムゾーンにする", () => {
     expect(
       toFormValues(fields, {
         title: "題",
@@ -85,6 +97,7 @@ describe("toFormValues", () => {
       pinned: false,
       featured: "false",
       hero,
+      startsAt: { local: "2026-12-24T12:00", occurrence: null },
     });
   });
 
@@ -117,11 +130,12 @@ describe("toContentData", () => {
     const values = { ...empty, pinned: false };
     expect(
       toContentData(fields, undefined, { ...values, price: "１２" }),
-    ).toEqual({ ...values, price: 12, featured: null });
+    ).toEqual({ ...values, price: 12, featured: null, startsAt: null });
     expect(toContentData(fields, { price: 5 }, values)).toEqual({
       ...values,
       price: null,
       featured: null,
+      startsAt: null,
     });
   });
 
@@ -135,10 +149,23 @@ describe("toContentData", () => {
     ).toMatchObject({ featured: expected });
   });
 
-  it("入力欄のない種類の値を、元のまま残す", () => {
+  it("開いた定義にない項目の値を、元のまま残す", () => {
     expect(
-      toContentData(fields, { title: "前", startsAt }, { title: "後" }),
-    ).toMatchObject({ title: "後", startsAt });
+      toContentData(fields, { title: "前", added: "値" }, { title: "後" }),
+    ).toMatchObject({ title: "後", added: "値" });
+  });
+
+  it("日時は UTC に直す。触っていなければ、欄に出していない秒も残す", () => {
+    const original = { startsAt: "2026-12-24T03:00:59.999Z" };
+    const values = toFormValues(fields, original);
+    expect(toContentData(fields, original, values)).toMatchObject(original);
+    const changed = { local: "2026-12-24T12:01", occurrence: null };
+    expect(
+      toContentData(fields, original, { ...values, startsAt: changed }),
+    ).toMatchObject({ startsAt: "2026-12-24T03:01:00.000Z" });
+    expect(
+      toContentData(fields, original, { ...values, startsAt: empty.startsAt }),
+    ).toMatchObject({ startsAt: null });
   });
 
   it.each([1e21, 1e-7])(
@@ -177,7 +204,7 @@ describe("toContentData", () => {
         toFormValues(fields, original),
       );
       expect(data.price).toBe(price);
-      expect(findProblems(fields, data, "draft").errors).toEqual({});
+      expect(findProblems(fields, data, "draft")).toEqual({});
     },
   );
 });
@@ -186,10 +213,7 @@ describe("findProblems", () => {
   const valid = { title: "題", pinned: false };
 
   it("公開できる中身なら、何も返さない", () => {
-    expect(findProblems(fields, valid, "publish")).toEqual({
-      errors: {},
-      blockedBy: [],
-    });
+    expect(findProblems(fields, valid, "publish")).toEqual({});
   });
 
   it.each([
@@ -204,7 +228,7 @@ describe("findProblems", () => {
     "公開するときは、必須や設定の条件も確かめる（%s: %j）",
     (id, value, message) => {
       const data = { ...valid, [id]: value };
-      expect(findProblems(fields, data, "publish").errors).toEqual({
+      expect(findProblems(fields, data, "publish")).toEqual({
         [id]: message,
       });
     },
@@ -218,7 +242,7 @@ describe("findProblems", () => {
     "保存できる形でない入力は、下書きでも誤りにする（%s: %j）",
     (id, value, message) => {
       const data = toContentData(fields, undefined, { ...valid, [id]: value });
-      expect(findProblems(fields, data, "draft").errors).toEqual({
+      expect(findProblems(fields, data, "draft")).toEqual({
         [id]: message,
       });
     },
@@ -226,8 +250,8 @@ describe("findProblems", () => {
 
   it("下書きでは、必須や設定の条件を確かめない", () => {
     const data = { title: "長い題名", price: -1.5, category: "廃止" };
-    expect(findProblems(fields, data, "draft").errors).toEqual({});
-    expect(findProblems(fields, {}, "draft").errors).toEqual({});
+    expect(findProblems(fields, data, "draft")).toEqual({});
+    expect(findProblems(fields, {}, "draft")).toEqual({});
   });
 
   it("必須の画像がなければ、選ぶように伝える", () => {
@@ -235,29 +259,75 @@ describe("findProblems", () => {
       field.type === "image" ? { ...field, required: true } : field,
     );
     const data = toContentData(required, undefined, { ...valid, hero: null });
-    expect(findProblems(required, data, "publish").errors).toEqual({
+    expect(findProblems(required, data, "publish")).toEqual({
       hero: "画像を選んでください。",
     });
     // 飾りの画像では、代替テキストは空でよい
     const decorative = { ...data, hero: { ...hero, alt: "" } };
-    expect(findProblems(required, decorative, "publish").errors).toEqual({});
+    expect(findProblems(required, decorative, "publish")).toEqual({});
   });
 
-  it("入力欄のない種類の誤りは、欄の誤りと分けて返す", () => {
-    const { errors, blockedBy } = findProblems(
-      fields.map((field) =>
-        field.type === "datetime" ? { ...field, required: true } : field,
-      ),
-      valid,
-      "publish",
+  it("必須の日時が空なら、公開するときだけ誤りにする", () => {
+    const required = fields.map((field) =>
+      field.type === "datetime" ? { ...field, required: true } : field,
     );
-    expect(errors).toEqual({});
-    expect(blockedBy.map(({ id }) => id)).toEqual(["startsAt"]);
+    const data = toContentData(required, undefined, {
+      ...valid,
+      startsAt: empty.startsAt,
+    });
+    expect(findProblems(required, data, "publish")).toEqual({
+      startsAt: "入力してください。",
+    });
+    expect(findProblems(required, data, "draft")).toEqual({});
+  });
+});
+
+describe("findDateTimeProblems", () => {
+  const newYork = "America/New_York";
+  const problems = (
+    local: string,
+    occurrence: "earlier" | "later" | null = null,
+  ) => {
+    const values = { startsAt: { local, occurrence } };
+    const data = toContentDataIn(fields, undefined, values, newYork);
+    return {
+      invalid: Object.keys(findProblems(fields, data, "draft")),
+      reasons: findDateTimeProblems(fields, undefined, values, newYork),
+    };
+  };
+
+  it("存在しない時刻と、どちらかを選んでいない時刻は、下書きでも保存できず、理由を返す", () => {
+    expect(problems("2026-03-08T02:30")).toEqual({
+      invalid: ["startsAt"],
+      reasons: {
+        startsAt:
+          "夏時間の始まりなどで時計が進むため、この時刻はありません。別の時刻を入力してください。",
+      },
+    });
+    expect(problems("2026-11-01T01:30")).toEqual({
+      invalid: ["startsAt"],
+      reasons: { startsAt: "1 回目と 2 回目のどちらかを選んでください。" },
+    });
+  });
+
+  it.each([
+    ["", null],
+    ["2026-12-24T12:00", null],
+    ["2026-11-01T01:30", "later"],
+  ] as const)("%j（%s）は、そのまま保存できる", (local, occurrence) => {
+    expect(problems(local, occurrence)).toEqual({ invalid: [], reasons: {} });
+  });
+
+  it("保存できる年の外になる日時は、下書きでも保存できない", () => {
+    expect(problems("9999-12-31T23:59")).toEqual({
+      invalid: ["startsAt"],
+      reasons: {},
+    });
   });
 });
 
 const hints = (list: CollectionDetail["fields"]) =>
-  list.filter(isEditable).map(fieldHint);
+  list.map((field) => fieldHint(field, timeZone));
 
 describe("fieldHint", () => {
   it("説明文に、設定による条件を続ける", () => {
@@ -270,6 +340,7 @@ describe("fieldHint", () => {
       "",
       "",
       "",
+      "タイムゾーン: Asia/Tokyo",
     ]);
   });
 
@@ -332,5 +403,19 @@ describe("hasChanges", () => {
     expect(hasChanges({ hero: { ...hero, mediaId: "x" } }, before)).toBe(true);
     expect(hasChanges({ hero: null }, before)).toBe(true);
     expect(hasChanges(before, { hero: null })).toBe(true);
+  });
+  it("日時は、時刻か、2 回ある時刻のどちらかが違うときだけ true", () => {
+    const value = {
+      local: "2026-11-01T01:30",
+      occurrence: "later",
+    } as const;
+    const before = { startsAt: value };
+    expect(hasChanges({ startsAt: { ...value } }, before)).toBe(false);
+    expect(
+      hasChanges({ startsAt: { ...value, occurrence: "earlier" } }, before),
+    ).toBe(true);
+    expect(hasChanges({ startsAt: { ...value, local: "" } }, before)).toBe(
+      true,
+    );
   });
 });
