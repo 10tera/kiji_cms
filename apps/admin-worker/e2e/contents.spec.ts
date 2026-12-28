@@ -560,7 +560,7 @@ test("保存のときにログインが切れていても、読み込み直さ�
 });
 
 /** `finish` を呼ぶまで、当てはまるリクエストに応答しない */
-async function holdRequests(page: Page, url: string | RegExp, method: string) {
+async function holdRequests(page: Page, url: string, method: string) {
   const gate = new EventTarget();
   const finished = new Promise((resolve) => {
     gate.addEventListener("finish", resolve, { once: true });
@@ -809,13 +809,7 @@ test("作成を送っている間に離れたら、そのあとで作り終え�
   await expect(page).toHaveURL(/\/collections$/);
 });
 
-const COLLECTIONS_SCREEN = /routes\/collections\/index\.tsx\?.*tsr-split/;
-
-/** コレクションの一覧の画面のコードを、`finish` を呼ぶまで返さない。リンクを押しても、今の画面が残る */
-const holdCollectionsScreen = (page: Page) =>
-  holdRequests(page, COLLECTIONS_SCREEN, "GET");
-
-test("移動を選び、移動先を読み込んでいる間に消し終えても、一覧に引き戻さない", async ({
+test("削除を送っている間に離れたら、そのあとで消し終えても、一覧に引き戻さない", async ({
   page,
 }) => {
   const server = await serveBlogs(page);
@@ -828,22 +822,20 @@ test("移動を選び、移動先を読み込んでいる間に消し終えて�
   await page.getByRole("link", { name: "「ブログ」のコンテンツ" }).click();
   await page.getByRole("link", { name: "はじめまして" }).click();
   await expect(page.getByLabel("本文")).toBeVisible();
-  // 読み込み済みの画面のコードを捨てる
+  // 読み込み直したあとも、履歴でコレクションの一覧まで戻れる
   await page.reload();
   await page.getByLabel("本文").fill("書きかけ");
-  const screen = await holdCollectionsScreen(page);
   const deleting = await holdRequests(page, "**/contents/*", "DELETE");
   await page.getByRole("button", { name: "削除" }).click();
   await page.getByRole("button", { name: "削除する" }).click();
   // 削除の確認が開いている間はリンクを押せないので、履歴で 2 つ戻る
   await page.evaluate("history.go(-2)");
   await page.getByRole("button", { name: "保存せずに移動" }).click();
+  const heading = page.getByRole("heading", { level: 1, name: "コレクション" });
+  await expect(heading).toBeVisible();
   deleting.finish();
   await expect(page.getByText("コンテンツを削除しました")).toBeVisible();
-  screen.finish();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "コレクション" }),
-  ).toBeVisible();
+  await expect(heading).toBeVisible();
   await expect(page).toHaveURL(/\/collections$/);
 });
 
