@@ -18,6 +18,7 @@ import {
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import { buildField, emptyFieldDraft, fieldDraftErrors } from "./field-draft";
+import { FieldSettings } from "./FieldSettings";
 import { messages } from "./messages";
 import type { SaveFieldsInput } from "./use-save-fields";
 
@@ -150,57 +151,11 @@ export function AddFieldDialog({
             </form.AppField>
             <form.Subscribe selector={(state) => state.values.type}>
               {(type) => (
-                <>
-                  {(type === "text" || type === "textarea") && (
-                    <form.AppField name="maxLength">
-                      {(field) => (
-                        <field.TextField
-                          label={text.add.maxLength}
-                          description={text.add.limitHint}
-                          inputMode="numeric"
-                          autoComplete="off"
-                        />
-                      )}
-                    </form.AppField>
-                  )}
-                  {type === "number" && (
-                    <>
-                      <form.AppField name="integer">
-                        {(field) => (
-                          <field.CheckboxField label={text.add.integer} />
-                        )}
-                      </form.AppField>
-                      <form.AppField name="min">
-                        {(field) => (
-                          <field.TextField
-                            label={text.add.min}
-                            description={text.add.limitHint}
-                            autoComplete="off"
-                          />
-                        )}
-                      </form.AppField>
-                      <form.AppField name="max">
-                        {(field) => (
-                          <field.TextField
-                            label={text.add.max}
-                            description={text.add.limitHint}
-                            autoComplete="off"
-                          />
-                        )}
-                      </form.AppField>
-                    </>
-                  )}
-                  {type === "select" && (
-                    <form.AppField name="options">
-                      {(field) => (
-                        <field.TextareaField
-                          label={text.add.options}
-                          description={text.add.optionsHint}
-                        />
-                      )}
-                    </form.AppField>
-                  )}
-                </>
+                <FieldSettings
+                  form={form}
+                  type={type}
+                  optionsHint={text.add.optionsHint}
+                />
               )}
             </form.Subscribe>
           </FieldGroup>

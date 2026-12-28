@@ -7,8 +7,11 @@ import { UnsupportedTimeZoneError } from "./time-zone-error";
 // エラーを画面の文言に変える、管理画面でただ 1 つの場所（ADR 0017 の論点 4）。API の code（ADR 0015 の表）から決め、
 // 表にない code はステータスから、それもなければ一般的な文言にする。文言そのものは messages.ts に置く
 
-// validation は欄の検証の文言（field-validator.ts）で、API のエラーには使わない
-type MessageKey = Exclude<keyof (typeof messages)["ja"], "validation">;
+// validation は欄の検証の文言（field-validator.ts）、dateTime は日時の欄の文言で、API のエラーには使わない
+type MessageKey = Exclude<
+  keyof (typeof messages)["ja"],
+  "validation" | "dateTime"
+>;
 
 // API から届く code は任意の文字列なので、Map で引く（オブジェクトのまま引くと toString などの継承したキーに当たる）
 const byCode: ReadonlyMap<string, MessageKey> = new Map([

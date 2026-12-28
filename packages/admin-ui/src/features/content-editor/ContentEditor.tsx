@@ -11,7 +11,9 @@ import {
 import { errorMessage } from "@/shared/lib/error-message";
 import { fieldErrorView } from "@/shared/lib/field-error";
 import { formatMessage, messagesFor, useMessages } from "@/shared/lib/i18n";
+import { messages as sharedMessages } from "@/shared/lib/messages";
 import { Button } from "@/shared/ui/button";
+import { DateTimeField } from "@/shared/ui/date-time-field";
 import { FieldError, FieldGroup } from "@/shared/ui/field";
 import { useAppForm } from "@/shared/ui/form";
 import { LoadingMessage } from "@/shared/ui/loading-message";
@@ -31,7 +33,6 @@ import {
   toFormValues,
   toImage,
 } from "./content-form";
-import { DateTimeField } from "./DateTimeField";
 import { ImageField } from "./ImageField";
 import type { SendingKind } from "./LeaveDialog";
 import { messages } from "./messages";
@@ -226,7 +227,7 @@ function ContentForm({
               name,
               type === "date"
                 ? text.problems.incompleteDate
-                : text.problems.incompleteDateTime,
+                : messagesFor(sharedMessages).dateTime.incomplete,
             ]),
           ),
         };

@@ -12,6 +12,12 @@ export interface LocalDateTime {
   occurrence: Occurrence | null;
 }
 
+/** 欄の値が同じか */
+export const isSameLocalDateTime = (
+  a: LocalDateTime,
+  b: LocalDateTime,
+): boolean => a.local === b.local && a.occurrence === b.occurrence;
+
 /** 日時に直せない理由。`missing` は時計が進んで存在しない時刻、`outOfRange` は保存できる年の外 */
 export type LocalDateTimeProblem = "missing" | "notChosen" | "outOfRange";
 

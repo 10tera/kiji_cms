@@ -1,54 +1,30 @@
-import { fieldDescriptionSchema, labelSchema } from "@kiji/core";
-import * as v from "valibot";
 import type { CollectionDetail } from "@/data/collections";
-import { parseOptions } from "./select-options";
 
 type Field = CollectionDetail["fields"][number];
 
-/** 編集の欄の値 */
-export interface FieldEdit {
-  label: string;
-  description: string;
-  /** セレクトに足す選択肢。1 行に 1 つ。ほかの種類では使わない */
-  newOptions: string;
-}
-
 /**
- * `id` のフィールドの表示名と説明文を変え、セレクトなら選択肢を最後に足した、新しいフィールド定義の一覧を作る。API は一覧を丸ごと置き換えるので、ほかの
+ * 同じ ID のフィールドを `edited` に置き換えた、新しいフィールド定義の一覧を作る。API は一覧を丸ごと置き換えるので、ほかの
  * フィールドと並びはそのまま入れる。何も変わっていなければ undefined を返す
  */
 export function editField(
   fields: readonly Field[],
-  id: string,
-  edit: FieldEdit,
+  edited: Field,
 ): Field[] | undefined {
-  // 前後の空白を取る変換を通してから比べる（空白を足しただけなら、変わっていないとみなす）
-  const label = v.parse(labelSchema, edit.label);
-  const description = v.parse(fieldDescriptionSchema, edit.description);
-  const newOptions = parseOptions(edit.newOptions);
   const changed = fields.some(
-    (field) =>
-      field.id === id &&
-      (field.label !== label ||
-        field.description !== description ||
-        (field.type === "select" && newOptions.length > 0)),
+    (field) => field.id === edited.id && !isSameField(field, edited),
   );
-  if (!changed) {
-    return undefined;
-  }
-  return fields.map((field) => {
-    if (field.id !== id) {
-      return field;
-    }
-    return field.type === "select"
-      ? {
-          ...field,
-          label,
-          description,
-          options: [...field.options, ...newOptions],
-        }
-      : { ...field, label, description };
-  });
+  return changed
+    ? fields.map((field) => (field.id === edited.id ? edited : field))
+    : undefined;
+}
+
+/** 設定がすべて同じか。省いた設定と、undefined を入れた設定は同じとみなす */
+function isSameField(a: Field, b: Field): boolean {
+  const before = new Map<string, unknown>(Object.entries(a));
+  const after = new Map<string, unknown>(Object.entries(b));
+  return [...new Set([...before.keys(), ...after.keys()])].every(
+    (key) => JSON.stringify(before.get(key)) === JSON.stringify(after.get(key)),
+  );
 }
 
 /** `id` のフィールドを除いた、新しいフィールド定義の一覧を作る。もうなければ undefined を返す */

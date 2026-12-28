@@ -10,6 +10,7 @@ import type { CollectionDetail } from "@/data/collections";
 import type { ContentDetail } from "@/data/contents";
 import { formatMessage, messagesFor } from "@/shared/lib/i18n";
 import {
+  isSameLocalDateTime,
   type LocalDateTime,
   toInstantText,
   toLocalDateTime,
@@ -47,7 +48,7 @@ export function hasChanges(
       );
     }
     return isDateTime(value)
-      ? !isSameDateTime(value, saved[id])
+      ? !isSameLocalDateTime(value, toDateTime(saved[id]))
       : value !== saved[id];
   });
 }
@@ -70,11 +71,6 @@ const isDateTime = (value: unknown): value is LocalDateTime =>
 /** 日時の欄の値。日時の欄の値でなければ空 */
 export function toDateTime(value: unknown): LocalDateTime {
   return isDateTime(value) ? value : { local: "", occurrence: null };
-}
-
-function isSameDateTime(value: LocalDateTime, saved: unknown): boolean {
-  const { local, occurrence } = toDateTime(saved);
-  return value.local === local && value.occurrence === occurrence;
 }
 
 /** 日時のフィールドがあるか。あれば、開く前に CMS のタイムゾーンが要る（ADR 0032） */
@@ -141,7 +137,7 @@ function readDateTime(
   // 触っていない値は直さない。欄に出していない秒が消えてしまう
   if (
     typeof initial === "string" &&
-    isSameDateTime(value, savedDateTime(initial, timeZone))
+    isSameLocalDateTime(value, savedDateTime(initial, timeZone))
   ) {
     return { instant: initial };
   }
@@ -204,7 +200,7 @@ export function findDateTimeProblems(
   values: Readonly<FormValues>,
   timeZone: string,
 ): Record<string, string> {
-  const { missingTime, notChosen } = messagesFor(messages).problems;
+  const text = messagesFor(sharedMessages).dateTime;
   return Object.fromEntries(
     fields
       .filter(({ type }) => type === "datetime")
@@ -212,9 +208,9 @@ export function findDateTimeProblems(
         const result = readDateTime(field, original, values, timeZone);
         switch ("problem" in result && result.problem) {
           case "missing":
-            return [[field.id, missingTime]];
+            return [[field.id, text.missing]];
           case "notChosen":
-            return [[field.id, notChosen]];
+            return [[field.id, text.notChosen]];
           default:
             return [];
         }
@@ -299,7 +295,11 @@ export function fieldHint(field: Field, timeZone: string): string {
         return [range, integer ? text.integerHint : ""];
       }
       case "datetime":
-        return [formatMessage(text.timeZoneHint, { timeZone })];
+        return [
+          formatMessage(messagesFor(sharedMessages).dateTime.timeZoneHint, {
+            timeZone,
+          }),
+        ];
       default:
         return [];
     }
