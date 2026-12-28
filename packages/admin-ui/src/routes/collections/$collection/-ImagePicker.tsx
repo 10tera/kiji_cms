@@ -22,12 +22,15 @@ export function ImagePicker({
   ref?: React.Ref<ImagePickerHandle>;
 }) {
   const [page, setPage] = useState(1);
-  const { data, error, refetch, isSuccess, fetchStatus } = useQuery({
-    ...mediaListQueryOptions(page),
-    enabled: open,
-    placeholderData: keepPreviousData,
-    meta,
-  });
+  const { data, error, refetch, isSuccess, fetchStatus, isPlaceholderData } =
+    useQuery({
+      ...mediaListQueryOptions(page),
+      enabled: open,
+      placeholderData: keepPreviousData,
+      meta,
+    });
+  // オフラインで取れないページに移ったら、前のページを出したままにせず、読み込めないことを伝える
+  const isWaitingForNetwork = isPlaceholderData && fetchStatus === "paused";
   // 件数が減ってなくなったページなら、メディアの画面と同じく、画像のある最後のページに移る
   const lastPage = data && lastPageOf(data);
   if (
@@ -45,7 +48,7 @@ export function ImagePicker({
     <MediaPickerDialog
       {...props}
       open={open}
-      page={data}
+      page={isWaitingForNetwork ? undefined : data}
       error={error}
       onRetry={() => void refetch()}
       onPageChange={setPage}

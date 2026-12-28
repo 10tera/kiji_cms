@@ -7,6 +7,7 @@ import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { useRowDialog } from "@/shared/lib/use-row-dialog";
 import { Button } from "@/shared/ui/button";
 import { FieldError } from "@/shared/ui/field";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import {
   Table,
   TableBody,
@@ -76,7 +77,7 @@ export function SchemaEditor({
           </Button>
         </div>
       ) : (
-        <output className="text-muted-foreground">{text.loading}</output>
+        <LoadingMessage />
       )}
     </SchemaEditorFrame>
   );

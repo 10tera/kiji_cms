@@ -32,7 +32,6 @@ export const messages = defineMessages({
     emptyStatus: "「{status}」のコンテンツはありません",
     /** 消されて件数が減ったときなど */
     emptyPage: "このページにはコンテンツがありません",
-    loading: "読み込んでいます…",
     retry: "もう一度読み込む",
   },
 });

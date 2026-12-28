@@ -8,7 +8,6 @@ export const messages = defineMessages({
     empty: "画像はまだありません",
     /** 消されて件数が減ったときなど */
     emptyPage: "このページには画像がありません",
-    loading: "読み込んでいます…",
     retry: "もう一度読み込む",
     /** 幅・高さ・ファイルの大きさ */
     summary: "{width} × {height}・{size}",

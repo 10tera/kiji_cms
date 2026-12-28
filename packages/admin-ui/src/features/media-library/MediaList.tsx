@@ -3,6 +3,7 @@ import { errorMessage } from "@/shared/lib/error-message";
 import { formatFileSize } from "@/shared/lib/format-file-size";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import { PageNavigation } from "@/shared/ui/page-navigation";
 import { messages } from "./messages";
 
@@ -82,9 +83,7 @@ export function MediaBrowser({
           <PageNavigation {...page} onPageChange={onPageChange} />
         </>
       ) : (
-        !error && (
-          <output className="text-muted-foreground">{text.loading}</output>
-        )
+        !error && <LoadingMessage />
       )}
     </div>
   );

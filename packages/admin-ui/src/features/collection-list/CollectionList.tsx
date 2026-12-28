@@ -4,6 +4,7 @@ import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { useRowDialog } from "@/shared/lib/use-row-dialog";
 import { Button } from "@/shared/ui/button";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import {
   Table,
   TableBody,
@@ -82,7 +83,7 @@ function CollectionListBody({
       </div>
     );
   }
-  return <output className="text-muted-foreground">{text.loading}</output>;
+  return <LoadingMessage />;
 }
 
 function CollectionTable({

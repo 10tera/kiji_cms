@@ -181,7 +181,6 @@ export const messages = defineMessages({
         leave: "保存せずに移動",
       },
     },
-    loading: "読み込んでいます…",
     retry: "もう一度読み込む",
   },
 });

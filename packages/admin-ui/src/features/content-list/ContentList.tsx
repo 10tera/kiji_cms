@@ -4,6 +4,7 @@ import type { ContentPage } from "@/data/contents";
 import { errorMessage } from "@/shared/lib/error-message";
 import { formatMessage, useMessages } from "@/shared/lib/i18n";
 import { Button } from "@/shared/ui/button";
+import { LoadingMessage } from "@/shared/ui/loading-message";
 import { PageNavigation } from "@/shared/ui/page-navigation";
 import {
   Select,
@@ -97,7 +98,7 @@ function Unavailable({
       </Button>
     </div>
   ) : (
-    <output className="text-muted-foreground">{text.loading}</output>
+    <LoadingMessage />
   );
 }
 
