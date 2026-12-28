@@ -30,6 +30,7 @@ export const messages = defineMessages({
       collections: "コレクション",
       media: "メディア",
       apiKeys: "API キー",
+      settings: "設定",
     },
   },
 });
