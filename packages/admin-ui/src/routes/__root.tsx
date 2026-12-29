@@ -42,6 +42,14 @@ function RootLayout() {
           >
             {text.nav.apiKeys}
           </Link>
+          <Link
+            to="/settings"
+            // API キーの画面（/settings/api-keys）を、今いる画面として扱わない
+            activeOptions={{ exact: true }}
+            className="rounded-sm text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:underline"
+          >
+            {text.nav.settings}
+          </Link>
         </nav>
       </header>
       <main className="px-6 py-4">

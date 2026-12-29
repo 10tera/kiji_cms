@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './../routes/index'
 import { Route as CollectionsIndexRouteImport } from './../routes/collections/index'
 import { Route as MediaIndexRouteImport } from './../routes/media/index'
 import { Route as MediaIdRouteImport } from './../routes/media/$id'
+import { Route as SettingsIndexRouteImport } from './../routes/settings/index'
 import { Route as SettingsApiKeysRouteImport } from './../routes/settings/api-keys'
 import { Route as CollectionsCollectionIndexRouteImport } from './../routes/collections/$collection/index'
 import { Route as CollectionsCollectionIdRouteImport } from './../routes/collections/$collection/$id'
@@ -37,6 +38,11 @@ const MediaIndexRoute = MediaIndexRouteImport.update({
 const MediaIdRoute = MediaIdRouteImport.update({
   id: '/media/$id',
   path: '/media/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsApiKeysRoute = SettingsApiKeysRouteImport.update({
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/settings/api-keys': typeof SettingsApiKeysRoute
   '/collections/': typeof CollectionsIndexRoute
   '/media/': typeof MediaIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
   '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/settings/api-keys': typeof SettingsApiKeysRoute
   '/collections': typeof CollectionsIndexRoute
   '/media': typeof MediaIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
   '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/settings/api-keys': typeof SettingsApiKeysRoute
   '/collections/': typeof CollectionsIndexRoute
   '/media/': typeof MediaIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/collections/$collection/$id': typeof CollectionsCollectionIdRoute
   '/collections/$collection/new': typeof CollectionsCollectionNewRoute
   '/collections/$collection/schema': typeof CollectionsCollectionSchemaRoute
@@ -110,6 +119,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/collections/'
     | '/media/'
+    | '/settings/'
     | '/collections/$collection/$id'
     | '/collections/$collection/new'
     | '/collections/$collection/schema'
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/collections'
     | '/media'
+    | '/settings'
     | '/collections/$collection/$id'
     | '/collections/$collection/new'
     | '/collections/$collection/schema'
@@ -132,6 +143,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/collections/'
     | '/media/'
+    | '/settings/'
     | '/collections/$collection/$id'
     | '/collections/$collection/new'
     | '/collections/$collection/schema'
@@ -144,6 +156,7 @@ export interface RootRouteChildren {
   SettingsApiKeysRoute: typeof SettingsApiKeysRoute
   CollectionsIndexRoute: typeof CollectionsIndexRoute
   MediaIndexRoute: typeof MediaIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
   CollectionsCollectionIdRoute: typeof CollectionsCollectionIdRoute
   CollectionsCollectionNewRoute: typeof CollectionsCollectionNewRoute
   CollectionsCollectionSchemaRoute: typeof CollectionsCollectionSchemaRoute
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       path: '/media/$id'
       fullPath: '/media/$id'
       preLoaderRoute: typeof MediaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/api-keys': {
@@ -224,6 +244,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsApiKeysRoute: SettingsApiKeysRoute,
   CollectionsIndexRoute: CollectionsIndexRoute,
   MediaIndexRoute: MediaIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
   CollectionsCollectionIdRoute: CollectionsCollectionIdRoute,
   CollectionsCollectionNewRoute: CollectionsCollectionNewRoute,
   CollectionsCollectionSchemaRoute: CollectionsCollectionSchemaRoute,
